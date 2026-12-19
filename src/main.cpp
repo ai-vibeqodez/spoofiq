@@ -215,10 +215,24 @@ int main(int argc, char* argv[]) {
     auto settings_result = aw::spoofiq::ConfigManager::load();
     bool dark_mode = true;  // Default to dark
     std::string theme_name = "Dark";
+    std::string language = "en";
     if (settings_result) {
         dark_mode = (settings_result->theme != "Light");
         theme_name = settings_result->theme;
+        language = settings_result->language;
     }
+
+    /* Initialize localization before constructing panels */
+    const std::string active_language =
+        aw::spoofiq::core::I18n::instance().set_language(language);
+
+    /* Load UI fonts for the selected language (CJK/Cyrillic glyph ranges are
+       only loaded for the active locale) */
+    auto& font_manager = aw::spoofiq::ui::FontManager::instance();
+    font_manager.set_texture_reset_callback([]() {
+        ImGui_ImplOpenGL3_DestroyFontsTexture();
+    });
+    font_manager.initialize(active_language);
 
     /* Application registry */
     aw::spoofiq ::PanelRegistry registry;
@@ -264,6 +278,9 @@ int main(int argc, char* argv[]) {
             show_style_editor = !show_style_editor;
         }
 #endif
+
+        /* Rebuild the font atlas outside NewFrame() when the language changed */
+        font_manager.apply_pending();
 
         /* Start ImGui frame */
         ImGui_ImplOpenGL3_NewFrame();

@@ -1,8 +1,11 @@
 #include <aw/spoofiq/ui/panels/appearance_panel.hpp>
+#include <aw/spoofiq/ui/font_manager.hpp>
 #include <imgui.h>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
+#include <array>
+#include <format>
 
 namespace aw::spoofiq::ui {
 
@@ -86,28 +89,77 @@ void AppearancePanel::save_settings() {
 }
 
 void AppearancePanel::render() {
-    ImGui::Text("User Appearance Settings");
+    using core::I18n;
+    using core::tr;
+
+    ImGui::TextWrapped("%s", tr("appearance.title").c_str());
     ImGui::Separator();
     
-    static const char* themes[] = {"Dark", "Light", "Midnight"};
-    static int theme_idx = 0;
+    const std::array<const char*, 3> theme_values = {"Dark", "Light", "Midnight"};
+    const std::array<std::string, 3> theme_labels = {
+        tr("appearance.theme_dark"),
+        tr("appearance.theme_light"),
+        tr("appearance.theme_midnight")};
+    const std::array<const char*, 3> theme_label_ptrs = {
+        theme_labels[0].c_str(), theme_labels[1].c_str(), theme_labels[2].c_str()};
+    int theme_idx = 0;
     
     for (int i = 0; i < 3; ++i) {
-        if (settings_.theme == themes[i]) {
+        if (settings_.theme == theme_values[i]) {
             theme_idx = i;
             break;
         }
     }
     
-    if (ImGui::Combo("Theme", &theme_idx, themes, 3)) {
-        settings_.theme = themes[theme_idx];
+    if (ImGui::Combo(tr("appearance.theme").c_str(), &theme_idx, theme_label_ptrs.data(), 3)) {
+        settings_.theme = theme_values[theme_idx];
         apply_theme(settings_.theme);
         save_settings();
     }
-    
+
+    ImGui::Spacing();
+
+    /* Language selector */
+    const auto languages = I18n::supported_languages();
+    const std::string current_language = I18n::instance().language();
+    std::string current_label = current_language;
+    for (const auto& info : languages) {
+        if (info.code == current_language) {
+            current_label = std::format("{} ({})", info.native_name, info.code);
+            break;
+        }
+    }
+
+    std::string selected_language;
+    if (ImGui::BeginCombo(tr("appearance.language").c_str(), current_label.c_str())) {
+        for (const auto& info : languages) {
+            const bool selected = (info.code == current_language);
+            const std::string label = std::format("{} ({})", info.native_name, info.code);
+            if (ImGui::Selectable(label.c_str(), selected)) {
+                if (!selected) {
+                    selected_language = info.code;
+                }
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    if (!selected_language.empty()) {
+        const std::string actual = I18n::instance().set_language(selected_language);
+        settings_.language = actual;
+        FontManager::instance().request_language(actual);
+        save_settings();
+        if (auto event_bus = EventBusManager::get()) {
+            event_bus->publish(core::LanguageChangeEvent{actual});
+        }
+    }
+
     ImGui::Spacing();
     
-    ImGui::Text("Accent Color");
+    ImGui::TextWrapped("%s", tr("appearance.accent_color").c_str());
     if (ImGui::ColorEdit3("##accent", settings_.accent_color, ImGuiColorEditFlags_PickerHueWheel)) {
         apply_accent_color();
         save_settings();
@@ -115,7 +167,7 @@ void AppearancePanel::render() {
     
     ImGui::Spacing();
     
-    ImGui::Text("UI Scale");
+    ImGui::TextWrapped("%s", tr("appearance.ui_scale").c_str());
     if (ImGui::SliderFloat("##scale", &settings_.ui_scale, 0.8f, 1.5f, "%.1fx")) {
         apply_ui_scale();
         save_settings();
@@ -123,7 +175,7 @@ void AppearancePanel::render() {
     
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Text("Changes are automatically saved to config.json");
+    ImGui::TextWrapped("%s", tr("appearance.autosave").c_str());
 }
 
 } // namespace aw::spoofiq::ui

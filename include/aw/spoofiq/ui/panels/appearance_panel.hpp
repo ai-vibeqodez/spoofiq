@@ -2,6 +2,7 @@
 #define AW_SPOOFIQ_UI_PANELS_APPEARANCE_PANEL_HPP
 
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
 
 namespace aw::spoofiq::ui {
@@ -10,7 +11,7 @@ class AppearancePanel : public IPanel {
 public:
     AppearancePanel();
     PanelId id() const override { return PanelId::Appearance; }
-    std::string name() const override { return "Appearance"; }
+    std::string name() const override { return core::tr("tab.appearance"); }
     void render() override;
 
 private:

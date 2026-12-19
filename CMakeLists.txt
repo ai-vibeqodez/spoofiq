@@ -213,6 +213,36 @@ aw_add_library(TARGET spoofiq_core_config TYPE OBJECT
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
 
+# ── Modular spoofiq_core: I18n (embedded locales from locales/*.json) ────────
+file(GLOB SPOOFIQ_LOCALE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/locales/*.json")
+list(SORT SPOOFIQ_LOCALE_FILES)
+set(SPOOFIQ_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${SPOOFIQ_GENERATED_DIR}")
+set(SPOOFIQ_EMBEDDED_LOCALES_CPP "${SPOOFIQ_GENERATED_DIR}/embedded_locales.cpp")
+file(WRITE "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    "#include <aw/spoofiq/core/detail/embedded_locales.hpp>\n\n"
+    "namespace aw::spoofiq::core::detail {\n\n"
+    "const std::vector<EmbeddedLocale>& embedded_locales() {\n"
+    "    static const std::vector<EmbeddedLocale> locales = {\n")
+foreach(SPOOFIQ_LOCALE_FILE IN LISTS SPOOFIQ_LOCALE_FILES)
+    get_filename_component(SPOOFIQ_LOCALE_CODE "${SPOOFIQ_LOCALE_FILE}" NAME_WE)
+    file(READ "${SPOOFIQ_LOCALE_FILE}" SPOOFIQ_LOCALE_JSON)
+    file(APPEND "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+        "        {\"${SPOOFIQ_LOCALE_CODE}\", R\"SPOOFIQ_LOCALE(\n${SPOOFIQ_LOCALE_JSON})SPOOFIQ_LOCALE\"},\n")
+endforeach()
+file(APPEND "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    "    };\n"
+    "    return locales;\n"
+    "}\n\n"
+    "} // namespace aw::spoofiq::core::detail\n")
+
+aw_add_library(TARGET spoofiq_core_i18n TYPE OBJECT
+    SOURCES
+        src/core/i18n.cpp
+        "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    PUBLIC_INCLUDE_DIRS include
+    PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
+
 # ── Modular spoofiq_core: CLI Parser and Runner ──────────────────────────────
 aw_add_library(TARGET spoofiq_core_cli TYPE OBJECT
     SOURCES
@@ -259,6 +289,7 @@ aw_add_library(TARGET spoofiq_core TYPE STATIC ALIAS aw::spoofiq::core
         spoofiq_core_async_batch_processor
         spoofiq_core_task_executor
         spoofiq_core_config
+        spoofiq_core_i18n
         spoofiq_core_cli
         spoofiq_core_logging
         spoofiq_core_event_bus
@@ -274,12 +305,14 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     SOURCES
         src/ui/ui.cpp
         src/ui/error_dialog.cpp
+        src/ui/font_manager.cpp
         src/ui/panels/batch_spoofer_panel.cpp
         src/ui/panels/presets_panel.cpp
         src/ui/panels/console_panel.cpp
         src/ui/panels/appearance_panel.cpp
     HEADERS
         include/aw/spoofiq/ui/ui.hpp
+        include/aw/spoofiq/ui/font_manager.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui)
 

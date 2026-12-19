@@ -29,6 +29,7 @@ TEST_CASE("AppSettings JSON serialization", "[config]") {
     settings.export_to_subfolder = true;
     settings.subfolder_name = "out";
     settings.manual_start_index = 42;
+    settings.language = "de";
     settings.presets = {
         {"id1", "Name1", "Make1", "Model1", "OS1", "Lens1", 1.0f, 2.0f, 3.0f, 50, 37.0, -122.0}
     };
@@ -36,11 +37,13 @@ TEST_CASE("AppSettings JSON serialization", "[config]") {
     json j = settings;
     REQUIRE(j["manual_start_index"] == 42);
     REQUIRE(j["export_to_subfolder"] == true);
+    REQUIRE(j["language"] == "de");
     REQUIRE(j["presets"].size() == 1);
     
     AppSettings loaded = j.get<AppSettings>();
     REQUIRE(loaded.manual_start_index == 42);
     REQUIRE(loaded.subfolder_name == "out");
+    REQUIRE(loaded.language == "de");
     REQUIRE(loaded.presets[0].id == "id1");
 }
 

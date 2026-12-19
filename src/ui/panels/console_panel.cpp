@@ -1,4 +1,5 @@
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
@@ -65,58 +66,60 @@ void ConsolePanel::add_log(const std::string& message, int level) {
 }
 
 void ConsolePanel::on_progress_event(const core::ProgressEvent& event) {
-    add_log(std::format("[Progress] File {} of {} | {:.0f}%",
-                       event.processed_count + 1,
-                       event.total_files,
-                       event.progress_percent), 0);
+    add_log(core::tr_format("console.log_progress",
+                            event.processed_count + 1,
+                            event.total_files,
+                            event.progress_percent), 0);
 }
 
 void ConsolePanel::on_file_finished_event(const core::FileFinishedEvent& event) {
     if (event.success) {
-        add_log(std::format("✓ Processed: {} → {}",
-                           event.input_filename,
-                           event.output_filename), 0);
+        add_log(core::tr_format("console.log_processed",
+                                event.input_filename,
+                                event.output_filename), 0);
     } else {
-        add_log(std::format("✗ Failed: {} - {}",
-                           event.input_filename,
-                           event.error_message), 2);
+        add_log(core::tr_format("console.log_failed",
+                                event.input_filename,
+                                event.error_message), 2);
     }
 }
 
 void ConsolePanel::on_batch_completed_event(const core::BatchCompletedEvent& event) {
-    add_log(std::format("Batch completed: {} images, {} videos, {} errors",
-                       event.total_images,
-                       event.total_videos,
-                       event.total_errors),
-           event.total_errors > 0 ? 1 : 0);
+    add_log(core::tr_format("console.log_batch_completed",
+                            event.total_images,
+                            event.total_videos,
+                            event.total_errors),
+            event.total_errors > 0 ? 1 : 0);
 }
 
 void ConsolePanel::render() {
+    using core::tr;
+
     /* Mark as read when user views this tab */
     unread_count_ = 0;
     
-    /* Top toolbar: filters + search + buttons */
-    ImGui::Text("Filters:");
+    /* Top toolbar: filters row */
+    ImGui::TextUnformatted(tr("console.filters").c_str());
     ImGui::SameLine();
-    ImGui::Checkbox("Info", &show_info_);
+    ImGui::Checkbox(tr("console.info").c_str(), &show_info_);
     ImGui::SameLine();
-    ImGui::Checkbox("Warn", &show_warn_);
+    ImGui::Checkbox(tr("console.warn").c_str(), &show_warn_);
     ImGui::SameLine();
-    ImGui::Checkbox("Error", &show_error_);
-    
-    ImGui::SameLine(0, 20);
-    ImGui::Text("Search:");
+    ImGui::Checkbox(tr("console.error").c_str(), &show_error_);
+
+    /* Actions row */
+    ImGui::TextUnformatted(tr("console.search").c_str());
     ImGui::SameLine();
     search_filter_.Draw("##search", 200.0f);
     
-    ImGui::SameLine(0, 20);
-    if (ImGui::Button("Clear", ImVec2(60, 0))) {
+    ImGui::SameLine();
+    if (ImGui::Button(tr("console.clear").c_str())) {
         log_buffer_.clear();
         unread_count_ = 0;
     }
     
     ImGui::SameLine();
-    if (ImGui::Button("Copy All", ImVec2(80, 0))) {
+    if (ImGui::Button(tr("console.copy_all").c_str())) {
         std::string clipboard_text;
         for (const auto& entry : log_buffer_) {
             clipboard_text += std::format("[{}] {}\n", entry.timestamp, entry.message);
@@ -125,7 +128,7 @@ void ConsolePanel::render() {
     }
     
     ImGui::SameLine();
-    ImGui::Checkbox("Auto-scroll", &auto_scroll_);
+    ImGui::Checkbox(tr("console.auto_scroll").c_str(), &auto_scroll_);
     
     ImGui::Separator();
     

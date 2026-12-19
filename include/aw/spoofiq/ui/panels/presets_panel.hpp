@@ -2,6 +2,7 @@
 #define AW_SPOOFIQ_UI_PANELS_PRESETS_PANEL_HPP
 
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <memory>
 #include <string>
@@ -16,7 +17,7 @@ public:
     
     void render() override;
     PanelId id() const override { return PanelId::PresetsDevices; }
-    std::string name() const override { return "Presets & Devices"; }
+    std::string name() const override { return core::tr("tab.presets_devices"); }
 
 private:
     AppSettings settings_;
