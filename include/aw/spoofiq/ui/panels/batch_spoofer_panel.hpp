@@ -2,6 +2,7 @@
 #define AW_SPOOFIQ_UI_PANELS_BATCH_SPOOFER_PANEL_HPP
 
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/core/metadata.hpp>
 #include <aw/spoofiq/core/events.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
@@ -21,7 +22,7 @@ public:
     ~BatchSpooferPanel();
     
     PanelId id() const override { return PanelId::BatchSpoofer; }
-    std::string name() const override { return "Batch Spoofer"; }
+    std::string name() const override { return core::tr("tab.batch_spoofer"); }
     void render() override;
 
 private:

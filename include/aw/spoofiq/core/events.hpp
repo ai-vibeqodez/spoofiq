@@ -39,6 +39,11 @@ struct ThemeChangeEvent {
     std::string theme_name;  // "Dark", "Light", or "Midnight"
 };
 
+/// Language changed by user
+struct LanguageChangeEvent {
+    std::string language_code;  // "en", "ru", "de", "zh-CN", "ja", "ko"
+};
+
 } // namespace aw::spoofiq::core
 
 #endif // AW_SPOOFIQ_CORE_EVENTS_HPP

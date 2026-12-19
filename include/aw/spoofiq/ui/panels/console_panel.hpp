@@ -2,6 +2,7 @@
 #define AW_SPOOFIQ_UI_PANELS_CONSOLE_PANEL_HPP
 
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/tobus/subscription.hpp>
 #include <imgui.h>
 #include <vector>
@@ -29,7 +30,7 @@ public:
     ~ConsolePanel();
     void render() override;
     PanelId id() const override;
-    std::string name() const override { return "Console"; }
+    std::string name() const override { return core::tr("tab.console"); }
     
     int get_unread_count() const { return unread_count_; }
     void mark_read() { unread_count_ = 0; }

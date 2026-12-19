@@ -1,4 +1,6 @@
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
@@ -65,67 +67,82 @@ void ConsolePanel::add_log(const std::string& message, int level) {
 }
 
 void ConsolePanel::on_progress_event(const core::ProgressEvent& event) {
-    add_log(std::format("[Progress] File {} of {} | {:.0f}%",
-                       event.processed_count + 1,
-                       event.total_files,
-                       event.progress_percent), 0);
+    add_log(core::tr_format("console.log_progress",
+                            event.processed_count + 1,
+                            event.total_files,
+                            event.progress_percent), 0);
 }
 
 void ConsolePanel::on_file_finished_event(const core::FileFinishedEvent& event) {
     if (event.success) {
-        add_log(std::format("✓ Processed: {} → {}",
-                           event.input_filename,
-                           event.output_filename), 0);
+        add_log(core::tr_format("console.log_processed",
+                                event.input_filename,
+                                event.output_filename), 0);
     } else {
-        add_log(std::format("✗ Failed: {} - {}",
-                           event.input_filename,
-                           event.error_message), 2);
+        add_log(core::tr_format("console.log_failed",
+                                event.input_filename,
+                                event.error_message), 2);
     }
 }
 
 void ConsolePanel::on_batch_completed_event(const core::BatchCompletedEvent& event) {
-    add_log(std::format("Batch completed: {} images, {} videos, {} errors",
-                       event.total_images,
-                       event.total_videos,
-                       event.total_errors),
-           event.total_errors > 0 ? 1 : 0);
+    add_log(core::tr_format("console.log_batch_completed",
+                            event.total_images,
+                            event.total_videos,
+                            event.total_errors),
+            event.total_errors > 0 ? 1 : 0);
 }
 
 void ConsolePanel::render() {
+    using core::tr;
+
     /* Mark as read when user views this tab */
     unread_count_ = 0;
     
-    /* Top toolbar: filters + search + buttons */
-    ImGui::Text("Filters:");
-    ImGui::SameLine();
-    ImGui::Checkbox("Info", &show_info_);
-    ImGui::SameLine();
-    ImGui::Checkbox("Warn", &show_warn_);
-    ImGui::SameLine();
-    ImGui::Checkbox("Error", &show_error_);
-    
-    ImGui::SameLine(0, 20);
-    ImGui::Text("Search:");
-    ImGui::SameLine();
-    search_filter_.Draw("##search", 200.0f);
-    
-    ImGui::SameLine(0, 20);
-    if (ImGui::Button("Clear", ImVec2(60, 0))) {
+    const float content_width = ImGui::GetContentRegionAvail().x;
+
+    /* Top toolbar: filters row */
+    const std::string filters_label = tr("console.filters");
+    const std::string info_label = tr("console.info");
+    const std::string warn_label = tr("console.warn");
+    const std::string error_label = tr("console.error");
+    ImGui::TextUnformatted(filters_label.c_str());
+    same_line_if_fits(checkbox_width(info_label));
+    labeled_checkbox(info_label, "console_info", &show_info_);
+    same_line_if_fits(checkbox_width(warn_label));
+    labeled_checkbox(warn_label, "console_warn", &show_warn_);
+    same_line_if_fits(checkbox_width(error_label));
+    labeled_checkbox(error_label, "console_error", &show_error_);
+
+    /* Actions row */
+    const std::string search_label = tr("console.search");
+    const std::string clear_label = tr("console.clear");
+    const std::string copy_label = tr("console.copy_all");
+    const std::string auto_scroll_label = tr("console.auto_scroll");
+    const float search_width = std::min(200.0f, std::max(80.0f, content_width));
+
+    ImGui::TextUnformatted(search_label.c_str());
+    same_line_if_fits(search_width);
+    ImGui::SetNextItemWidth(search_width);
+    search_filter_.Draw("##search", search_width);
+
+    same_line_if_fits(button_width(clear_label));
+    if (ImGui::Button(stable_label(clear_label, "console_clear").c_str())) {
         log_buffer_.clear();
         unread_count_ = 0;
     }
-    
-    ImGui::SameLine();
-    if (ImGui::Button("Copy All", ImVec2(80, 0))) {
+
+    same_line_if_fits(button_width(copy_label));
+    if (ImGui::Button(stable_label(copy_label, "console_copy_all").c_str())) {
         std::string clipboard_text;
         for (const auto& entry : log_buffer_) {
             clipboard_text += std::format("[{}] {}\n", entry.timestamp, entry.message);
         }
         ImGui::SetClipboardText(clipboard_text.c_str());
     }
-    
-    ImGui::SameLine();
-    ImGui::Checkbox("Auto-scroll", &auto_scroll_);
+
+    same_line_if_fits(checkbox_width(auto_scroll_label));
+    labeled_checkbox(auto_scroll_label, "console_auto_scroll", &auto_scroll_);
     
     ImGui::Separator();
     

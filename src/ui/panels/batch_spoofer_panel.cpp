@@ -1,5 +1,7 @@
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/error_dialog.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 #include <aw/spoofiq/proc/async_batch_processor.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
@@ -98,38 +100,44 @@ void BatchSpooferPanel::handle_batch_completed_event(const core::BatchCompletedE
     
     if (event.error_code != 0) {
         // Batch failed
-        status_message_ = std::format("Batch FAILED | Error: {}", event.error_message);
+        status_message_ = core::tr_format("batch.status_failed", event.error_message);
         Logger::error("Batch failed: {}", event.error_message);
     } else if (event.total_errors > 0) {
         // Some files failed
-        status_message_ = std::format("Batch complete | Success: {} | Errors: {} | {}",
-                                     event.total_images, event.total_errors,
-                                     event.error_message);
+        status_message_ = core::tr_format("batch.status_complete_errors",
+                                          event.total_images, event.total_errors,
+                                          event.error_message);
         Logger::info("Batch finished: {} success, {} errors", event.total_images, event.total_errors);
     } else {
         // All success
-        status_message_ = std::format("Batch complete | Success: {} files", event.total_images);
+        status_message_ = core::tr_format("batch.status_complete", event.total_images);
         Logger::info("Batch finished successfully: {} files", event.total_images);
     }
 }
 
 void BatchSpooferPanel::render() {
-    ImGui::Text("1. Source & Export:");
+    using core::tr;
+    using core::tr_format;
+
+    ImGui::TextWrapped("%s", tr("batch.section.source").c_str());
     ImGui::Separator();
 
     /* Input folder */
-    ImGui::Text("Folder:");
-    ImGui::SameLine();
+    const std::string folder_label = tr("batch.folder");
+    const std::string folder_hint = tr("batch.folder_hint");
+    ImGui::TextWrapped("%s", folder_label.c_str());
+    if (!folder_hint.empty()) {
+        ImGui::TextDisabled("%s", folder_hint.c_str());
+    }
     char folder_buf[512];
     safe_strncpy(folder_buf, sizeof(folder_buf), input_folder_.c_str());
+    ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::InputText("##input_folder", folder_buf, sizeof(folder_buf))) {
         input_folder_ = folder_buf;
         settings_.last_input_directory = input_folder_;
     }
-    ImGui::SameLine();
-    ImGui::TextDisabled("(v1.1: file browser)");
 
-    ImGui::Checkbox("Export to subfolder:", &settings_.export_to_subfolder);
+    labeled_checkbox(tr("batch.export_subfolder"), "batch_export_subfolder", &settings_.export_to_subfolder);
     if (settings_.export_to_subfolder) {
         char subfolder_buf[256];
         safe_strncpy(subfolder_buf, sizeof(subfolder_buf), settings_.subfolder_name.c_str());
@@ -138,18 +146,21 @@ void BatchSpooferPanel::render() {
         }
     }
 
-    ImGui::Checkbox("Skip existing IMG_XXXX files:", &settings_.skip_existing_files);
-    ImGui::Checkbox("Auto-detect next index:", &settings_.auto_detect_index);
+    labeled_checkbox(tr("batch.skip_existing"), "batch_skip_existing", &settings_.skip_existing_files);
+    labeled_checkbox(tr("batch.auto_index"), "batch_auto_index", &settings_.auto_detect_index);
     if (!settings_.auto_detect_index) {
-        ImGui::SliderInt("Manual start index:", &settings_.manual_start_index, 1, 9999);
+        labeled_slider_int(tr("batch.manual_start_index"), "batch_manual_start_index",
+                           &settings_.manual_start_index, 1, 9999);
     }
 
     ImGui::NewLine();
-    ImGui::Text("2. Quick Spoofing Settings:");
+    ImGui::TextWrapped("%s", tr("batch.section.quick").c_str());
     ImGui::Separator();
 
     /* Device preset selector */
-    if (ImGui::Combo("Device Preset:", &selected_preset_idx_, 
+    wrapped_label(tr("batch.device_preset"));
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::Combo("##batch_device_preset", &selected_preset_idx_,
                      [](void* data, int idx, const char** out_text) {
                          auto* presets = static_cast<std::vector<std::string>*>(data);
                          if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
@@ -163,31 +174,34 @@ void BatchSpooferPanel::render() {
     }
 
     /* Timestamp mode */
-    ImGui::Checkbox("Use current time:", &settings_.use_current_time);
+    labeled_checkbox(tr("batch.use_current_time"), "batch_use_current_time", &settings_.use_current_time);
     if (!settings_.use_current_time) {
         char datetime_buf[32];
         safe_strncpy(datetime_buf, sizeof(datetime_buf), settings_.custom_datetime.c_str());
-        if (ImGui::InputText("Custom datetime (ISO8601):", datetime_buf, sizeof(datetime_buf))) {
+        if (labeled_input_text(tr("batch.custom_datetime"), "batch_custom_datetime",
+                               datetime_buf, sizeof(datetime_buf))) {
             settings_.custom_datetime = datetime_buf;
         }
     }
 
-    ImGui::Checkbox("Shift timestamp per file:", &settings_.shift_timestamp_per_file);
+    labeled_checkbox(tr("batch.shift_timestamp"), "batch_shift_timestamp", &settings_.shift_timestamp_per_file);
     if (settings_.shift_timestamp_per_file) {
-        ImGui::SliderInt("Shift seconds:", &settings_.shift_seconds, -86400, 86400);
+        labeled_slider_int(tr("batch.shift_seconds"), "batch_shift_seconds",
+                           &settings_.shift_seconds, -86400, 86400);
     }
 
     /* GPS settings */
-    ImGui::Checkbox("Embed GPS coordinates:", &settings_.embed_gps);
+    labeled_checkbox(tr("batch.embed_gps"), "batch_embed_gps", &settings_.embed_gps);
     if (settings_.embed_gps) {
-        ImGui::Checkbox("Randomize within radius:", &settings_.randomize_gps);
+        labeled_checkbox(tr("batch.randomize_radius"), "batch_randomize_radius", &settings_.randomize_gps);
         if (settings_.randomize_gps) {
-            ImGui::SliderFloat("Radius (meters):", &settings_.gps_radius_meters, 0.0f, 10000.0f);
+            labeled_slider_float(tr("batch.radius"), "batch_radius",
+                                 &settings_.gps_radius_meters, 0.0f, 10000.0f);
         }
     }
 
     ImGui::NewLine();
-    ImGui::Text("3. Execution & Progress:");
+    ImGui::TextWrapped("%s", tr("batch.section.execution").c_str());
     ImGui::Separator();
 
     /* Process batch button */
@@ -206,13 +220,13 @@ void BatchSpooferPanel::render() {
             }
         }
         
-        std::string btn_label = std::format("START BATCH PROCESSING ({} files)", file_count);
+        std::string btn_label = stable_label(tr_format("batch.start_button", file_count), "batch_start_button");
         if (ImGui::Button(btn_label.c_str(), ImVec2(-1.0f, 0.0f))) {
             start_batch_processing();
         }
     } else {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
-        if (ImGui::Button("CANCEL", ImVec2(-1.0f, 0.0f))) {
+        if (ImGui::Button(stable_label(tr("batch.cancel"), "batch_cancel").c_str(), ImVec2(-1.0f, 0.0f))) {
             cancel_flag_ = true;
             Logger::warn("Batch cancelled by user");
         }
@@ -233,24 +247,28 @@ void BatchSpooferPanel::render() {
 }
 
 void BatchSpooferPanel::start_batch_processing() {
+    using core::tr;
+    using core::tr_format;
+
     if (processing_.load()) {
         return;
     }
 
     /* Validation: check input folder */
     if (input_folder_.empty()) {
-        ErrorDialog::show("Input Error", "Please select an input folder");
+        ErrorDialog::show(tr("error.input_title"), tr("error.input_select_folder"));
         return;
     }
 
     if (!std::filesystem::exists(input_folder_)) {
-        ErrorDialog::show("Input Error", std::format("Input folder does not exist:\n{}", input_folder_));
+        ErrorDialog::show(tr("error.input_title"),
+                          tr_format("error.input_folder_missing", input_folder_));
         return;
     }
 
     /* Validation: check preset selected */
     if (selected_preset_idx_ < 0 || selected_preset_idx_ >= static_cast<int>(available_presets_.size())) {
-        ErrorDialog::show("Preset Error", "Please select a device preset");
+        ErrorDialog::show(tr("error.preset_title"), tr("error.preset_select"));
         return;
     }
 
@@ -267,7 +285,7 @@ void BatchSpooferPanel::start_batch_processing() {
     }
 
     if (input_files.empty()) {
-        ErrorDialog::show("Input Error", "No supported image files found in folder.\nSupported: .jpg, .jpeg, .png, .bmp, .tif, .tiff");
+        ErrorDialog::show(tr("error.input_title"), tr("error.input_no_files"));
         return;
     }
 
@@ -277,6 +295,9 @@ void BatchSpooferPanel::start_batch_processing() {
         output_dir = output_dir / settings_.subfolder_name;
         std::filesystem::create_directories(output_dir);
     }
+
+    /* Preserve language selected from the appearance panel */
+    settings_.language = core::I18n::instance().language();
 
     /* Save settings */
     if (auto result = ConfigManager::save(settings_); !result) {
@@ -289,7 +310,7 @@ void BatchSpooferPanel::start_batch_processing() {
     progress_percent_ = 0.0f;
     cancel_flag_ = false;
     processing_ = true;
-    status_message_ = std::format("Processing {} files...", input_files.size());
+    status_message_ = tr_format("batch.processing_status", input_files.size());
 
     /* Determine start index */
     int start_index = settings_.auto_detect_index ? 

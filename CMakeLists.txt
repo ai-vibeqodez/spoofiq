@@ -150,6 +150,11 @@ if(SPOOFIQ_BUILD_TESTS AND NOT TARGET Catch2::Catch2WithMain)
             CATCH_INSTALL_EXTRAS OFF)
 endif()
 
+# Keep source string literals (font paths, non-ASCII UI text) as UTF-8 on MSVC.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # ── Modular spoofiq_core: Core Types (zero external deps) ───────────────────────
 aw_add_library(TARGET spoofiq_core_types TYPE OBJECT
     SOURCES
@@ -206,12 +211,36 @@ aw_add_library(TARGET spoofiq_core_task_executor TYPE OBJECT
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS spoofiq_core_types spoofiq_core_logging aw::tpl)
 
+# ── Modular spoofiq_core: I18n (embedded locales from locales/*.json) ────────
+file(GLOB SPOOFIQ_LOCALE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/locales/*.json")
+list(SORT SPOOFIQ_LOCALE_FILES)
+set(SPOOFIQ_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(SPOOFIQ_EMBEDDED_LOCALES_CPP "${SPOOFIQ_GENERATED_DIR}/embedded_locales.cpp")
+add_custom_command(
+    OUTPUT "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+        "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/locales"
+        "-DOUTPUT_FILE=${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_locales.cmake"
+    DEPENDS ${SPOOFIQ_LOCALE_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_locales.cmake"
+    COMMENT "Embedding locale JSON files"
+    VERBATIM)
+add_custom_target(spoofiq_embedded_locales DEPENDS "${SPOOFIQ_EMBEDDED_LOCALES_CPP}")
+
+aw_add_library(TARGET spoofiq_core_i18n TYPE OBJECT
+    SOURCES
+        src/core/i18n.cpp
+        "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    PUBLIC_INCLUDE_DIRS include
+    PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
+add_dependencies(spoofiq_core_i18n spoofiq_embedded_locales)
+
 # ── Modular spoofiq_core: Config Manager (Alpha 2) ───────────────────────────
 aw_add_library(TARGET spoofiq_core_config TYPE OBJECT
     SOURCES
         src/config/config_manager.cpp
     PUBLIC_INCLUDE_DIRS include
-    PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
+    PUBLIC_LINKS spoofiq_core_types spoofiq_core_i18n nlohmann_json::nlohmann_json)
 
 # ── Modular spoofiq_core: CLI Parser and Runner ──────────────────────────────
 aw_add_library(TARGET spoofiq_core_cli TYPE OBJECT
@@ -259,6 +288,7 @@ aw_add_library(TARGET spoofiq_core TYPE STATIC ALIAS aw::spoofiq::core
         spoofiq_core_async_batch_processor
         spoofiq_core_task_executor
         spoofiq_core_config
+        spoofiq_core_i18n
         spoofiq_core_cli
         spoofiq_core_logging
         spoofiq_core_event_bus
@@ -274,12 +304,16 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     SOURCES
         src/ui/ui.cpp
         src/ui/error_dialog.cpp
+        src/ui/font_manager.cpp
         src/ui/panels/batch_spoofer_panel.cpp
         src/ui/panels/presets_panel.cpp
         src/ui/panels/console_panel.cpp
         src/ui/panels/appearance_panel.cpp
     HEADERS
         include/aw/spoofiq/ui/ui.hpp
+        include/aw/spoofiq/ui/font_manager.hpp
+        include/aw/spoofiq/ui/labels.hpp
+        include/aw/spoofiq/ui/widgets.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui)
 

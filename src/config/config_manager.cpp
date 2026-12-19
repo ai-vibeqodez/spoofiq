@@ -1,10 +1,23 @@
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <sstream>
 #include <cstdlib>
 
 namespace aw::spoofiq {
+
+namespace {
+
+std::string normalize_setting_language(std::string_view code) {
+    std::string normalized = core::I18n::normalize_language_code(code);
+    if (!core::I18n::is_supported_language(normalized)) {
+        return "en";
+    }
+    return normalized;
+}
+
+} // namespace
 
 void to_json(nlohmann::json& j, const DevicePreset& p) {
     j = nlohmann::json{
@@ -57,6 +70,7 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
         {"theme", s.theme},
         {"accent_color", nlohmann::json::array({s.accent_color[0], s.accent_color[1], s.accent_color[2]})},
         {"ui_scale", s.ui_scale},
+        {"language", normalize_setting_language(s.language)},
         {"presets", s.presets}
     };
 }
@@ -78,6 +92,7 @@ void from_json(const nlohmann::json& j, AppSettings& s) {
     s.gps_radius_meters = j.value("gps_radius_meters", 0.0f);
     s.theme = j.value("theme", "Dark");
     s.ui_scale = j.value("ui_scale", 1.0f);
+    s.language = normalize_setting_language(j.value("language", "en"));
     
     if (j.contains("accent_color") && j["accent_color"].is_array() && j["accent_color"].size() == 3) {
         s.accent_color[0] = j["accent_color"][0];
@@ -142,6 +157,12 @@ AppSettings ConfigManager::create_defaults() {
     settings.embed_gps = true;
     settings.randomize_gps = false;
     settings.gps_radius_meters = 0.0f;
+    settings.theme = "Dark";
+    settings.accent_color[0] = 0.22f;
+    settings.accent_color[1] = 0.74f;
+    settings.accent_color[2] = 0.97f;
+    settings.ui_scale = 1.0f;
+    settings.language = "en";
     
     settings.presets = {
         {

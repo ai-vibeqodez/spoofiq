@@ -33,6 +33,8 @@
 #include <aw/spoofiq/core/events.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/font_manager.hpp>
 
     namespace {
     void glfw_error_callback(int error, const char* description) {
@@ -215,10 +217,24 @@ int main(int argc, char* argv[]) {
     auto settings_result = aw::spoofiq::ConfigManager::load();
     bool dark_mode = true;  // Default to dark
     std::string theme_name = "Dark";
+    std::string language = "en";
     if (settings_result) {
         dark_mode = (settings_result->theme != "Light");
         theme_name = settings_result->theme;
+        language = settings_result->language;
     }
+
+    /* Initialize localization before constructing panels */
+    const std::string active_language =
+        aw::spoofiq::core::I18n::instance().set_language(language);
+
+    /* Load UI fonts for the selected language (CJK/Cyrillic glyph ranges are
+       only loaded for the active locale) */
+    auto& font_manager = aw::spoofiq::ui::FontManager::instance();
+    font_manager.set_texture_reset_callback([]() {
+        ImGui_ImplOpenGL3_DestroyFontsTexture();
+    });
+    font_manager.initialize(active_language);
 
     /* Application registry */
     aw::spoofiq ::PanelRegistry registry;
@@ -264,6 +280,18 @@ int main(int argc, char* argv[]) {
             show_style_editor = !show_style_editor;
         }
 #endif
+
+        /* Rebuild the font atlas and switch translations together before NewFrame() */
+        const std::string previous_language =
+            aw::spoofiq::core::I18n::instance().language();
+        if (font_manager.apply_pending()) {
+            const std::string new_language =
+                aw::spoofiq::core::I18n::instance().language();
+            if (new_language != previous_language) {
+                event_bus->publish(
+                    aw::spoofiq::core::LanguageChangeEvent{new_language});
+            }
+        }
 
         /* Start ImGui frame */
         ImGui_ImplOpenGL3_NewFrame();

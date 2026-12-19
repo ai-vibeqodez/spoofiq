@@ -35,6 +35,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Full i18n support (`aw::spoofiq::core::I18n`) with embedded JSON locales for English (`en`), Russian (`ru`), German (`de`), Simplified Chinese (`zh-CN`), Japanese (`ja`), and Korean (`ko`), with per-key English fallback.
+- Language selector in Appearance settings; language code persists in `config.json`.
+- Dynamic Dear ImGui font atlas rebuilds with OS fallback fonts and language-specific Cyrillic/CJK glyph ranges.
+- Tests for locale completeness, placeholder parity, config normalization, font selection, glyph coverage, and language switching.
+
+### Changed
+- UI labels, tabs, dialogs, and console log messages are localized; ImGui widgets use stable `###id` suffixes so language switches preserve state.
+- Preset action buttons and error dialog buttons adapt to text width instead of fixed sizes.
+- Labeled controls wrap or stack in narrow windows, and the presets editor switches to a single column when side-by-side space is insufficient.
+- Embedded locale generation emits ASCII-safe escaped literals, and MSVC builds use `/utf-8`.
+
+### Fixed
+- Language switches apply translations and the rebuilt font atlas together at the frame boundary, avoiding a frame with missing CJK glyphs.
+- Linux CJK font selection prefers region-specific Noto faces and selects the matching face inside generic Noto CJK TTC files.
+
 ### Planned for v1.1 & Beyond
 - GPS coordinate randomization
 - Timestamp jitter and shifting

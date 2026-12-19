@@ -49,6 +49,7 @@ struct AppSettings {
     std::string theme;         // "Dark", "Light", "Midnight"
     float accent_color[3];     // RGB 0.0-1.0
     float ui_scale;            // 0.8-1.5
+    std::string language;      // Locale code: "en", "ru", "de", "zh-CN", "ja", "ko"
 
     std::vector<DevicePreset> presets;
 };
