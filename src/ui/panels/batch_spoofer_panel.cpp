@@ -1,7 +1,7 @@
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/error_dialog.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
-#include <aw/spoofiq/ui/labels.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 #include <aw/spoofiq/proc/async_batch_processor.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
@@ -125,21 +125,19 @@ void BatchSpooferPanel::render() {
     /* Input folder */
     const std::string folder_label = tr("batch.folder");
     const std::string folder_hint = tr("batch.folder_hint");
-    ImGui::TextUnformatted(folder_label.c_str());
-    ImGui::SameLine();
+    ImGui::TextWrapped("%s", folder_label.c_str());
+    if (!folder_hint.empty()) {
+        ImGui::TextDisabled("%s", folder_hint.c_str());
+    }
     char folder_buf[512];
     safe_strncpy(folder_buf, sizeof(folder_buf), input_folder_.c_str());
-    const float hint_width = ImGui::CalcTextSize(folder_hint.c_str()).x;
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - hint_width - spacing * 2.0f));
+    ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::InputText("##input_folder", folder_buf, sizeof(folder_buf))) {
         input_folder_ = folder_buf;
         settings_.last_input_directory = input_folder_;
     }
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", folder_hint.c_str());
 
-    ImGui::Checkbox(stable_label(tr("batch.export_subfolder"), "batch_export_subfolder").c_str(), &settings_.export_to_subfolder);
+    labeled_checkbox(tr("batch.export_subfolder"), "batch_export_subfolder", &settings_.export_to_subfolder);
     if (settings_.export_to_subfolder) {
         char subfolder_buf[256];
         safe_strncpy(subfolder_buf, sizeof(subfolder_buf), settings_.subfolder_name.c_str());
@@ -148,10 +146,11 @@ void BatchSpooferPanel::render() {
         }
     }
 
-    ImGui::Checkbox(stable_label(tr("batch.skip_existing"), "batch_skip_existing").c_str(), &settings_.skip_existing_files);
-    ImGui::Checkbox(stable_label(tr("batch.auto_index"), "batch_auto_index").c_str(), &settings_.auto_detect_index);
+    labeled_checkbox(tr("batch.skip_existing"), "batch_skip_existing", &settings_.skip_existing_files);
+    labeled_checkbox(tr("batch.auto_index"), "batch_auto_index", &settings_.auto_detect_index);
     if (!settings_.auto_detect_index) {
-        ImGui::SliderInt(stable_label(tr("batch.manual_start_index"), "batch_manual_start_index").c_str(), &settings_.manual_start_index, 1, 9999);
+        labeled_slider_int(tr("batch.manual_start_index"), "batch_manual_start_index",
+                           &settings_.manual_start_index, 1, 9999);
     }
 
     ImGui::NewLine();
@@ -159,7 +158,9 @@ void BatchSpooferPanel::render() {
     ImGui::Separator();
 
     /* Device preset selector */
-    if (ImGui::Combo(stable_label(tr("batch.device_preset"), "batch_device_preset").c_str(), &selected_preset_idx_, 
+    wrapped_label(tr("batch.device_preset"));
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::Combo("##batch_device_preset", &selected_preset_idx_,
                      [](void* data, int idx, const char** out_text) {
                          auto* presets = static_cast<std::vector<std::string>*>(data);
                          if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
@@ -173,26 +174,29 @@ void BatchSpooferPanel::render() {
     }
 
     /* Timestamp mode */
-    ImGui::Checkbox(stable_label(tr("batch.use_current_time"), "batch_use_current_time").c_str(), &settings_.use_current_time);
+    labeled_checkbox(tr("batch.use_current_time"), "batch_use_current_time", &settings_.use_current_time);
     if (!settings_.use_current_time) {
         char datetime_buf[32];
         safe_strncpy(datetime_buf, sizeof(datetime_buf), settings_.custom_datetime.c_str());
-        if (ImGui::InputText(stable_label(tr("batch.custom_datetime"), "batch_custom_datetime").c_str(), datetime_buf, sizeof(datetime_buf))) {
+        if (labeled_input_text(tr("batch.custom_datetime"), "batch_custom_datetime",
+                               datetime_buf, sizeof(datetime_buf))) {
             settings_.custom_datetime = datetime_buf;
         }
     }
 
-    ImGui::Checkbox(stable_label(tr("batch.shift_timestamp"), "batch_shift_timestamp").c_str(), &settings_.shift_timestamp_per_file);
+    labeled_checkbox(tr("batch.shift_timestamp"), "batch_shift_timestamp", &settings_.shift_timestamp_per_file);
     if (settings_.shift_timestamp_per_file) {
-        ImGui::SliderInt(stable_label(tr("batch.shift_seconds"), "batch_shift_seconds").c_str(), &settings_.shift_seconds, -86400, 86400);
+        labeled_slider_int(tr("batch.shift_seconds"), "batch_shift_seconds",
+                           &settings_.shift_seconds, -86400, 86400);
     }
 
     /* GPS settings */
-    ImGui::Checkbox(stable_label(tr("batch.embed_gps"), "batch_embed_gps").c_str(), &settings_.embed_gps);
+    labeled_checkbox(tr("batch.embed_gps"), "batch_embed_gps", &settings_.embed_gps);
     if (settings_.embed_gps) {
-        ImGui::Checkbox(stable_label(tr("batch.randomize_radius"), "batch_randomize_radius").c_str(), &settings_.randomize_gps);
+        labeled_checkbox(tr("batch.randomize_radius"), "batch_randomize_radius", &settings_.randomize_gps);
         if (settings_.randomize_gps) {
-            ImGui::SliderFloat(stable_label(tr("batch.radius"), "batch_radius").c_str(), &settings_.gps_radius_meters, 0.0f, 10000.0f);
+            labeled_slider_float(tr("batch.radius"), "batch_radius",
+                                 &settings_.gps_radius_meters, 0.0f, 10000.0f);
         }
     }
 

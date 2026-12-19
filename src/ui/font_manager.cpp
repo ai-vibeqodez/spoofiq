@@ -38,11 +38,6 @@ bool file_exists(const std::filesystem::path& path) {
     return std::filesystem::is_regular_file(path, ec);
 }
 
-void add_range(ImFontGlyphRangesBuilder& builder, ImWchar first, ImWchar last) {
-    const ImWchar ranges[] = {first, last, 0};
-    builder.AddRanges(ranges);
-}
-
 std::vector<FontManager::GlyphRange> glyph_range_table(const std::string& language) {
     // Basic Latin/Latin-1, Latin Extended, punctuation, arrows and dingbats used
     // across translations.
@@ -142,10 +137,24 @@ void build_glyph_ranges(ImFontAtlas& atlas,
     builder.BuildRanges(&out_ranges);
 }
 
+int font_face_index(std::string_view candidate, std::string_view language) {
+    // NotoSansCJK-Regular.ttc face order: 0=JP, 1=KR, 2=SC, 3=TC, 4=HK.
+    if (candidate.find("NotoSansCJK-Regular.ttc") != std::string_view::npos) {
+        if (language == "ko") {
+            return 1;
+        }
+        if (language == "zh-CN") {
+            return 2;
+        }
+    }
+    return 0;
+}
+
 std::string add_first_font(ImFontAtlas& atlas,
                            const std::vector<std::string>& candidates,
                            const ImWchar* glyph_ranges,
-                           bool merge_mode) {
+                           bool merge_mode,
+                           std::string_view language = {}) {
     for (const auto& candidate : candidates) {
         if (!file_exists(candidate)) {
             continue;
@@ -153,6 +162,7 @@ std::string add_first_font(ImFontAtlas& atlas,
         ImFontConfig config;
         config.SizePixels = kFontSize;
         config.MergeMode = merge_mode;
+        config.FontNo = font_face_index(candidate, language);
         ImFont* font = atlas.AddFontFromFileTTF(candidate.c_str(), kFontSize, &config, glyph_ranges);
         if (font != nullptr) {
             return candidate;
@@ -263,11 +273,12 @@ std::vector<std::string> FontManager::language_font_candidates(std::string_view 
         });
 #else
         candidates.insert(candidates.end(), {
+            "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+            "/usr/share/fonts/opentype/noto/NotoSansSC-Regular.otf",
+            "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.otf",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/opentype/noto/NotoSansSC-Regular.otf",
-            "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.otf",
             "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
             "/usr/share/fonts/truetype/arphic/uming.ttc",
         });
@@ -289,11 +300,11 @@ std::vector<std::string> FontManager::language_font_candidates(std::string_view 
         });
 #else
         candidates.insert(candidates.end(), {
+            "/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
+            "/usr/share/fonts/truetype/noto/NotoSansJP-Regular.ttf",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
-            "/usr/share/fonts/truetype/noto/NotoSansJP-Regular.ttf",
             "/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf",
             "/usr/share/fonts/truetype/ipaexg/ipaexg.ttf",
         });
@@ -314,11 +325,11 @@ std::vector<std::string> FontManager::language_font_candidates(std::string_view 
         });
 #else
         candidates.insert(candidates.end(), {
+            "/usr/share/fonts/opentype/noto/NotoSansCJKkr-Regular.otf",
+            "/usr/share/fonts/truetype/noto/NotoSansKR-Regular.ttf",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/opentype/noto/NotoSansCJKkr-Regular.otf",
-            "/usr/share/fonts/truetype/noto/NotoSansKR-Regular.ttf",
             "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
         });
 #endif
@@ -385,7 +396,7 @@ bool FontManager::rebuild_now(std::string_view language_code) {
 
     const std::vector<std::string> language_candidates = language_font_candidates(language);
     if (primary_path.empty()) {
-        primary_path = add_first_font(*atlas, language_candidates, ranges.Data, false);
+        primary_path = add_first_font(*atlas, language_candidates, ranges.Data, false, language);
     }
 
     if (primary_path.empty()) {
@@ -395,7 +406,7 @@ bool FontManager::rebuild_now(std::string_view language_code) {
             if (candidate == primary_path || !file_exists(candidate)) {
                 continue;
             }
-            if (add_first_font(*atlas, {candidate}, ranges.Data, true).empty()) {
+            if (add_first_font(*atlas, {candidate}, ranges.Data, true, language).empty()) {
                 continue;
             }
             break;
@@ -404,10 +415,15 @@ bool FontManager::rebuild_now(std::string_view language_code) {
 
     const bool built = atlas->Build();
 
-    {
-        std::unique_lock lock(mutex_);
-        language_ = language;
-        resolved_font_path_ = std::move(primary_path);
+    if (built) {
+        {
+            std::unique_lock lock(mutex_);
+            language_ = language;
+            resolved_font_path_ = std::move(primary_path);
+        }
+        // Keep active translations in lockstep with the glyph atlas so newly
+        // localized text is never rendered with the previous font texture.
+        core::I18n::instance().set_language(language);
     }
     return built;
 }

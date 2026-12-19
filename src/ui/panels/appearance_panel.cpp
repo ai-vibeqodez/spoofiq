@@ -1,6 +1,6 @@
 #include <aw/spoofiq/ui/panels/appearance_panel.hpp>
 #include <aw/spoofiq/ui/font_manager.hpp>
-#include <aw/spoofiq/ui/labels.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <imgui.h>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
@@ -112,9 +112,9 @@ void AppearancePanel::render() {
         }
     }
     
-    const std::string theme_combo_label =
-        ui::stable_label(tr("appearance.theme"), "appearance_theme");
-    if (ImGui::Combo(theme_combo_label.c_str(), &theme_idx, theme_label_ptrs.data(), 3)) {
+    wrapped_label(tr("appearance.theme"));
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::Combo("##appearance_theme", &theme_idx, theme_label_ptrs.data(), 3)) {
         settings_.theme = theme_values[theme_idx];
         apply_theme(settings_.theme);
         save_settings();
@@ -136,9 +136,9 @@ void AppearancePanel::render() {
     }
 
     std::string selected_language;
-    const std::string language_combo_label =
-        ui::stable_label(tr("appearance.language"), "appearance_language");
-    if (ImGui::BeginCombo(language_combo_label.c_str(), current_label.c_str())) {
+    wrapped_label(tr("appearance.language"));
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##appearance_language", current_label.c_str())) {
         for (const auto& info : languages) {
             const bool selected = (info.code == current_language);
             const std::string label = info.ascii_label();
@@ -155,12 +155,13 @@ void AppearancePanel::render() {
     }
 
     if (!selected_language.empty()) {
-        const std::string actual = I18n::instance().set_language(selected_language);
-        settings_.language = actual;
-        FontManager::instance().request_language(actual);
-        save_settings();
-        if (auto event_bus = EventBusManager::get()) {
-            event_bus->publish(core::LanguageChangeEvent{actual});
+        const std::string normalized = I18n::normalize_language_code(selected_language);
+        if (I18n::is_supported_language(normalized)) {
+            // Defer the translation switch until FontManager rebuilds the glyph
+            // atlas so new-language text is never drawn with the old atlas.
+            settings_.language = normalized;
+            FontManager::instance().request_language(normalized);
+            save_settings();
         }
     }
 
@@ -174,8 +175,8 @@ void AppearancePanel::render() {
     
     ImGui::Spacing();
     
-    ImGui::TextWrapped("%s", tr("appearance.ui_scale").c_str());
-    if (ImGui::SliderFloat("##scale", &settings_.ui_scale, 0.8f, 1.5f, "%.1fx")) {
+    if (labeled_slider_float(tr("appearance.ui_scale"), "appearance_ui_scale",
+                             &settings_.ui_scale, 0.8f, 1.5f, "%.1fx")) {
         apply_ui_scale();
         save_settings();
     }

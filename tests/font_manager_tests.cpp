@@ -3,7 +3,9 @@
 #include <aw/spoofiq/ui/font_manager.hpp>
 #include <imgui.h>
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 
 using namespace aw::spoofiq;
 using namespace aw::spoofiq::core;
@@ -82,12 +84,39 @@ TEST_CASE("FontManager defers and applies language atlas rebuilds", "[fonts]") {
     REQUIRE(io.Fonts->IsBuilt());
 
     manager.request_language("ru");
-    // Pending until the next frame boundary.
+    // Pending until the next frame boundary, including active translations.
     REQUIRE(manager.language() == "en");
+    REQUIRE(I18n::instance().language() == "en");
     REQUIRE(manager.apply_pending());
     REQUIRE(manager.language() == "ru");
+    REQUIRE(I18n::instance().language() == "ru");
     REQUIRE(io.Fonts->IsBuilt());
     REQUIRE_FALSE(manager.apply_pending());
 
     ImGui::DestroyContext();
 }
+
+#if !defined(_WIN32) && !defined(__APPLE__)
+TEST_CASE("Linux CJK font candidates prefer region-specific files over generic TTC", "[fonts]") {
+    const auto index_of = [](const std::vector<std::string>& candidates, std::string_view needle) {
+        const auto it = std::find_if(candidates.begin(), candidates.end(),
+                                     [needle](const std::string& value) {
+                                         return value.find(needle) != std::string::npos;
+                                     });
+        return it == candidates.end() ? candidates.size()
+                                      : static_cast<std::size_t>(it - candidates.begin());
+    };
+
+    const auto zh = FontManager::language_font_candidates("zh-CN");
+    REQUIRE(index_of(zh, "NotoSansCJKsc-Regular.otf") <
+            index_of(zh, "NotoSansCJK-Regular.ttc"));
+
+    const auto ja = FontManager::language_font_candidates("ja");
+    REQUIRE(index_of(ja, "NotoSansCJKjp-Regular.otf") <
+            index_of(ja, "NotoSansCJK-Regular.ttc"));
+
+    const auto ko = FontManager::language_font_candidates("ko");
+    REQUIRE(index_of(ko, "NotoSansCJKkr-Regular.otf") <
+            index_of(ko, "NotoSansCJK-Regular.ttc"));
+}
+#endif

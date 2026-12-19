@@ -150,6 +150,11 @@ if(SPOOFIQ_BUILD_TESTS AND NOT TARGET Catch2::Catch2WithMain)
             CATCH_INSTALL_EXTRAS OFF)
 endif()
 
+# Keep source string literals (font paths, non-ASCII UI text) as UTF-8 on MSVC.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # ── Modular spoofiq_core: Core Types (zero external deps) ───────────────────────
 aw_add_library(TARGET spoofiq_core_types TYPE OBJECT
     SOURCES
@@ -308,6 +313,7 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         include/aw/spoofiq/ui/ui.hpp
         include/aw/spoofiq/ui/font_manager.hpp
         include/aw/spoofiq/ui/labels.hpp
+        include/aw/spoofiq/ui/widgets.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui)
 

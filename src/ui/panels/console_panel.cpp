@@ -1,6 +1,6 @@
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
-#include <aw/spoofiq/ui/labels.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
@@ -99,37 +99,50 @@ void ConsolePanel::render() {
     /* Mark as read when user views this tab */
     unread_count_ = 0;
     
+    const float content_width = ImGui::GetContentRegionAvail().x;
+
     /* Top toolbar: filters row */
-    ImGui::TextUnformatted(tr("console.filters").c_str());
-    ImGui::SameLine();
-    ImGui::Checkbox(stable_label(tr("console.info"), "console_info").c_str(), &show_info_);
-    ImGui::SameLine();
-    ImGui::Checkbox(stable_label(tr("console.warn"), "console_warn").c_str(), &show_warn_);
-    ImGui::SameLine();
-    ImGui::Checkbox(stable_label(tr("console.error"), "console_error").c_str(), &show_error_);
+    const std::string filters_label = tr("console.filters");
+    const std::string info_label = tr("console.info");
+    const std::string warn_label = tr("console.warn");
+    const std::string error_label = tr("console.error");
+    ImGui::TextUnformatted(filters_label.c_str());
+    same_line_if_fits(checkbox_width(info_label));
+    labeled_checkbox(info_label, "console_info", &show_info_);
+    same_line_if_fits(checkbox_width(warn_label));
+    labeled_checkbox(warn_label, "console_warn", &show_warn_);
+    same_line_if_fits(checkbox_width(error_label));
+    labeled_checkbox(error_label, "console_error", &show_error_);
 
     /* Actions row */
-    ImGui::TextUnformatted(tr("console.search").c_str());
-    ImGui::SameLine();
-    search_filter_.Draw("##search", 200.0f);
-    
-    ImGui::SameLine();
-    if (ImGui::Button(stable_label(tr("console.clear"), "console_clear").c_str())) {
+    const std::string search_label = tr("console.search");
+    const std::string clear_label = tr("console.clear");
+    const std::string copy_label = tr("console.copy_all");
+    const std::string auto_scroll_label = tr("console.auto_scroll");
+    const float search_width = std::min(200.0f, std::max(80.0f, content_width));
+
+    ImGui::TextUnformatted(search_label.c_str());
+    same_line_if_fits(search_width);
+    ImGui::SetNextItemWidth(search_width);
+    search_filter_.Draw("##search", search_width);
+
+    same_line_if_fits(button_width(clear_label));
+    if (ImGui::Button(stable_label(clear_label, "console_clear").c_str())) {
         log_buffer_.clear();
         unread_count_ = 0;
     }
-    
-    ImGui::SameLine();
-    if (ImGui::Button(stable_label(tr("console.copy_all"), "console_copy_all").c_str())) {
+
+    same_line_if_fits(button_width(copy_label));
+    if (ImGui::Button(stable_label(copy_label, "console_copy_all").c_str())) {
         std::string clipboard_text;
         for (const auto& entry : log_buffer_) {
             clipboard_text += std::format("[{}] {}\n", entry.timestamp, entry.message);
         }
         ImGui::SetClipboardText(clipboard_text.c_str());
     }
-    
-    ImGui::SameLine();
-    ImGui::Checkbox(stable_label(tr("console.auto_scroll"), "console_auto_scroll").c_str(), &auto_scroll_);
+
+    same_line_if_fits(checkbox_width(auto_scroll_label));
+    labeled_checkbox(auto_scroll_label, "console_auto_scroll", &auto_scroll_);
     
     ImGui::Separator();
     

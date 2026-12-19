@@ -32,9 +32,11 @@ public:
     bool rebuild_now(std::string_view language_code);
 
     /// Queue a language change; applied on the next call to apply_pending().
+    /// The I18n active language is not changed until the atlas is rebuilt.
     void request_language(std::string_view language_code);
 
-    /// Apply a pending language rebuild. Call once per frame before NewFrame().
+    /// Rebuild a pending language atlas and activate its translations together.
+    /// Call once per frame before NewFrame().
     bool apply_pending();
 
     [[nodiscard]] std::string language() const;

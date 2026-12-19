@@ -281,8 +281,17 @@ int main(int argc, char* argv[]) {
         }
 #endif
 
-        /* Rebuild the font atlas outside NewFrame() when the language changed */
-        font_manager.apply_pending();
+        /* Rebuild the font atlas and switch translations together before NewFrame() */
+        const std::string previous_language =
+            aw::spoofiq::core::I18n::instance().language();
+        if (font_manager.apply_pending()) {
+            const std::string new_language =
+                aw::spoofiq::core::I18n::instance().language();
+            if (new_language != previous_language) {
+                event_bus->publish(
+                    aw::spoofiq::core::LanguageChangeEvent{new_language});
+            }
+        }
 
         /* Start ImGui frame */
         ImGui_ImplOpenGL3_NewFrame();

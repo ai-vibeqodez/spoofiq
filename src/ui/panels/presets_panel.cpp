@@ -1,6 +1,6 @@
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
-#include <aw/spoofiq/ui/labels.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <imgui.h>
 #include <format>
@@ -63,25 +63,29 @@ void PresetsPanel::render() {
     ImGui::TextWrapped("%s", tr("presets.title").c_str());
     ImGui::Separator();
     ImGui::Spacing();
-    
-    ImGui::Columns(2, "presetsLayout", true);
-    
-    render_preset_list();
-    
-    ImGui::NextColumn();
-    
-    render_preset_editor();
-    
-    ImGui::Columns(1);
+
+    // Side-by-side columns leave too little room for long translated labels in
+    // narrow windows; stack the list and editor instead.
+    if (ImGui::GetContentRegionAvail().x >= 720.0f) {
+        ImGui::Columns(2, "presetsLayout", true);
+        render_preset_list(-100.0f);
+        ImGui::NextColumn();
+        render_preset_editor();
+        ImGui::Columns(1);
+    } else {
+        render_preset_list(180.0f);
+        ImGui::Spacing();
+        render_preset_editor();
+    }
 }
 
-void PresetsPanel::render_preset_list() {
+void PresetsPanel::render_preset_list(float child_height) {
     using core::tr;
 
     ImGui::TextWrapped("%s", tr("presets.saved").c_str());
     ImGui::Separator();
     
-    ImGui::BeginChild("PresetList", ImVec2(0, -100), true);
+    ImGui::BeginChild("PresetList", ImVec2(0, child_height), true);
     for (int i = 0; i < static_cast<int>(settings_.presets.size()); ++i) {
         bool selected = (i == selected_preset_idx_);
         if (ImGui::Selectable(settings_.presets[i].name.c_str(), selected)) {
@@ -138,7 +142,7 @@ void PresetsPanel::render_preset_editor() {
     /* Preset Name */
     char name_buf[256];
     safe_strncpy(name_buf, sizeof(name_buf), edited_preset_.name.c_str());
-    if (ImGui::InputText(stable_label(tr("presets.name"), "presets_name").c_str(), name_buf, sizeof(name_buf))) {
+    if (labeled_input_text(tr("presets.name"), "presets_name", name_buf, sizeof(name_buf))) {
         edited_preset_.name = name_buf;
         unsaved_changes_ = true;
     }
@@ -149,7 +153,7 @@ void PresetsPanel::render_preset_editor() {
     /* Make */
     char make_buf[256];
     safe_strncpy(make_buf, sizeof(make_buf), edited_preset_.make.c_str());
-    if (ImGui::InputText(stable_label(tr("presets.make"), "presets_make").c_str(), make_buf, sizeof(make_buf))) {
+    if (labeled_input_text(tr("presets.make"), "presets_make", make_buf, sizeof(make_buf))) {
         edited_preset_.make = make_buf;
         unsaved_changes_ = true;
     }
@@ -157,7 +161,7 @@ void PresetsPanel::render_preset_editor() {
     /* Model */
     char model_buf[256];
     safe_strncpy(model_buf, sizeof(model_buf), edited_preset_.model.c_str());
-    if (ImGui::InputText(stable_label(tr("presets.model"), "presets_model").c_str(), model_buf, sizeof(model_buf))) {
+    if (labeled_input_text(tr("presets.model"), "presets_model", model_buf, sizeof(model_buf))) {
         edited_preset_.model = model_buf;
         unsaved_changes_ = true;
     }
@@ -165,7 +169,7 @@ void PresetsPanel::render_preset_editor() {
     /* Software */
     char software_buf[256];
     safe_strncpy(software_buf, sizeof(software_buf), edited_preset_.software.c_str());
-    if (ImGui::InputText(stable_label(tr("presets.software"), "presets_software").c_str(), software_buf, sizeof(software_buf))) {
+    if (labeled_input_text(tr("presets.software"), "presets_software", software_buf, sizeof(software_buf))) {
         edited_preset_.software = software_buf;
         unsaved_changes_ = true;
     }
@@ -176,7 +180,8 @@ void PresetsPanel::render_preset_editor() {
     /* Lens Model */
     char lens_buf[512];
     safe_strncpy(lens_buf, sizeof(lens_buf), edited_preset_.lens_model.c_str());
-    if (ImGui::InputTextMultiline(stable_label(tr("presets.lens_model"), "presets_lens_model").c_str(), lens_buf, sizeof(lens_buf), ImVec2(0, 60))) {
+    if (labeled_input_text_multiline(tr("presets.lens_model"), "presets_lens_model",
+                                     lens_buf, sizeof(lens_buf), 60.0f)) {
         edited_preset_.lens_model = lens_buf;
         unsaved_changes_ = true;
     }
@@ -185,18 +190,21 @@ void PresetsPanel::render_preset_editor() {
     ImGui::TextWrapped("%s", tr("presets.camera_specs").c_str());
     
     /* Focal length */
-    if (ImGui::InputFloat(stable_label(tr("presets.focal_length"), "presets_focal_length").c_str(), &edited_preset_.focal_length)) {
+    if (labeled_input_float(tr("presets.focal_length"), "presets_focal_length",
+                            &edited_preset_.focal_length)) {
         unsaved_changes_ = true;
     }
-    if (ImGui::InputFloat(stable_label(tr("presets.focal_length_35mm"), "presets_focal_length_35mm").c_str(), &edited_preset_.focal_length_35mm)) {
+    if (labeled_input_float(tr("presets.focal_length_35mm"), "presets_focal_length_35mm",
+                            &edited_preset_.focal_length_35mm)) {
         unsaved_changes_ = true;
     }
     
     /* Aperture */
-    if (ImGui::InputFloat(stable_label(tr("presets.aperture"), "presets_aperture").c_str(), &edited_preset_.f_number)) {
+    if (labeled_input_float(tr("presets.aperture"), "presets_aperture",
+                            &edited_preset_.f_number)) {
         unsaved_changes_ = true;
     }
-    if (ImGui::InputInt(stable_label(tr("presets.iso"), "presets_iso").c_str(), &edited_preset_.iso)) {
+    if (labeled_input_int(tr("presets.iso"), "presets_iso", &edited_preset_.iso)) {
         unsaved_changes_ = true;
     }
     
@@ -204,10 +212,12 @@ void PresetsPanel::render_preset_editor() {
     ImGui::TextWrapped("%s", tr("presets.base_gps").c_str());
     
     /* GPS coordinates */
-    if (ImGui::InputDouble(stable_label(tr("presets.latitude"), "presets_latitude").c_str(), &edited_preset_.base_latitude, 0.0001, 0.001)) {
+    if (labeled_input_double(tr("presets.latitude"), "presets_latitude",
+                             &edited_preset_.base_latitude, 0.0001, 0.001)) {
         unsaved_changes_ = true;
     }
-    if (ImGui::InputDouble(stable_label(tr("presets.longitude"), "presets_longitude").c_str(), &edited_preset_.base_longitude, 0.0001, 0.001)) {
+    if (labeled_input_double(tr("presets.longitude"), "presets_longitude",
+                             &edited_preset_.base_longitude, 0.0001, 0.001)) {
         unsaved_changes_ = true;
     }
     
