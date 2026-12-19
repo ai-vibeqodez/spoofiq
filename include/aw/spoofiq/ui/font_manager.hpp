@@ -1,8 +1,10 @@
 #ifndef AW_SPOOFIQ_UI_FONT_MANAGER_HPP
 #define AW_SPOOFIQ_UI_FONT_MANAGER_HPP
 
+#include <cstdint>
 #include <functional>
 #include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,14 +40,25 @@ public:
     [[nodiscard]] std::string language() const;
     [[nodiscard]] std::string resolved_font_path() const;
 
+    /// Inclusive/codepoint glyph range.
+    struct GlyphRange {
+        std::uint32_t first = 0;
+        std::uint32_t last = 0;
+    };
+
     /// Candidate font paths in priority order (exposed for diagnostics/tests).
     [[nodiscard]] static std::vector<std::string> base_font_candidates();
     [[nodiscard]] static std::vector<std::string> language_font_candidates(std::string_view language_code);
 
+    /// Glyph codepoint ranges loaded for a language.
+    [[nodiscard]] static std::vector<GlyphRange> glyph_ranges_for_language(std::string_view language_code);
+    [[nodiscard]] static bool glyph_ranges_cover_codepoint(std::string_view language_code, std::uint32_t codepoint);
+    [[nodiscard]] static bool glyph_ranges_cover_text(std::string_view language_code, std::string_view utf8_text);
+
 private:
     FontManager() = default;
 
-    mutable std::mutex mutex_;
+    mutable std::shared_mutex mutex_;
     TextureResetCallback reset_callback_;
     std::string language_ = "en";
     std::string resolved_font_path_;

@@ -35,6 +35,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Full i18n support (`aw::spoofiq::core::I18n`) with embedded JSON locales for English (`en`), Russian (`ru`), German (`de`), Simplified Chinese (`zh-CN`), Japanese (`ja`), and Korean (`ko`), with per-key English fallback.
+- Language selector in Appearance settings; language code persists in `config.json`.
+- Dynamic Dear ImGui font atlas rebuilds with OS fallback fonts and language-specific Cyrillic/CJK glyph ranges.
+- Tests for locale completeness, placeholder parity, config normalization, font selection, glyph coverage, and language switching.
+
+### Changed
+- UI labels, tabs, dialogs, and console log messages are localized; ImGui widgets use stable `###id` suffixes so language switches preserve state.
+- Preset action buttons and error dialog buttons adapt to text width instead of fixed sizes.
+
 ### Planned for v1.1 & Beyond
 - GPS coordinate randomization
 - Timestamp jitter and shifting

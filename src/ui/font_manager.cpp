@@ -43,41 +43,100 @@ void add_range(ImFontGlyphRangesBuilder& builder, ImWchar first, ImWchar last) {
     builder.AddRanges(ranges);
 }
 
+std::vector<FontManager::GlyphRange> glyph_range_table(const std::string& language) {
+    // Basic Latin/Latin-1, Latin Extended, punctuation, arrows and dingbats used
+    // across translations.
+    std::vector<FontManager::GlyphRange> ranges = {
+        {0x0020, 0x00FF},
+        {0x0100, 0x024F},
+        {0x1E00, 0x1EFF},
+        {0x2000, 0x206F},
+        {0x2190, 0x21FF},
+        {0x2600, 0x27BF},
+    };
+
+    if (language == "ru") {
+        ranges.push_back({0x0400, 0x04FF});
+    } else if (language == "zh-CN") {
+        ranges.push_back({0x3000, 0x303F});
+        ranges.push_back({0x4E00, 0x9FFF});
+        ranges.push_back({0xF900, 0xFAFF});
+        ranges.push_back({0xFF00, 0xFFEF});
+    } else if (language == "ja") {
+        ranges.push_back({0x3000, 0x303F});
+        ranges.push_back({0x3040, 0x30FF});  // Hiragana + Katakana
+        ranges.push_back({0x31F0, 0x31FF});
+        ranges.push_back({0x4E00, 0x9FFF});
+        ranges.push_back({0xF900, 0xFAFF});
+        ranges.push_back({0xFF00, 0xFFEF});
+    } else if (language == "ko") {
+        ranges.push_back({0x1100, 0x11FF});  // Hangul Jamo
+        ranges.push_back({0x3000, 0x303F});
+        ranges.push_back({0x3130, 0x318F});  // Hangul Compatibility Jamo
+        ranges.push_back({0xA960, 0xA97F});
+        ranges.push_back({0xAC00, 0xD7A3});  // Hangul Syllables
+        ranges.push_back({0xFF00, 0xFFEF});
+    }
+
+    return ranges;
+}
+
+bool decode_utf8(std::string_view text, std::size_t& index, std::uint32_t& codepoint) {
+    if (index >= text.size()) {
+        return false;
+    }
+    const auto byte = static_cast<unsigned char>(text[index]);
+    if (byte < 0x80) {
+        codepoint = byte;
+        ++index;
+        return true;
+    }
+
+    std::size_t extra = 0;
+    std::uint32_t value = 0;
+    if ((byte & 0xE0) == 0xC0) {
+        extra = 1;
+        value = byte & 0x1F;
+    } else if ((byte & 0xF0) == 0xE0) {
+        extra = 2;
+        value = byte & 0x0F;
+    } else if ((byte & 0xF8) == 0xF0) {
+        extra = 3;
+        value = byte & 0x07;
+    } else {
+        ++index;
+        return false;
+    }
+
+    if (index + extra >= text.size()) {
+        index = text.size();
+        return false;
+    }
+    for (std::size_t i = 1; i <= extra; ++i) {
+        const auto continuation = static_cast<unsigned char>(text[index + i]);
+        if ((continuation & 0xC0) != 0x80) {
+            index += i;
+            return false;
+        }
+        value = (value << 6) | (continuation & 0x3F);
+    }
+    index += extra + 1;
+    codepoint = value;
+    return true;
+}
+
 void build_glyph_ranges(ImFontAtlas& atlas,
                         const std::string& language,
                         ImVector<ImWchar>& out_ranges) {
     ImFontGlyphRangesBuilder builder;
     builder.AddRanges(atlas.GetGlyphRangesDefault());
 
-    // Latin Extended, punctuation, arrows and dingbats used across translations.
-    add_range(builder, 0x0100, 0x024F);
-    add_range(builder, 0x1E00, 0x1EFF);
-    add_range(builder, 0x2000, 0x206F);
-    add_range(builder, 0x2190, 0x21FF);
-    add_range(builder, 0x2600, 0x27BF);
-
-    if (language == "ru") {
-        add_range(builder, 0x0400, 0x04FF);
-    } else if (language == "zh-CN") {
-        add_range(builder, 0x3000, 0x303F);
-        add_range(builder, 0x4E00, 0x9FFF);
-        add_range(builder, 0xF900, 0xFAFF);
-        add_range(builder, 0xFF00, 0xFFEF);
-    } else if (language == "ja") {
-        add_range(builder, 0x3000, 0x303F);
-        add_range(builder, 0x3040, 0x30FF);  // Hiragana + Katakana
-        add_range(builder, 0x31F0, 0x31FF);
-        add_range(builder, 0x4E00, 0x9FFF);
-        add_range(builder, 0xF900, 0xFAFF);
-        add_range(builder, 0xFF00, 0xFFEF);
-    } else if (language == "ko") {
-        add_range(builder, 0x1100, 0x11FF);  // Hangul Jamo
-        add_range(builder, 0x3000, 0x303F);
-        add_range(builder, 0x3130, 0x318F);  // Hangul Compatibility Jamo
-        add_range(builder, 0x4E00, 0x9FFF);
-        add_range(builder, 0xA960, 0xA97F);
-        add_range(builder, 0xAC00, 0xD7A3);  // Hangul Syllables
-        add_range(builder, 0xFF00, 0xFFEF);
+    for (const auto& range : FontManager::glyph_ranges_for_language(language)) {
+        const ImWchar raw[] = {
+            static_cast<ImWchar>(range.first),
+            static_cast<ImWchar>(range.last),
+            0};
+        builder.AddRanges(raw);
     }
 
     builder.BuildRanges(&out_ranges);
@@ -103,6 +162,37 @@ std::string add_first_font(ImFontAtlas& atlas,
 }
 
 } // namespace
+
+std::vector<FontManager::GlyphRange> FontManager::glyph_ranges_for_language(std::string_view language_code) {
+    const std::string language = core::I18n::normalize_language_code(language_code);
+    return glyph_range_table(language.empty() ? std::string("en") : language);
+}
+
+bool FontManager::glyph_ranges_cover_codepoint(std::string_view language_code, std::uint32_t codepoint) {
+    if (codepoint < 0x20 || codepoint == 0x7F) {
+        return true;
+    }
+    for (const auto& range : glyph_ranges_for_language(language_code)) {
+        if (codepoint >= range.first && codepoint <= range.last) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool FontManager::glyph_ranges_cover_text(std::string_view language_code, std::string_view utf8_text) {
+    std::size_t index = 0;
+    std::uint32_t codepoint = 0;
+    while (index < utf8_text.size()) {
+        if (!decode_utf8(utf8_text, index, codepoint)) {
+            return false;
+        }
+        if (!glyph_ranges_cover_codepoint(language_code, codepoint)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 FontManager& FontManager::instance() {
     static FontManager manager;

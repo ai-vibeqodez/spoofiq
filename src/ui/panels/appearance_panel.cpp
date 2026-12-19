@@ -1,5 +1,6 @@
 #include <aw/spoofiq/ui/panels/appearance_panel.hpp>
 #include <aw/spoofiq/ui/font_manager.hpp>
+#include <aw/spoofiq/ui/labels.hpp>
 #include <imgui.h>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
@@ -111,7 +112,9 @@ void AppearancePanel::render() {
         }
     }
     
-    if (ImGui::Combo(tr("appearance.theme").c_str(), &theme_idx, theme_label_ptrs.data(), 3)) {
+    const std::string theme_combo_label =
+        ui::stable_label(tr("appearance.theme"), "appearance_theme");
+    if (ImGui::Combo(theme_combo_label.c_str(), &theme_idx, theme_label_ptrs.data(), 3)) {
         settings_.theme = theme_values[theme_idx];
         apply_theme(settings_.theme);
         save_settings();
@@ -125,16 +128,20 @@ void AppearancePanel::render() {
     std::string current_label = current_language;
     for (const auto& info : languages) {
         if (info.code == current_language) {
-            current_label = std::format("{} ({})", info.native_name, info.code);
+            // ASCII/English labels render with the base font even when the
+            // active language does not load that locale's native script.
+            current_label = info.ascii_label();
             break;
         }
     }
 
     std::string selected_language;
-    if (ImGui::BeginCombo(tr("appearance.language").c_str(), current_label.c_str())) {
+    const std::string language_combo_label =
+        ui::stable_label(tr("appearance.language"), "appearance_language");
+    if (ImGui::BeginCombo(language_combo_label.c_str(), current_label.c_str())) {
         for (const auto& info : languages) {
             const bool selected = (info.code == current_language);
-            const std::string label = std::format("{} ({})", info.native_name, info.code);
+            const std::string label = info.ascii_label();
             if (ImGui::Selectable(label.c_str(), selected)) {
                 if (!selected) {
                     selected_language = info.code;

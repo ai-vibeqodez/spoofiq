@@ -17,6 +17,18 @@ namespace {
 constexpr std::array<std::string_view, 6> kPreferredLanguages = {
     "en", "ru", "de", "zh-CN", "ja", "ko"};
 
+bool is_printable_ascii(std::string_view value) {
+    if (value.empty()) {
+        return false;
+    }
+    for (const unsigned char c : value) {
+        if (c < 0x20 || c > 0x7E) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::string trim_copy(std::string_view value) {
     const auto first = value.find_first_not_of(" \t\r\n");
     if (first == std::string_view::npos) {
@@ -78,11 +90,18 @@ void flatten_json(const nlohmann::json& node,
 
 } // namespace
 
+std::string LanguageInfo::ascii_label() const {
+    const std::string base = is_printable_ascii(english_name)
+        ? english_name
+        : (is_printable_ascii(code) ? code : std::string("Language"));
+    return base + " (" + code + ")";
+}
+
 I18n::I18n() {
     load_embedded_locales();
 
     if (const std::string env_dir = get_env_var("SPOOFIQ_LOCALE_DIR"); !env_dir.empty()) {
-        load_locale_directory(env_dir);
+        static_cast<void>(load_locale_directory(env_dir));
     }
 
     // Development convenience: allow JSON files in ./locales to override the
@@ -90,7 +109,7 @@ I18n::I18n() {
     std::error_code ec;
     const std::filesystem::path cwd_locales = std::filesystem::current_path(ec) / "locales";
     if (!ec && std::filesystem::is_directory(cwd_locales, ec)) {
-        load_locale_directory(cwd_locales);
+        static_cast<void>(load_locale_directory(cwd_locales));
     }
 }
 

@@ -16,6 +16,10 @@ struct LanguageInfo {
     std::string code;          // e.g. "en", "zh-CN"
     std::string native_name;   // e.g. "Deutsch"
     std::string english_name;  // e.g. "German"
+
+    /// ASCII-only label suitable for UI widgets whose active font may not
+    /// contain every locale's native script.
+    [[nodiscard]] std::string ascii_label() const;
 };
 
 /// Key-based localization manager with English fallback.
@@ -89,7 +93,13 @@ private:
 /// Translate a format string and substitute arguments using std::vformat.
 template <typename... Args>
 [[nodiscard]] std::string tr_format(std::string_view key, Args&&... args) {
-    return std::vformat(I18n::instance().tr(key), std::make_format_args(args...));
+    const std::string format_text = I18n::instance().tr(key);
+    try {
+        return std::vformat(format_text, std::make_format_args(args...));
+    } catch (const std::format_error&) {
+        // A malformed translation must never crash the UI.
+        return format_text;
+    }
 }
 
 } // namespace aw::spoofiq::core

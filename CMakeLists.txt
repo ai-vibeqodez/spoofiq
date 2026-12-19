@@ -206,35 +206,21 @@ aw_add_library(TARGET spoofiq_core_task_executor TYPE OBJECT
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS spoofiq_core_types spoofiq_core_logging aw::tpl)
 
-# ── Modular spoofiq_core: Config Manager (Alpha 2) ───────────────────────────
-aw_add_library(TARGET spoofiq_core_config TYPE OBJECT
-    SOURCES
-        src/config/config_manager.cpp
-    PUBLIC_INCLUDE_DIRS include
-    PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
-
 # ── Modular spoofiq_core: I18n (embedded locales from locales/*.json) ────────
 file(GLOB SPOOFIQ_LOCALE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/locales/*.json")
 list(SORT SPOOFIQ_LOCALE_FILES)
 set(SPOOFIQ_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-file(MAKE_DIRECTORY "${SPOOFIQ_GENERATED_DIR}")
 set(SPOOFIQ_EMBEDDED_LOCALES_CPP "${SPOOFIQ_GENERATED_DIR}/embedded_locales.cpp")
-file(WRITE "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
-    "#include <aw/spoofiq/core/detail/embedded_locales.hpp>\n\n"
-    "namespace aw::spoofiq::core::detail {\n\n"
-    "const std::vector<EmbeddedLocale>& embedded_locales() {\n"
-    "    static const std::vector<EmbeddedLocale> locales = {\n")
-foreach(SPOOFIQ_LOCALE_FILE IN LISTS SPOOFIQ_LOCALE_FILES)
-    get_filename_component(SPOOFIQ_LOCALE_CODE "${SPOOFIQ_LOCALE_FILE}" NAME_WE)
-    file(READ "${SPOOFIQ_LOCALE_FILE}" SPOOFIQ_LOCALE_JSON)
-    file(APPEND "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
-        "        {\"${SPOOFIQ_LOCALE_CODE}\", R\"SPOOFIQ_LOCALE(\n${SPOOFIQ_LOCALE_JSON})SPOOFIQ_LOCALE\"},\n")
-endforeach()
-file(APPEND "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
-    "    };\n"
-    "    return locales;\n"
-    "}\n\n"
-    "} // namespace aw::spoofiq::core::detail\n")
+add_custom_command(
+    OUTPUT "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+        "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/locales"
+        "-DOUTPUT_FILE=${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_locales.cmake"
+    DEPENDS ${SPOOFIQ_LOCALE_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_locales.cmake"
+    COMMENT "Embedding locale JSON files"
+    VERBATIM)
+add_custom_target(spoofiq_embedded_locales DEPENDS "${SPOOFIQ_EMBEDDED_LOCALES_CPP}")
 
 aw_add_library(TARGET spoofiq_core_i18n TYPE OBJECT
     SOURCES
@@ -242,6 +228,14 @@ aw_add_library(TARGET spoofiq_core_i18n TYPE OBJECT
         "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
+add_dependencies(spoofiq_core_i18n spoofiq_embedded_locales)
+
+# ── Modular spoofiq_core: Config Manager (Alpha 2) ───────────────────────────
+aw_add_library(TARGET spoofiq_core_config TYPE OBJECT
+    SOURCES
+        src/config/config_manager.cpp
+    PUBLIC_INCLUDE_DIRS include
+    PUBLIC_LINKS spoofiq_core_types spoofiq_core_i18n nlohmann_json::nlohmann_json)
 
 # ── Modular spoofiq_core: CLI Parser and Runner ──────────────────────────────
 aw_add_library(TARGET spoofiq_core_cli TYPE OBJECT

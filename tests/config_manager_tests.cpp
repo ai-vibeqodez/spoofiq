@@ -66,3 +66,15 @@ TEST_CASE("iPhone 16 Pro Max preset defaults", "[config]") {
     REQUIRE(iphone16.iso == 50);
     REQUIRE(iphone16.focal_length == 6.77f);
 }
+
+TEST_CASE("AppSettings normalizes language codes", "[config]") {
+    json j = json::object();
+    j["language"] = "zh-cn";
+    REQUIRE(j.get<AppSettings>().language == "zh-CN");
+
+    j["language"] = "not-a-language";
+    REQUIRE(j.get<AppSettings>().language == "en");
+
+    j.erase("language");
+    REQUIRE(j.get<AppSettings>().language == "en");
+}

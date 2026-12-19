@@ -1,5 +1,6 @@
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/labels.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
@@ -101,11 +102,11 @@ void ConsolePanel::render() {
     /* Top toolbar: filters row */
     ImGui::TextUnformatted(tr("console.filters").c_str());
     ImGui::SameLine();
-    ImGui::Checkbox(tr("console.info").c_str(), &show_info_);
+    ImGui::Checkbox(stable_label(tr("console.info"), "console_info").c_str(), &show_info_);
     ImGui::SameLine();
-    ImGui::Checkbox(tr("console.warn").c_str(), &show_warn_);
+    ImGui::Checkbox(stable_label(tr("console.warn"), "console_warn").c_str(), &show_warn_);
     ImGui::SameLine();
-    ImGui::Checkbox(tr("console.error").c_str(), &show_error_);
+    ImGui::Checkbox(stable_label(tr("console.error"), "console_error").c_str(), &show_error_);
 
     /* Actions row */
     ImGui::TextUnformatted(tr("console.search").c_str());
@@ -113,13 +114,13 @@ void ConsolePanel::render() {
     search_filter_.Draw("##search", 200.0f);
     
     ImGui::SameLine();
-    if (ImGui::Button(tr("console.clear").c_str())) {
+    if (ImGui::Button(stable_label(tr("console.clear"), "console_clear").c_str())) {
         log_buffer_.clear();
         unread_count_ = 0;
     }
     
     ImGui::SameLine();
-    if (ImGui::Button(tr("console.copy_all").c_str())) {
+    if (ImGui::Button(stable_label(tr("console.copy_all"), "console_copy_all").c_str())) {
         std::string clipboard_text;
         for (const auto& entry : log_buffer_) {
             clipboard_text += std::format("[{}] {}\n", entry.timestamp, entry.message);
@@ -128,7 +129,7 @@ void ConsolePanel::render() {
     }
     
     ImGui::SameLine();
-    ImGui::Checkbox(tr("console.auto_scroll").c_str(), &auto_scroll_);
+    ImGui::Checkbox(stable_label(tr("console.auto_scroll"), "console_auto_scroll").c_str(), &auto_scroll_);
     
     ImGui::Separator();
     

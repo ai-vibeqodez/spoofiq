@@ -7,6 +7,31 @@
 
 using namespace aw::spoofiq::core;
 
+namespace {
+
+std::vector<std::string> format_placeholders(std::string_view text) {
+    std::vector<std::string> result;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '{') {
+            if (i + 1 < text.size() && text[i + 1] == '{') {
+                ++i;
+                continue;
+            }
+            const auto end = text.find('}', i + 1);
+            if (end == std::string_view::npos) {
+                break;
+            }
+            result.emplace_back(text.substr(i, end - i + 1));
+            i = end;
+        } else if (text[i] == '}' && i + 1 < text.size() && text[i + 1] == '}') {
+            ++i;
+        }
+    }
+    return result;
+}
+
+} // namespace
+
 TEST_CASE("I18n ships all required languages", "[i18n]") {
     const auto languages = I18n::available_languages();
     for (const std::string expected : {"en", "ru", "de", "zh-CN", "ja", "ko"}) {
@@ -87,4 +112,33 @@ TEST_CASE("All embedded locales define every English key", "[i18n]") {
             REQUIRE_FALSE(i18n.tr_for_locale(code, key).empty());
         }
     }
+}
+
+TEST_CASE("Locales preserve format placeholders from English", "[i18n]") {
+    auto& i18n = I18n::instance();
+    i18n.clear();
+    i18n.load_embedded_locales();
+
+    for (const auto& code : I18n::available_languages()) {
+        for (const auto& key : i18n.keys("en")) {
+            const auto expected = format_placeholders(i18n.tr_for_locale("en", key));
+            const auto actual = format_placeholders(i18n.tr_for_locale(code, key));
+            INFO("locale=" << code << " key=" << key);
+            REQUIRE(actual == expected);
+        }
+    }
+}
+
+TEST_CASE("tr_format formats translations and tolerates malformed formats", "[i18n]") {
+    auto& i18n = I18n::instance();
+    i18n.set_language("en");
+    REQUIRE(tr_format("batch.start_button", 3).find('3') != std::string::npos);
+
+    REQUIRE(i18n.load_locale_json("zz", R"({"bad.format": "Oops {"})"));
+    REQUIRE(i18n.set_language("zz") == "zz");
+    REQUIRE(tr_format("bad.format") == "Oops {");
+
+    i18n.clear();
+    i18n.load_embedded_locales();
+    i18n.set_language("en");
 }

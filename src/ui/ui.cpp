@@ -1,4 +1,5 @@
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/labels.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/core/types.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
@@ -49,7 +50,7 @@ void UiRoot::render() {
         ImGui::Spacing();
 
         if (ImGui::BeginTabBar("MainTabs", ImGuiTabBarFlags_None)) {
-            const std::string batch_tab = tr("tab.batch_spoofer");
+            const std::string batch_tab = ui::stable_label(tr("tab.batch_spoofer"), "tab_batch_spoofer");
             if (ImGui::BeginTabItem(batch_tab.c_str())) {
                 if (auto panel = registry_.get_panel(PanelId::BatchSpoofer)) {
                     panel->render();
@@ -57,7 +58,7 @@ void UiRoot::render() {
                 ImGui::EndTabItem();
             }
 
-            const std::string presets_tab = tr("tab.presets_devices");
+            const std::string presets_tab = ui::stable_label(tr("tab.presets_devices"), "tab_presets_devices");
             if (ImGui::BeginTabItem(presets_tab.c_str())) {
                 if (auto presets_panel = registry_.get_panel(PanelId::PresetsDevices)) {
                     presets_panel->render();
@@ -67,7 +68,7 @@ void UiRoot::render() {
                 ImGui::EndTabItem();
             }
 
-            const std::string appearance_tab = tr("tab.appearance");
+            const std::string appearance_tab = ui::stable_label(tr("tab.appearance"), "tab_appearance");
             if (ImGui::BeginTabItem(appearance_tab.c_str())) {
                 if (auto appearance_panel = registry_.get_panel(PanelId::Appearance)) {
                     appearance_panel->render();
@@ -84,9 +85,11 @@ void UiRoot::render() {
                 }
             }
 
-            const std::string console_label = console_unread > 0
-                ? tr_format("tab.console_unread", console_unread)
-                : tr("tab.console");
+            const std::string console_label = ui::stable_label(
+                console_unread > 0
+                    ? tr_format("tab.console_unread", console_unread)
+                    : tr("tab.console"),
+                "tab_console");
 
             if (ImGui::BeginTabItem(console_label.c_str())) {
                 if (auto console_panel = registry_.get_panel(PanelId::Console)) {

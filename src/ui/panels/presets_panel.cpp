@@ -1,5 +1,6 @@
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/labels.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <imgui.h>
 #include <format>
@@ -102,17 +103,20 @@ void PresetsPanel::render_preset_list() {
     const std::vector<std::string> labels = {
         tr("presets.new"), tr("presets.duplicate"), tr("presets.delete")};
     const bool one_row = buttons_fit_on_one_row(labels);
+    const std::string new_label = stable_label(labels[0], "presets_new");
+    const std::string duplicate_label = stable_label(labels[1], "presets_duplicate");
+    const std::string delete_label = stable_label(labels[2], "presets_delete");
 
-    if (ImGui::Button(labels[0].c_str())) {
+    if (ImGui::Button(new_label.c_str())) {
         create_new_preset();
     }
     if (one_row) ImGui::SameLine();
-    if (ImGui::Button(labels[1].c_str())) {
+    if (ImGui::Button(duplicate_label.c_str())) {
         duplicate_current_preset();
     }
     if (one_row) ImGui::SameLine();
     ImGui::BeginDisabled(selected_preset_idx_ < 0 || settings_.presets.empty());
-    if (ImGui::Button(labels[2].c_str())) {
+    if (ImGui::Button(delete_label.c_str())) {
         delete_current_preset();
     }
     ImGui::EndDisabled();
@@ -134,7 +138,7 @@ void PresetsPanel::render_preset_editor() {
     /* Preset Name */
     char name_buf[256];
     safe_strncpy(name_buf, sizeof(name_buf), edited_preset_.name.c_str());
-    if (ImGui::InputText(tr("presets.name").c_str(), name_buf, sizeof(name_buf))) {
+    if (ImGui::InputText(stable_label(tr("presets.name"), "presets_name").c_str(), name_buf, sizeof(name_buf))) {
         edited_preset_.name = name_buf;
         unsaved_changes_ = true;
     }
@@ -145,7 +149,7 @@ void PresetsPanel::render_preset_editor() {
     /* Make */
     char make_buf[256];
     safe_strncpy(make_buf, sizeof(make_buf), edited_preset_.make.c_str());
-    if (ImGui::InputText(tr("presets.make").c_str(), make_buf, sizeof(make_buf))) {
+    if (ImGui::InputText(stable_label(tr("presets.make"), "presets_make").c_str(), make_buf, sizeof(make_buf))) {
         edited_preset_.make = make_buf;
         unsaved_changes_ = true;
     }
@@ -153,7 +157,7 @@ void PresetsPanel::render_preset_editor() {
     /* Model */
     char model_buf[256];
     safe_strncpy(model_buf, sizeof(model_buf), edited_preset_.model.c_str());
-    if (ImGui::InputText(tr("presets.model").c_str(), model_buf, sizeof(model_buf))) {
+    if (ImGui::InputText(stable_label(tr("presets.model"), "presets_model").c_str(), model_buf, sizeof(model_buf))) {
         edited_preset_.model = model_buf;
         unsaved_changes_ = true;
     }
@@ -161,7 +165,7 @@ void PresetsPanel::render_preset_editor() {
     /* Software */
     char software_buf[256];
     safe_strncpy(software_buf, sizeof(software_buf), edited_preset_.software.c_str());
-    if (ImGui::InputText(tr("presets.software").c_str(), software_buf, sizeof(software_buf))) {
+    if (ImGui::InputText(stable_label(tr("presets.software"), "presets_software").c_str(), software_buf, sizeof(software_buf))) {
         edited_preset_.software = software_buf;
         unsaved_changes_ = true;
     }
@@ -172,7 +176,7 @@ void PresetsPanel::render_preset_editor() {
     /* Lens Model */
     char lens_buf[512];
     safe_strncpy(lens_buf, sizeof(lens_buf), edited_preset_.lens_model.c_str());
-    if (ImGui::InputTextMultiline(tr("presets.lens_model").c_str(), lens_buf, sizeof(lens_buf), ImVec2(0, 60))) {
+    if (ImGui::InputTextMultiline(stable_label(tr("presets.lens_model"), "presets_lens_model").c_str(), lens_buf, sizeof(lens_buf), ImVec2(0, 60))) {
         edited_preset_.lens_model = lens_buf;
         unsaved_changes_ = true;
     }
@@ -181,18 +185,18 @@ void PresetsPanel::render_preset_editor() {
     ImGui::TextWrapped("%s", tr("presets.camera_specs").c_str());
     
     /* Focal length */
-    if (ImGui::InputFloat(tr("presets.focal_length").c_str(), &edited_preset_.focal_length)) {
+    if (ImGui::InputFloat(stable_label(tr("presets.focal_length"), "presets_focal_length").c_str(), &edited_preset_.focal_length)) {
         unsaved_changes_ = true;
     }
-    if (ImGui::InputFloat(tr("presets.focal_length_35mm").c_str(), &edited_preset_.focal_length_35mm)) {
+    if (ImGui::InputFloat(stable_label(tr("presets.focal_length_35mm"), "presets_focal_length_35mm").c_str(), &edited_preset_.focal_length_35mm)) {
         unsaved_changes_ = true;
     }
     
     /* Aperture */
-    if (ImGui::InputFloat(tr("presets.aperture").c_str(), &edited_preset_.f_number)) {
+    if (ImGui::InputFloat(stable_label(tr("presets.aperture"), "presets_aperture").c_str(), &edited_preset_.f_number)) {
         unsaved_changes_ = true;
     }
-    if (ImGui::InputInt(tr("presets.iso").c_str(), &edited_preset_.iso)) {
+    if (ImGui::InputInt(stable_label(tr("presets.iso"), "presets_iso").c_str(), &edited_preset_.iso)) {
         unsaved_changes_ = true;
     }
     
@@ -200,10 +204,10 @@ void PresetsPanel::render_preset_editor() {
     ImGui::TextWrapped("%s", tr("presets.base_gps").c_str());
     
     /* GPS coordinates */
-    if (ImGui::InputDouble(tr("presets.latitude").c_str(), &edited_preset_.base_latitude, 0.0001, 0.001)) {
+    if (ImGui::InputDouble(stable_label(tr("presets.latitude"), "presets_latitude").c_str(), &edited_preset_.base_latitude, 0.0001, 0.001)) {
         unsaved_changes_ = true;
     }
-    if (ImGui::InputDouble(tr("presets.longitude").c_str(), &edited_preset_.base_longitude, 0.0001, 0.001)) {
+    if (ImGui::InputDouble(stable_label(tr("presets.longitude"), "presets_longitude").c_str(), &edited_preset_.base_longitude, 0.0001, 0.001)) {
         unsaved_changes_ = true;
     }
     
@@ -213,20 +217,23 @@ void PresetsPanel::render_preset_editor() {
     const std::vector<std::string> labels = {
         tr("presets.apply_changes"), tr("presets.reset"), tr("presets.save_config")};
     const bool one_row = buttons_fit_on_one_row(labels);
+    const std::string apply_label = stable_label(labels[0], "presets_apply");
+    const std::string reset_label = stable_label(labels[1], "presets_reset");
+    const std::string save_label = stable_label(labels[2], "presets_save_config");
 
     ImGui::BeginDisabled(!unsaved_changes_);
-    if (ImGui::Button(labels[0].c_str())) {
+    if (ImGui::Button(apply_label.c_str())) {
         apply_edited_preset();
     }
     ImGui::EndDisabled();
     
     if (one_row) ImGui::SameLine();
-    if (ImGui::Button(labels[1].c_str())) {
+    if (ImGui::Button(reset_label.c_str())) {
         reset_edited_preset();
     }
     
     if (one_row) ImGui::SameLine();
-    if (ImGui::Button(labels[2].c_str())) {
+    if (ImGui::Button(save_label.c_str())) {
         save_to_config();
     }
 }

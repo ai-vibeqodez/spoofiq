@@ -33,6 +33,8 @@
 #include <aw/spoofiq/core/events.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/font_manager.hpp>
 
     namespace {
     void glfw_error_callback(int error, const char* description) {
