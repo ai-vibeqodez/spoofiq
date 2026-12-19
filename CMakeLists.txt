@@ -307,6 +307,7 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     HEADERS
         include/aw/spoofiq/ui/ui.hpp
         include/aw/spoofiq/ui/font_manager.hpp
+        include/aw/spoofiq/ui/labels.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui)
 
