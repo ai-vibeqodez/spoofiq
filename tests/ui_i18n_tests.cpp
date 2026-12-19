@@ -31,8 +31,10 @@ std::vector<TabIdentity> render_main_tabs(UiRoot& root) {
     ImGuiContext& g = *ImGui::GetCurrentContext();
     for (int bar_i = 0; bar_i < g.TabBars.GetMapSize(); ++bar_i) {
         ImGuiTabBar* bar = g.TabBars.GetByIndex(bar_i);
-        for (const ImGuiTabItem& tab : bar->Tabs) {
-            tabs.push_back({tab.ID, bar->GetTabName(tab)});
+        for (ImGuiTabItem& tab : bar->Tabs) {
+            /* Stored names keep the "###id" suffix; the visible label is the text before it. */
+            std::string label = ImGui::TabBarGetTabName(bar, &tab);
+            tabs.push_back({tab.ID, label.substr(0, label.find("###"))});
         }
     }
     ImGui::EndFrame();
