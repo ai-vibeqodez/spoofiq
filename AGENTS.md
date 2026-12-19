@@ -68,6 +68,9 @@ Rules for working with spoofiq to prevent common mistakes.
 - `AGENTS.md` — This file (project-specific rules)
 - `src/` — Implementation files (all platform-safe)
 - `src/overlay_*.cpp` — Platform-specific overlay implementations (overlay_posix.cpp, overlay_win32.cpp)
+- `locales/*.json` — UI translations (embedded into the binary; `en.json` is the reference)
+- `include/aw/spoofiq/core/i18n.hpp` — Translation lookup (`tr`, `tr_format`, locale loading)
+- `include/aw/spoofiq/ui/font_manager.hpp` — Font atlas rebuild per language (glyph ranges, OS font fallbacks)
 - `src/main.cpp` — Entry point and GUI initialization
 
 ## Testing
@@ -114,6 +117,17 @@ Tests cover:
 - **Explain why, not what:** Delete redundant comments that narrate code (e.g., `// increment i`, section markers). Assume reader knows C++.
 - **Keep valuable comments:** Explain intent, business logic, non-obvious edge cases, workarounds, or architectural constraints.
 - **Use block comments for multi-line:** Prefer `/* */` or `/** */` (Doxygen) over stacked `//` lines. Use `//` only for ultra-short inline notes and tool directives (`// NOLINT`).
+
+## Localization (i18n)
+
+**Every user-facing string goes through `core::tr()` / `core::tr_format()` — never hardcode UI text.**
+
+- **Define strings in `locales/en.json` and mirror them in every other locale.** Tests fail on missing keys or mismatched `{}` placeholders.
+- **Never use translated text as an ImGui ID.** Use `stable_label(text, "id")` or the `labeled_*` helpers from `include/aw/spoofiq/ui/widgets.hpp`; otherwise switching language resets tab selection and widget state.
+- **Never call `I18n::set_language()` from a panel while rendering.** Call `FontManager::instance().request_language(code)`; the atlas and translations switch together at the next frame boundary.
+- **The language selector shows ASCII labels** (`LanguageInfo::ascii_label()`), because only the active language's script is loaded into the font atlas.
+- **Locale files are embedded at build time** by `cmake/embed_locales.cmake` (build-time custom command, ASCII-escaped literals so MSVC needs no BOM).
+- **Test font/label changes** with real fonts: `SPOOFIQ_FONT_PATH=<latin font> SPOOFIQ_CJK_FONT_PATH=<cjk font> spoofiq_tests "[fonts-real]"`.
 
 ## Documentation
 

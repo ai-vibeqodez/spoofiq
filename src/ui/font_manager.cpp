@@ -4,7 +4,6 @@
 #include <imgui.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <shared_mutex>
@@ -42,12 +41,7 @@ std::vector<FontManager::GlyphRange> glyph_range_table(const std::string& langua
     // Basic Latin/Latin-1, Latin Extended, punctuation, arrows and dingbats used
     // across translations.
     std::vector<FontManager::GlyphRange> ranges = {
-        {0x0020, 0x00FF},
-        {0x0100, 0x024F},
-        {0x1E00, 0x1EFF},
-        {0x2000, 0x206F},
-        {0x2190, 0x21FF},
-        {0x2600, 0x27BF},
+        {0x0020, 0x00FF}, {0x0100, 0x024F}, {0x1E00, 0x1EFF}, {0x2000, 0x206F}, {0x2190, 0x21FF}, {0x2600, 0x27BF},
     };
 
     if (language == "ru") {
@@ -59,17 +53,17 @@ std::vector<FontManager::GlyphRange> glyph_range_table(const std::string& langua
         ranges.push_back({0xFF00, 0xFFEF});
     } else if (language == "ja") {
         ranges.push_back({0x3000, 0x303F});
-        ranges.push_back({0x3040, 0x30FF});  // Hiragana + Katakana
+        ranges.push_back({0x3040, 0x30FF}); // Hiragana + Katakana
         ranges.push_back({0x31F0, 0x31FF});
         ranges.push_back({0x4E00, 0x9FFF});
         ranges.push_back({0xF900, 0xFAFF});
         ranges.push_back({0xFF00, 0xFFEF});
     } else if (language == "ko") {
-        ranges.push_back({0x1100, 0x11FF});  // Hangul Jamo
+        ranges.push_back({0x1100, 0x11FF}); // Hangul Jamo
         ranges.push_back({0x3000, 0x303F});
-        ranges.push_back({0x3130, 0x318F});  // Hangul Compatibility Jamo
+        ranges.push_back({0x3130, 0x318F}); // Hangul Compatibility Jamo
         ranges.push_back({0xA960, 0xA97F});
-        ranges.push_back({0xAC00, 0xD7A3});  // Hangul Syllables
+        ranges.push_back({0xAC00, 0xD7A3}); // Hangul Syllables
         ranges.push_back({0xFF00, 0xFFEF});
     }
 
@@ -120,17 +114,12 @@ bool decode_utf8(std::string_view text, std::size_t& index, std::uint32_t& codep
     return true;
 }
 
-void build_glyph_ranges(ImFontAtlas& atlas,
-                        const std::string& language,
-                        ImVector<ImWchar>& out_ranges) {
+void build_glyph_ranges(ImFontAtlas& atlas, const std::string& language, ImVector<ImWchar>& out_ranges) {
     ImFontGlyphRangesBuilder builder;
     builder.AddRanges(atlas.GetGlyphRangesDefault());
 
     for (const auto& range : FontManager::glyph_ranges_for_language(language)) {
-        const ImWchar raw[] = {
-            static_cast<ImWchar>(range.first),
-            static_cast<ImWchar>(range.last),
-            0};
+        const ImWchar raw[] = {static_cast<ImWchar>(range.first), static_cast<ImWchar>(range.last), 0};
         builder.AddRanges(raw);
     }
 
@@ -150,11 +139,8 @@ int font_face_index(std::string_view candidate, std::string_view language) {
     return 0;
 }
 
-std::string add_first_font(ImFontAtlas& atlas,
-                           const std::vector<std::string>& candidates,
-                           const ImWchar* glyph_ranges,
-                           bool merge_mode,
-                           std::string_view language = {}) {
+std::string add_first_font(ImFontAtlas& atlas, const std::vector<std::string>& candidates, const ImWchar* glyph_ranges,
+                           bool merge_mode, std::string_view language = {}) {
     for (const auto& candidate : candidates) {
         if (!file_exists(candidate)) {
             continue;
@@ -222,32 +208,32 @@ std::vector<std::string> FontManager::base_font_candidates() {
 
 #if defined(_WIN32)
     candidates.insert(candidates.end(), {
-        "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/segoeui.ttc",
-        "C:/Windows/Fonts/tahoma.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "C:/Windows/Fonts/msyh.ttc",
-        "C:/Windows/Fonts/meiryo.ttc",
-        "C:/Windows/Fonts/malgun.ttf",
-    });
+                                            "C:/Windows/Fonts/segoeui.ttf",
+                                            "C:/Windows/Fonts/segoeui.ttc",
+                                            "C:/Windows/Fonts/tahoma.ttf",
+                                            "C:/Windows/Fonts/arial.ttf",
+                                            "C:/Windows/Fonts/msyh.ttc",
+                                            "C:/Windows/Fonts/meiryo.ttc",
+                                            "C:/Windows/Fonts/malgun.ttf",
+                                        });
 #elif defined(__APPLE__)
     candidates.insert(candidates.end(), {
-        "/System/Library/Fonts/SFNS.ttf",
-        "/System/Library/Fonts/Helvetica.ttc",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-    });
+                                            "/System/Library/Fonts/SFNS.ttf",
+                                            "/System/Library/Fonts/Helvetica.ttc",
+                                            "/System/Library/Fonts/Supplemental/Arial.ttf",
+                                            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                                        });
 #else
     candidates.insert(candidates.end(), {
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSans-Regular.otf",
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
-    });
+                                            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                                            "/usr/share/fonts/opentype/noto/NotoSans-Regular.otf",
+                                            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+                                            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                                            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                                            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                                            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                                            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+                                        });
 #endif
     return candidates;
 }
@@ -256,82 +242,90 @@ std::vector<std::string> FontManager::language_font_candidates(std::string_view 
     const std::string language = core::I18n::normalize_language_code(language_code);
     std::vector<std::string> candidates;
 
+    const bool needs_cjk_font = language == "zh-CN" || language == "ja" || language == "ko";
+    if (needs_cjk_font) {
+        // Explicit override for systems that keep CJK fonts outside the known locations.
+        if (const std::string env_font = get_env_var("SPOOFIQ_CJK_FONT_PATH"); !env_font.empty()) {
+            candidates.push_back(env_font);
+        }
+    }
+
     if (language == "zh-CN") {
 #if defined(_WIN32)
         candidates.insert(candidates.end(), {
-            "C:/Windows/Fonts/msyh.ttc",
-            "C:/Windows/Fonts/msyh.ttf",
-            "C:/Windows/Fonts/simhei.ttf",
-            "C:/Windows/Fonts/simsun.ttc",
-        });
+                                                "C:/Windows/Fonts/msyh.ttc",
+                                                "C:/Windows/Fonts/msyh.ttf",
+                                                "C:/Windows/Fonts/simhei.ttf",
+                                                "C:/Windows/Fonts/simsun.ttc",
+                                            });
 #elif defined(__APPLE__)
         candidates.insert(candidates.end(), {
-            "/System/Library/Fonts/PingFang.ttc",
-            "/System/Library/Fonts/STHeiti Light.ttc",
-            "/System/Library/Fonts/Hiragino Sans GB.ttc",
-            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        });
+                                                "/System/Library/Fonts/PingFang.ttc",
+                                                "/System/Library/Fonts/STHeiti Light.ttc",
+                                                "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                                                "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                                            });
 #else
         candidates.insert(candidates.end(), {
-            "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
-            "/usr/share/fonts/opentype/noto/NotoSansSC-Regular.otf",
-            "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.otf",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-            "/usr/share/fonts/truetype/arphic/uming.ttc",
-        });
+                                                "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+                                                "/usr/share/fonts/opentype/noto/NotoSansSC-Regular.otf",
+                                                "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.otf",
+                                                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+                                                "/usr/share/fonts/truetype/arphic/uming.ttc",
+                                            });
 #endif
     } else if (language == "ja") {
 #if defined(_WIN32)
         candidates.insert(candidates.end(), {
-            "C:/Windows/Fonts/meiryo.ttc",
-            "C:/Windows/Fonts/meiryo.ttf",
-            "C:/Windows/Fonts/YuGothM.ttc",
-            "C:/Windows/Fonts/msgothic.ttc",
-            "C:/Windows/Fonts/msyh.ttc",
-        });
+                                                "C:/Windows/Fonts/meiryo.ttc",
+                                                "C:/Windows/Fonts/meiryo.ttf",
+                                                "C:/Windows/Fonts/YuGothM.ttc",
+                                                "C:/Windows/Fonts/msgothic.ttc",
+                                                "C:/Windows/Fonts/msyh.ttc",
+                                            });
 #elif defined(__APPLE__)
         candidates.insert(candidates.end(), {
-            "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
-            "/System/Library/Fonts/Hiragino Sans GB.ttc",
-            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        });
+                                                "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
+                                                "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                                                "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                                            });
 #else
         candidates.insert(candidates.end(), {
-            "/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
-            "/usr/share/fonts/truetype/noto/NotoSansJP-Regular.ttf",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf",
-            "/usr/share/fonts/truetype/ipaexg/ipaexg.ttf",
-        });
+                                                "/usr/share/fonts/opentype/noto/NotoSansCJKjp-Regular.otf",
+                                                "/usr/share/fonts/truetype/noto/NotoSansJP-Regular.ttf",
+                                                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf",
+                                                "/usr/share/fonts/truetype/ipaexg/ipaexg.ttf",
+                                            });
 #endif
     } else if (language == "ko") {
 #if defined(_WIN32)
         candidates.insert(candidates.end(), {
-            "C:/Windows/Fonts/malgun.ttf",
-            "C:/Windows/Fonts/malgun.ttc",
-            "C:/Windows/Fonts/batang.ttc",
-            "C:/Windows/Fonts/gulim.ttc",
-        });
+                                                "C:/Windows/Fonts/malgun.ttf",
+                                                "C:/Windows/Fonts/malgun.ttc",
+                                                "C:/Windows/Fonts/batang.ttc",
+                                                "C:/Windows/Fonts/gulim.ttc",
+                                            });
 #elif defined(__APPLE__)
         candidates.insert(candidates.end(), {
-            "/System/Library/Fonts/AppleSDGothicNeo.ttc",
-            "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
-            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        });
+                                                "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+                                                "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
+                                                "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                                            });
 #else
         candidates.insert(candidates.end(), {
-            "/usr/share/fonts/opentype/noto/NotoSansCJKkr-Regular.otf",
-            "/usr/share/fonts/truetype/noto/NotoSansKR-Regular.ttf",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
-        });
+                                                "/usr/share/fonts/opentype/noto/NotoSansCJKkr-Regular.otf",
+                                                "/usr/share/fonts/truetype/noto/NotoSansKR-Regular.ttf",
+                                                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                                                "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+                                            });
 #endif
     }
 
@@ -391,8 +385,7 @@ bool FontManager::rebuild_now(std::string_view language_code) {
     ImVector<ImWchar> ranges;
     build_glyph_ranges(*atlas, language, ranges);
 
-    std::string primary_path =
-        add_first_font(*atlas, base_font_candidates(), ranges.Data, false);
+    std::string primary_path = add_first_font(*atlas, base_font_candidates(), ranges.Data, false);
 
     const std::vector<std::string> language_candidates = language_font_candidates(language);
     if (primary_path.empty()) {

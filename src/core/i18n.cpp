@@ -14,8 +14,7 @@ namespace aw::spoofiq::core {
 
 namespace {
 
-constexpr std::array<std::string_view, 6> kPreferredLanguages = {
-    "en", "ru", "de", "zh-CN", "ja", "ko"};
+constexpr std::array<std::string_view, 6> kPreferredLanguages = {"en", "ru", "de", "zh-CN", "ja", "ko"};
 
 bool is_printable_ascii(std::string_view value) {
     if (value.empty()) {
@@ -55,14 +54,12 @@ std::string get_env_var(const char* name) {
 }
 
 std::string to_lower_ascii(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
-        return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    });
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
     return value;
 }
 
-void flatten_json(const nlohmann::json& node,
-                  const std::string& prefix,
+void flatten_json(const nlohmann::json& node, const std::string& prefix,
                   std::unordered_map<std::string, std::string>& out) {
     if (node.is_string()) {
         if (!prefix.empty()) {
@@ -81,8 +78,7 @@ void flatten_json(const nlohmann::json& node,
 
     if (node.is_array()) {
         for (std::size_t i = 0; i < node.size(); ++i) {
-            const std::string combined =
-                prefix.empty() ? std::to_string(i) : prefix + "." + std::to_string(i);
+            const std::string combined = prefix.empty() ? std::to_string(i) : prefix + "." + std::to_string(i);
             flatten_json(node[i], combined, out);
         }
     }
@@ -91,9 +87,8 @@ void flatten_json(const nlohmann::json& node,
 } // namespace
 
 std::string LanguageInfo::ascii_label() const {
-    const std::string base = is_printable_ascii(english_name)
-        ? english_name
-        : (is_printable_ascii(code) ? code : std::string("Language"));
+    const std::string base =
+        is_printable_ascii(english_name) ? english_name : (is_printable_ascii(code) ? code : std::string("Language"));
     return base + " (" + code + ")";
 }
 
@@ -104,13 +99,17 @@ I18n::I18n() {
         static_cast<void>(load_locale_directory(env_dir));
     }
 
-    // Development convenience: allow JSON files in ./locales to override the
-    // embedded copies without rebuilding the application.
+#ifndef NDEBUG
+    // Development convenience (debug builds only): JSON files in ./locales
+    // override the embedded copies without rebuilding the application. Release
+    // builds must not pick up unrelated translations from the working directory;
+    // they can still opt in explicitly with SPOOFIQ_LOCALE_DIR.
     std::error_code ec;
     const std::filesystem::path cwd_locales = std::filesystem::current_path(ec) / "locales";
     if (!ec && std::filesystem::is_directory(cwd_locales, ec)) {
         static_cast<void>(load_locale_directory(cwd_locales));
     }
+#endif
 }
 
 I18n& I18n::instance() {
@@ -136,8 +135,7 @@ bool I18n::load_locale_json(std::string_view code, std::string_view json_text) {
         return false;
     }
 
-    nlohmann::json parsed = nlohmann::json::parse(
-        json_text.begin(), json_text.end(), nullptr, false);
+    nlohmann::json parsed = nlohmann::json::parse(json_text.begin(), json_text.end(), nullptr, false);
     if (parsed.is_discarded() || !parsed.is_object()) {
         return false;
     }
@@ -291,15 +289,13 @@ bool I18n::key_exists_unlocked(std::string_view locale, std::string_view key) co
 
 std::string I18n::lookup_unlocked(std::string_view locale, std::string_view key) const {
     if (const auto locale_it = locales_.find(std::string(locale)); locale_it != locales_.end()) {
-        if (const auto key_it = locale_it->second.find(std::string(key));
-            key_it != locale_it->second.end()) {
+        if (const auto key_it = locale_it->second.find(std::string(key)); key_it != locale_it->second.end()) {
             return key_it->second;
         }
     }
     if (locale != "en") {
         if (const auto en_it = locales_.find("en"); en_it != locales_.end()) {
-            if (const auto key_it = en_it->second.find(std::string(key));
-                key_it != en_it->second.end()) {
+            if (const auto key_it = en_it->second.find(std::string(key)); key_it != en_it->second.end()) {
                 return key_it->second;
             }
         }

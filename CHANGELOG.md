@@ -37,15 +37,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 - Full i18n support (`aw::spoofiq::core::I18n`) with embedded JSON locales for English (`en`), Russian (`ru`), German (`de`), Simplified Chinese (`zh-CN`), Japanese (`ja`), and Korean (`ko`), with per-key English fallback.
-- Language selector in Appearance settings; language code persists in `config.json`.
+- Language selector in Appearance settings; language code persists in `config.json` and is normalized on load (aliases such as `zh-cn`, unknown values fall back to `en`).
 - Dynamic Dear ImGui font atlas rebuilds with OS fallback fonts and language-specific Cyrillic/CJK glyph ranges.
-- Tests for locale completeness, placeholder parity, config normalization, font selection, glyph coverage, and language switching.
+- Font overrides `SPOOFIQ_FONT_PATH` (base font) and `SPOOFIQ_CJK_FONT_PATH` (CJK font for zh-CN/ja/ko).
+- Tests for locale completeness, placeholder parity, config normalization, font selection, glyph coverage, language switching, and stable tab identities across languages.
+- Opt-in real-font test (`spoofiq_tests "[fonts-real]"`) that rasterizes every translation with the fonts given via the environment variables above.
 
 ### Changed
 - UI labels, tabs, dialogs, and console log messages are localized; ImGui widgets use stable `###id` suffixes so language switches preserve state.
 - Preset action buttons and error dialog buttons adapt to text width instead of fixed sizes.
 - Labeled controls wrap or stack in narrow windows, and the presets editor switches to a single column when side-by-side space is insufficient.
 - Embedded locale generation emits ASCII-safe escaped literals, and MSVC builds use `/utf-8`.
+- Release builds no longer load locale overrides from `./locales` in the working directory (debug builds still do); use `SPOOFIQ_LOCALE_DIR` instead.
 
 ### Fixed
 - Language switches apply translations and the rebuilt font atlas together at the frame boundary, avoiding a frame with missing CJK glyphs.

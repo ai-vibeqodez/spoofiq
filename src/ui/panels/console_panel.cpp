@@ -67,29 +67,21 @@ void ConsolePanel::add_log(const std::string& message, int level) {
 }
 
 void ConsolePanel::on_progress_event(const core::ProgressEvent& event) {
-    add_log(core::tr_format("console.log_progress",
-                            event.processed_count + 1,
-                            event.total_files,
-                            event.progress_percent), 0);
+    add_log(
+        core::tr_format("console.log_progress", event.processed_count + 1, event.total_files, event.progress_percent),
+        0);
 }
 
 void ConsolePanel::on_file_finished_event(const core::FileFinishedEvent& event) {
     if (event.success) {
-        add_log(core::tr_format("console.log_processed",
-                                event.input_filename,
-                                event.output_filename), 0);
+        add_log(core::tr_format("console.log_processed", event.input_filename, event.output_filename), 0);
     } else {
-        add_log(core::tr_format("console.log_failed",
-                                event.input_filename,
-                                event.error_message), 2);
+        add_log(core::tr_format("console.log_failed", event.input_filename, event.error_message), 2);
     }
 }
 
 void ConsolePanel::on_batch_completed_event(const core::BatchCompletedEvent& event) {
-    add_log(core::tr_format("console.log_batch_completed",
-                            event.total_images,
-                            event.total_videos,
-                            event.total_errors),
+    add_log(core::tr_format("console.log_batch_completed", event.total_images, event.total_videos, event.total_errors),
             event.total_errors > 0 ? 1 : 0);
 }
 
@@ -98,7 +90,7 @@ void ConsolePanel::render() {
 
     /* Mark as read when user views this tab */
     unread_count_ = 0;
-    
+
     const float content_width = ImGui::GetContentRegionAvail().x;
 
     /* Top toolbar: filters row */
@@ -143,7 +135,7 @@ void ConsolePanel::render() {
 
     same_line_if_fits(checkbox_width(auto_scroll_label));
     labeled_checkbox(auto_scroll_label, "console_auto_scroll", &auto_scroll_);
-    
+
     ImGui::Separator();
     
     /* Log display region */

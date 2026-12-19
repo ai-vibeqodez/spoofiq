@@ -104,8 +104,7 @@ void BatchSpooferPanel::handle_batch_completed_event(const core::BatchCompletedE
         Logger::error("Batch failed: {}", event.error_message);
     } else if (event.total_errors > 0) {
         // Some files failed
-        status_message_ = core::tr_format("batch.status_complete_errors",
-                                          event.total_images, event.total_errors,
+        status_message_ = core::tr_format("batch.status_complete_errors", event.total_images, event.total_errors,
                                           event.error_message);
         Logger::info("Batch finished: {} success, {} errors", event.total_images, event.total_errors);
     } else {
@@ -149,8 +148,8 @@ void BatchSpooferPanel::render() {
     labeled_checkbox(tr("batch.skip_existing"), "batch_skip_existing", &settings_.skip_existing_files);
     labeled_checkbox(tr("batch.auto_index"), "batch_auto_index", &settings_.auto_detect_index);
     if (!settings_.auto_detect_index) {
-        labeled_slider_int(tr("batch.manual_start_index"), "batch_manual_start_index",
-                           &settings_.manual_start_index, 1, 9999);
+        labeled_slider_int(tr("batch.manual_start_index"), "batch_manual_start_index", &settings_.manual_start_index, 1,
+                           9999);
     }
 
     ImGui::NewLine();
@@ -160,14 +159,15 @@ void BatchSpooferPanel::render() {
     /* Device preset selector */
     wrapped_label(tr("batch.device_preset"));
     ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::Combo("##batch_device_preset", &selected_preset_idx_,
-                     [](void* data, int idx, const char** out_text) {
-                         auto* presets = static_cast<std::vector<std::string>*>(data);
-                         if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
-                         *out_text = (*presets)[idx].c_str();
-                         return true;
-                     },
-                     &available_presets_, static_cast<int>(available_presets_.size()))) {
+    if (ImGui::Combo(
+            "##batch_device_preset", &selected_preset_idx_,
+            [](void* data, int idx, const char** out_text) {
+                auto* presets = static_cast<std::vector<std::string>*>(data);
+                if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
+                *out_text = (*presets)[idx].c_str();
+                return true;
+            },
+            &available_presets_, static_cast<int>(available_presets_.size()))) {
         if (selected_preset_idx_ >= 0 && selected_preset_idx_ < static_cast<int>(settings_.presets.size())) {
             settings_.selected_preset_id = settings_.presets[selected_preset_idx_].id;
         }
@@ -178,16 +178,15 @@ void BatchSpooferPanel::render() {
     if (!settings_.use_current_time) {
         char datetime_buf[32];
         safe_strncpy(datetime_buf, sizeof(datetime_buf), settings_.custom_datetime.c_str());
-        if (labeled_input_text(tr("batch.custom_datetime"), "batch_custom_datetime",
-                               datetime_buf, sizeof(datetime_buf))) {
+        if (labeled_input_text(tr("batch.custom_datetime"), "batch_custom_datetime", datetime_buf,
+                               sizeof(datetime_buf))) {
             settings_.custom_datetime = datetime_buf;
         }
     }
 
     labeled_checkbox(tr("batch.shift_timestamp"), "batch_shift_timestamp", &settings_.shift_timestamp_per_file);
     if (settings_.shift_timestamp_per_file) {
-        labeled_slider_int(tr("batch.shift_seconds"), "batch_shift_seconds",
-                           &settings_.shift_seconds, -86400, 86400);
+        labeled_slider_int(tr("batch.shift_seconds"), "batch_shift_seconds", &settings_.shift_seconds, -86400, 86400);
     }
 
     /* GPS settings */
@@ -195,8 +194,7 @@ void BatchSpooferPanel::render() {
     if (settings_.embed_gps) {
         labeled_checkbox(tr("batch.randomize_radius"), "batch_randomize_radius", &settings_.randomize_gps);
         if (settings_.randomize_gps) {
-            labeled_slider_float(tr("batch.radius"), "batch_radius",
-                                 &settings_.gps_radius_meters, 0.0f, 10000.0f);
+            labeled_slider_float(tr("batch.radius"), "batch_radius", &settings_.gps_radius_meters, 0.0f, 10000.0f);
         }
     }
 
@@ -219,7 +217,7 @@ void BatchSpooferPanel::render() {
                 }
             }
         }
-        
+
         std::string btn_label = stable_label(tr_format("batch.start_button", file_count), "batch_start_button");
         if (ImGui::Button(btn_label.c_str(), ImVec2(-1.0f, 0.0f))) {
             start_batch_processing();
@@ -261,8 +259,7 @@ void BatchSpooferPanel::start_batch_processing() {
     }
 
     if (!std::filesystem::exists(input_folder_)) {
-        ErrorDialog::show(tr("error.input_title"),
-                          tr_format("error.input_folder_missing", input_folder_));
+        ErrorDialog::show(tr("error.input_title"), tr_format("error.input_folder_missing", input_folder_));
         return;
     }
 

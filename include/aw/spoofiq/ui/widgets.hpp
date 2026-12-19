@@ -45,8 +45,7 @@ inline float button_width(std::string_view label) {
 /// Place the next item on the same row only when it fits within the content area.
 inline void same_line_if_fits(float next_item_width) {
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float content_right =
-        ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    const float content_right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
     if (ImGui::GetItemRectMax().x + spacing + next_item_width <= content_right) {
         ImGui::SameLine();
     }
@@ -61,25 +60,26 @@ inline bool can_inline_label(std::string_view label, float min_widget_width) {
 
 inline float inline_widget_width(std::string_view label, float min_widget_width) {
     const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-    return std::max(min_widget_width,
-                    ImGui::GetContentRegionAvail().x - text_width(label) - spacing);
+    return std::max(min_widget_width, ImGui::GetContentRegionAvail().x - text_width(label) - spacing);
 }
 
 inline bool labeled_checkbox(std::string_view label, std::string_view id, bool* value) {
     if (!can_inline_label(label, ImGui::GetFrameHeight())) {
-        const bool changed = ImGui::Checkbox(hidden_label(id).c_str(), value);
+        bool changed = ImGui::Checkbox(hidden_label(id).c_str(), value);
         ImGui::SameLine();
         wrapped_label(label);
+        // A wrapped label is a separate text item, so make it toggle like a regular checkbox label.
+        if (ImGui::IsItemClicked()) {
+            *value = !*value;
+            changed = true;
+        }
         return changed;
     }
     const std::string full_label = stable_label(std::string(label), id);
     return ImGui::Checkbox(full_label.c_str(), value);
 }
 
-inline bool labeled_input_text(std::string_view label,
-                               std::string_view id,
-                               char* buffer,
-                               std::size_t buffer_size) {
+inline bool labeled_input_text(std::string_view label, std::string_view id, char* buffer, std::size_t buffer_size) {
     constexpr float kMinWidgetWidth = 120.0f;
     if (can_inline_label(label, kMinWidgetWidth)) {
         ImGui::SetNextItemWidth(inline_widget_width(label, kMinWidgetWidth));
@@ -91,11 +91,8 @@ inline bool labeled_input_text(std::string_view label,
     return ImGui::InputText(hidden_label(id).c_str(), buffer, buffer_size);
 }
 
-inline bool labeled_input_text_multiline(std::string_view label,
-                                         std::string_view id,
-                                         char* buffer,
-                                         std::size_t buffer_size,
-                                         float height = 60.0f) {
+inline bool labeled_input_text_multiline(std::string_view label, std::string_view id, char* buffer,
+                                         std::size_t buffer_size, float height = 60.0f) {
     constexpr float kMinWidgetWidth = 140.0f;
     const float avail = ImGui::GetContentRegionAvail().x;
     if (can_inline_label(label, kMinWidgetWidth)) {
@@ -104,16 +101,11 @@ inline bool labeled_input_text_multiline(std::string_view label,
                                          ImVec2(inline_widget_width(label, kMinWidgetWidth), height));
     }
     wrapped_label(label);
-    return ImGui::InputTextMultiline(hidden_label(id).c_str(), buffer, buffer_size,
-                                     ImVec2(avail, height));
+    return ImGui::InputTextMultiline(hidden_label(id).c_str(), buffer, buffer_size, ImVec2(avail, height));
 }
 
-inline bool labeled_input_float(std::string_view label,
-                                std::string_view id,
-                                float* value,
-                                float step = 0.0f,
-                                float step_fast = 0.0f,
-                                const char* format = "%.3f") {
+inline bool labeled_input_float(std::string_view label, std::string_view id, float* value, float step = 0.0f,
+                                float step_fast = 0.0f, const char* format = "%.3f") {
     constexpr float kMinWidgetWidth = 110.0f;
     if (can_inline_label(label, kMinWidgetWidth)) {
         ImGui::SetNextItemWidth(inline_widget_width(label, kMinWidgetWidth));
@@ -125,10 +117,7 @@ inline bool labeled_input_float(std::string_view label,
     return ImGui::InputFloat(hidden_label(id).c_str(), value, step, step_fast, format);
 }
 
-inline bool labeled_input_int(std::string_view label,
-                              std::string_view id,
-                              int* value,
-                              int step = 1,
+inline bool labeled_input_int(std::string_view label, std::string_view id, int* value, int step = 1,
                               int step_fast = 100) {
     constexpr float kMinWidgetWidth = 110.0f;
     if (can_inline_label(label, kMinWidgetWidth)) {
@@ -141,12 +130,8 @@ inline bool labeled_input_int(std::string_view label,
     return ImGui::InputInt(hidden_label(id).c_str(), value, step, step_fast);
 }
 
-inline bool labeled_input_double(std::string_view label,
-                                 std::string_view id,
-                                 double* value,
-                                 double step = 0.0,
-                                 double step_fast = 0.0,
-                                 const char* format = "%.6f") {
+inline bool labeled_input_double(std::string_view label, std::string_view id, double* value, double step = 0.0,
+                                 double step_fast = 0.0, const char* format = "%.6f") {
     constexpr float kMinWidgetWidth = 120.0f;
     if (can_inline_label(label, kMinWidgetWidth)) {
         ImGui::SetNextItemWidth(inline_widget_width(label, kMinWidgetWidth));
@@ -158,11 +143,7 @@ inline bool labeled_input_double(std::string_view label,
     return ImGui::InputDouble(hidden_label(id).c_str(), value, step, step_fast, format);
 }
 
-inline bool labeled_slider_int(std::string_view label,
-                               std::string_view id,
-                               int* value,
-                               int min_value,
-                               int max_value) {
+inline bool labeled_slider_int(std::string_view label, std::string_view id, int* value, int min_value, int max_value) {
     constexpr float kMinWidgetWidth = 140.0f;
     if (can_inline_label(label, kMinWidgetWidth)) {
         ImGui::SetNextItemWidth(inline_widget_width(label, kMinWidgetWidth));
@@ -174,12 +155,8 @@ inline bool labeled_slider_int(std::string_view label,
     return ImGui::SliderInt(hidden_label(id).c_str(), value, min_value, max_value);
 }
 
-inline bool labeled_slider_float(std::string_view label,
-                                 std::string_view id,
-                                 float* value,
-                                 float min_value,
-                                 float max_value,
-                                 const char* format = "%.3f") {
+inline bool labeled_slider_float(std::string_view label, std::string_view id, float* value, float min_value,
+                                 float max_value, const char* format = "%.3f") {
     constexpr float kMinWidgetWidth = 140.0f;
     if (can_inline_label(label, kMinWidgetWidth)) {
         ImGui::SetNextItemWidth(inline_widget_width(label, kMinWidgetWidth));

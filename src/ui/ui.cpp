@@ -86,9 +86,7 @@ void UiRoot::render() {
             }
 
             const std::string console_label = ui::stable_label(
-                console_unread > 0
-                    ? tr_format("tab.console_unread", console_unread)
-                    : tr("tab.console"),
+                console_unread > 0 ? tr_format("tab.console_unread", console_unread) : tr("tab.console"),
                 "tab_console");
 
             if (ImGui::BeginTabItem(console_label.c_str())) {

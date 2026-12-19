@@ -18,6 +18,7 @@ add_executable(spoofiq_tests
     overlay_canvas_tests.cpp
     i18n_tests.cpp
     font_manager_tests.cpp
+    ui_i18n_tests.cpp
 )
 
 target_link_libraries(spoofiq_tests PRIVATE

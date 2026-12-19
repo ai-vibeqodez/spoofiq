@@ -13,9 +13,9 @@ namespace aw::spoofiq::core {
 
 /// Human readable information about an available locale.
 struct LanguageInfo {
-    std::string code;          // e.g. "en", "zh-CN"
-    std::string native_name;   // e.g. "Deutsch"
-    std::string english_name;  // e.g. "German"
+    std::string code;         // e.g. "en", "zh-CN"
+    std::string native_name;  // e.g. "Deutsch"
+    std::string english_name; // e.g. "German"
 
     /// ASCII-only label suitable for UI widgets whose active font may not
     /// contain every locale's native script.
@@ -77,10 +77,8 @@ public:
 private:
     I18n();
 
-    [[nodiscard]] std::string lookup_unlocked(std::string_view locale,
-                                              std::string_view key) const;
-    [[nodiscard]] bool key_exists_unlocked(std::string_view locale,
-                                           std::string_view key) const;
+    [[nodiscard]] std::string lookup_unlocked(std::string_view locale, std::string_view key) const;
+    [[nodiscard]] bool key_exists_unlocked(std::string_view locale, std::string_view key) const;
 
     mutable std::shared_mutex mutex_;
     std::unordered_map<std::string, std::unordered_map<std::string, std::string>> locales_;

@@ -71,8 +71,7 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
         {"accent_color", nlohmann::json::array({s.accent_color[0], s.accent_color[1], s.accent_color[2]})},
         {"ui_scale", s.ui_scale},
         {"language", normalize_setting_language(s.language)},
-        {"presets", s.presets}
-    };
+        {"presets", s.presets}};
 }
 
 void from_json(const nlohmann::json& j, AppSettings& s) {
@@ -93,7 +92,7 @@ void from_json(const nlohmann::json& j, AppSettings& s) {
     s.theme = j.value("theme", "Dark");
     s.ui_scale = j.value("ui_scale", 1.0f);
     s.language = normalize_setting_language(j.value("language", "en"));
-    
+
     if (j.contains("accent_color") && j["accent_color"].is_array() && j["accent_color"].size() == 3) {
         s.accent_color[0] = j["accent_color"][0];
         s.accent_color[1] = j["accent_color"][1];
@@ -163,7 +162,7 @@ AppSettings ConfigManager::create_defaults() {
     settings.accent_color[2] = 0.97f;
     settings.ui_scale = 1.0f;
     settings.language = "en";
-    
+
     settings.presets = {
         {
             "iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max",

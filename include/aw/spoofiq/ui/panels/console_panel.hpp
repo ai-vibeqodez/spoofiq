@@ -31,7 +31,7 @@ public:
     void render() override;
     PanelId id() const override;
     std::string name() const override { return core::tr("tab.console"); }
-    
+
     int get_unread_count() const { return unread_count_; }
     void mark_read() { unread_count_ = 0; }
 

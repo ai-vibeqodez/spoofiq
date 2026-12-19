@@ -28,7 +28,7 @@ private:
     DevicePreset edited_preset_;
     
     char new_preset_name_[128] = {0};
-    
+
     void render_preset_list(float child_height);
     void render_preset_editor();
     

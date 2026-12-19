@@ -36,10 +36,10 @@
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/ui/font_manager.hpp>
 
-    namespace {
-    void glfw_error_callback(int error, const char* description) {
-        std::cerr << "GLFW Error " << error << ": " << description << "\n";
-    }
+namespace {
+void glfw_error_callback(int error, const char* description) {
+    std::cerr << "GLFW Error " << error << ": " << description << "\n";
+}
 
     void set_window_icon(GLFWwindow* window) {
 #ifdef _WIN32
@@ -225,15 +225,12 @@ int main(int argc, char* argv[]) {
     }
 
     /* Initialize localization before constructing panels */
-    const std::string active_language =
-        aw::spoofiq::core::I18n::instance().set_language(language);
+    const std::string active_language = aw::spoofiq::core::I18n::instance().set_language(language);
 
     /* Load UI fonts for the selected language (CJK/Cyrillic glyph ranges are
        only loaded for the active locale) */
     auto& font_manager = aw::spoofiq::ui::FontManager::instance();
-    font_manager.set_texture_reset_callback([]() {
-        ImGui_ImplOpenGL3_DestroyFontsTexture();
-    });
+    font_manager.set_texture_reset_callback([]() { ImGui_ImplOpenGL3_DestroyFontsTexture(); });
     font_manager.initialize(active_language);
 
     /* Application registry */
@@ -282,14 +279,11 @@ int main(int argc, char* argv[]) {
 #endif
 
         /* Rebuild the font atlas and switch translations together before NewFrame() */
-        const std::string previous_language =
-            aw::spoofiq::core::I18n::instance().language();
+        const std::string previous_language = aw::spoofiq::core::I18n::instance().language();
         if (font_manager.apply_pending()) {
-            const std::string new_language =
-                aw::spoofiq::core::I18n::instance().language();
+            const std::string new_language = aw::spoofiq::core::I18n::instance().language();
             if (new_language != previous_language) {
-                event_bus->publish(
-                    aw::spoofiq::core::LanguageChangeEvent{new_language});
+                event_bus->publish(aw::spoofiq::core::LanguageChangeEvent{new_language});
             }
         }
 

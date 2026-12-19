@@ -41,7 +41,7 @@ struct ThemeChangeEvent {
 
 /// Language changed by user
 struct LanguageChangeEvent {
-    std::string language_code;  // "en", "ru", "de", "zh-CN", "ja", "ko"
+    std::string language_code; // "en", "ru", "de", "zh-CN", "ja", "ko"
 };
 
 } // namespace aw::spoofiq::core

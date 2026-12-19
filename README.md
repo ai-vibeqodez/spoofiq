@@ -141,6 +141,8 @@ Launch `spoofiq_app` with no arguments to open the GUI:
    - Click **Process Batch**
 3. Output files: `IMG_0001.jpg`, `IMG_0002.jpg`, etc. in same folder
 4. Check **Console** tab for detailed logs
+5. Go to **Appearance** tab to change theme, accent color, UI scale, and **Language**
+   (English, Russian, German, Simplified Chinese, Japanese, Korean — saved to `config.json`)
 
 ### CLI Mode (Agents & Automation)
 
@@ -222,6 +224,21 @@ spoofiq_app --cli \
 - Catch2 v3.4.0 with 46 test assertions
 - Run via `ctest --preset debug-gcc` or `./build/Debug-gcc/spoofiq_tests`
 
+**Localization (i18n):**
+- All user-facing strings go through `core::tr("key")` / `core::tr_format("key", args...)`; never hardcode UI text
+- Locales live in `locales/<code>.json` and are embedded into the binary at build time
+  (editing a file regenerates the embedded data on the next build)
+- English (`en`) is the source of truth: every locale must define every English key with identical
+  format placeholders — tests enforce this, so adding a key requires adding it to all six locales
+- Widgets with translated labels use `stable_label(text, "id")` or the `labeled_*` helpers from
+  `aw/spoofiq/ui/widgets.hpp`, so ImGui IDs (tab selection, focus, widget state) do not change with the language
+- Glyphs: Cyrillic/CJK glyph ranges are loaded only for the active language and the font atlas is rebuilt
+  at a frame boundary by `FontManager`, so switching languages never shows missing-glyph frames
+- Font overrides: `SPOOFIQ_FONT_PATH` (base Latin/Cyrillic font), `SPOOFIQ_CJK_FONT_PATH` (CJK font for zh-CN/ja/ko)
+- Locale overrides: `SPOOFIQ_LOCALE_DIR` (any build); debug builds also pick up `./locales` from the working directory
+- Real-font check (skipped unless the variables are set):
+  `SPOOFIQ_FONT_PATH=<latin font> SPOOFIQ_CJK_FONT_PATH=<cjk font> ./build/Debug-gcc/spoofiq_tests "[fonts-real]"`
+
 ---
 
 Settings stored in:
@@ -238,6 +255,7 @@ Settings stored in:
   "theme": "Dark",
   "accent_color": [0.22, 0.74, 0.97],
   "ui_scale": 1.0,
+  "language": "en",
   "presets": [
     {
       "id": "iphone_16_pro_max",
@@ -261,6 +279,8 @@ Settings stored in:
 - `theme`: "Dark", "Light", or "Midnight"
 - `accent_color`: RGB array [0.0–1.0] for button/header tints
 - `ui_scale`: 0.8–1.5 for DPI-friendly scaling
+- `language`: locale code (`"en"`, `"ru"`, `"de"`, `"zh-CN"`, `"ja"`, `"ko"`); aliases such as `"zh-cn"`
+  are normalized and unknown values fall back to `"en"`
 
 ---
 
