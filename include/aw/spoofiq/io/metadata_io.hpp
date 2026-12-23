@@ -2,30 +2,67 @@
 #define AW_SPOOFIQ_IO_METADATA_IO_HPP
 
 #include <aw/spoofiq/core/metadata.hpp>
-#include <vector>
 #include <cstdint>
-#include <expected>
+#include <optional>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace aw::spoofiq::io {
+
+/* EXIF and ICC metadata of JPEG files: the TIFF/EXIF writer used for every output image,
+   and the reader for the two things the pipeline carries over from a source JPEG
+   (EXIF Orientation and the embedded ICC profile). */
+
+/// One marker segment of a JPEG. [start, end) is its byte range in the file, marker and
+/// length included; `payload` excludes both and is empty for standalone markers (RSTn, SOI).
+struct JpegSegment {
+    std::uint8_t marker = 0;
+    std::size_t start = 0;
+    std::size_t end = 0;
+    std::span<const std::uint8_t> payload;
+};
+
+/// What the image pipeline carries over from a source JPEG.
+struct JpegMetadata {
+    /// EXIF Orientation (1–8); nullopt when the file has no usable Orientation tag.
+    std::optional<std::uint16_t> exif_orientation;
+    /// Raw ICC profile; empty when the source has none or it does not describe RGB pixels.
+    std::vector<std::uint8_t> icc_profile;
+};
 
 /// Low-level EXIF and QuickTime atom manipulation.
 class MetadataIO {
 public:
-    /// Build a minimal EXIF APP1 segment from ExifData struct.
-    /// Returns the binary blob ready to be inserted into JPEG.
+    /// Build the payload of an EXIF APP1 segment: "Exif\0\0" followed by a little-endian
+    /// TIFF block with IFD0 (Make, Model, Orientation, Software, DateTime), an Exif IFD
+    /// (ExifVersion, times, FNumber, ISO, FocalLength, 35 mm equivalent, lens, pixel size)
+    /// and a GPS IFD (version, latitude/longitude with their references). Every offset
+    /// stays inside the block and the entries of each IFD are sorted by tag.
+    /// Tags whose value is unset (empty string, 0, out of range) are left out.
     static std::vector<uint8_t> build_exif_blob(const core::ExifData& exif_data);
 
-    /// Inject EXIF APP1 marker into JPEG data.
-    /// Takes raw JPEG bytes and EXIF blob, returns modified JPEG with EXIF embedded.
+    /// Write `exif_blob` (the result of build_exif_blob) into a JPEG as its APP1 segment.
+    /// An EXIF APP1 that is already there is replaced; the new segment goes right after SOI,
+    /// behind a leading JFIF APP0. Anything that is not a JPEG is returned unchanged.
     static std::vector<uint8_t> inject_exif_into_jpeg(
         const std::vector<uint8_t>& jpeg_data,
         const std::vector<uint8_t>& exif_blob);
 
-private:
-    // Helper methods for TIFF/EXIF encoding
-    static void write_u16_le(std::vector<uint8_t>& buf, uint16_t val);
-    static void write_u32_le(std::vector<uint8_t>& buf, uint32_t val);
+    /// Write an ICC profile into a JPEG as APP2 "ICC_PROFILE" segments, replacing any that
+    /// are already there. They follow a leading JFIF APP0 and a leading EXIF APP1.
+    /// A JPEG is returned unchanged when `icc_profile` is empty or larger than 255 segments.
+    static std::vector<uint8_t> inject_icc_profile(
+        const std::vector<uint8_t>& jpeg_data,
+        std::span<const std::uint8_t> icc_profile);
+
+    /// Marker segments of a JPEG up to the start of the scan, in file order. Empty for
+    /// anything that does not start with SOI; stops early when the structure is malformed.
+    static std::vector<JpegSegment> read_segments(std::span<const std::uint8_t> jpeg_data);
+
+    /// Read the Orientation tag and the ICC profile of a JPEG. Malformed input yields the
+    /// parts that could be read and nothing else, never a crash.
+    static JpegMetadata read_jpeg_metadata(std::span<const std::uint8_t> jpeg_data);
 };
 
 } // namespace aw::spoofiq::io

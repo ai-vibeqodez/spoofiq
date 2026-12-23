@@ -6,27 +6,43 @@
 
 namespace aw::spoofiq::core {
 
-/// EXIF metadata for image files.
+/// EXIF metadata written into every output image (see io::MetadataIO::build_exif_blob).
 struct ExifData {
     std::string make = "Apple";
     std::string model = "iPhone 16 Pro Max";
     std::string software = "18.0";
-    std::string datetime = "2024:09:30 14:23:45";
 
-    std::uint32_t exif_version = 0x30323330;  // "0230"
-    std::string datetime_original = "2024:09:30 14:23:45";
-    std::string datetime_digitized = "2024:09:30 14:23:45";
-    
-    // Camera settings
+    /* EXIF has no time zone: these three tags carry local time, "YYYY:MM:DD HH:MM:SS".
+       Empty means "not set". The writer stamps the processing time into `datetime` and
+       copies it into the other two, so a file that carries no timestamp of its own gets
+       the moment it was processed instead of one fixed date for the whole batch.
+       ISO 8601 separators ("2024-09-30T14:23:45") are accepted and rewritten. */
+    std::string datetime;
+    std::string datetime_original;
+    std::string datetime_digitized;
+
+    /// ExifVersion, most significant byte first ("0230" = 0x30323330).
+    std::uint32_t exif_version = 0x30323330;
+
+    // Camera settings. A zero f-number, ISO speed, focal length or 35 mm equivalent omits the tag.
     float fnumber = 1.78f;
     std::uint16_t iso_speed = 50;
     float focal_length = 6.77f;  // mm
+    std::uint16_t focal_length_35mm = 24;
     std::string lens_make = "Apple";
     std::string lens_model = "iPhone 16 Pro Max back triple camera 6.77mm f/1.78";
 
+    /* Size of the stored pixels in pixels (PixelXDimension / PixelYDimension); 0 omits the tags. */
+    std::uint32_t pixel_x_dimension = 0;
+    std::uint32_t pixel_y_dimension = 0;
+
+    /* Orientation of the pixels the tags describe. The image pipeline rotates the decoded
+       pixels to upright and writes 1; another value is only correct for pixels stored that way. */
+    std::uint16_t orientation = 1;
+
     float latitude = 37.334722f;   // degrees (N positive, S negative)
     float longitude = -122.008889f; // degrees (E positive, W negative)
-    float altitude = 10.0f;         // meters
+    float altitude = 10.0f;         // meters (not written)
     std::string gps_datetime = "2024:09:30 14:23:45";
 };
 
