@@ -1,0 +1,162 @@
+#ifndef AW_SPOOFIQ_TESTS_BATCH_TEST_SUPPORT_HPP
+#define AW_SPOOFIQ_TESTS_BATCH_TEST_SUPPORT_HPP
+
+/* Helpers shared by the batch tests: throw-away folders and images generated
+   in code with stb_image_write (no binary fixtures). Header-only on purpose:
+   each test file that includes it is self-contained. */
+
+#include <catch2/catch_test_macros.hpp>
+
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+/* Internal linkage: src/io/image_io.cpp already holds the global stb functions in this binary. */
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include <stb_image_write.h>
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#include <stb_image.h>
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <aw/spoofiq/config/config_manager.hpp>
+
+namespace aw::spoofiq::tests::support {
+
+namespace fs = std::filesystem;
+
+/// A folder under the system temp dir, removed when the test ends.
+class TempDir {
+public:
+    explicit TempDir(std::string_view tag) {
+        static std::atomic<unsigned> counter{0};
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        path_ = fs::temp_directory_path() /
+                std::format("spoofiq_tests_{}_{}_{}", tag, stamp, counter.fetch_add(1));
+        fs::create_directories(path_);
+    }
+
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path_, ec);
+    }
+
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+
+    [[nodiscard]] const fs::path& path() const noexcept { return path_; }
+
+private:
+    fs::path path_;
+};
+
+enum class Format { jpeg, png, bmp };
+
+/* Writes an RGB image whose width encodes `tag` (20 + tag): the width survives
+   the JPEG re-encoding, so an output can be traced back to its input. */
+inline void write_image(const fs::path& path, int tag, Format format = Format::jpeg, int size = 24) {
+    const int width = 20 + tag;
+    const int height = size;
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3);
+    for (std::size_t i = 0; i < pixels.size() / 3; ++i) {
+        pixels[i * 3] = static_cast<unsigned char>(tag * 7);
+        pixels[i * 3 + 1] = static_cast<unsigned char>(i % 256);
+        pixels[i * 3 + 2] = static_cast<unsigned char>(255 - tag);
+    }
+    const std::string file = path.string();
+    int written = 0;
+    switch (format) {
+        case Format::jpeg:
+            written = stbi_write_jpg(file.c_str(), width, height, 3, pixels.data(), 90);
+            break;
+        case Format::png:
+            written = stbi_write_png(file.c_str(), width, height, 3, pixels.data(), width * 3);
+            break;
+        case Format::bmp:
+            written = stbi_write_bmp(file.c_str(), width, height, 3, pixels.data());
+            break;
+    }
+    REQUIRE(written != 0);
+}
+
+/// A file with an image extension that no decoder can read.
+inline void write_corrupt_image(const fs::path& path) {
+    std::ofstream out(path, std::ios::binary);
+    out << "this is not an image";
+}
+
+/// Decodes the whole image and returns its dimensions; nullopt when it is not a valid image.
+inline std::optional<std::pair<int, int>> image_size(const fs::path& path) {
+    const std::string file = path.string();
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_uc* data = stbi_load(file.c_str(), &width, &height, &channels, 0);
+    if (data == nullptr) {
+        return std::nullopt;
+    }
+    stbi_image_free(data);
+    return std::make_pair(width, height);
+}
+
+/// Width of a complete, decodable image; fails the test when the file is not one.
+inline int width_of(const fs::path& path) {
+    const auto size = image_size(path);
+    if (!size) {
+        FAIL("not a decodable image: " << path.string());
+    }
+    return size->first;
+}
+
+inline DevicePreset test_preset() {
+    return DevicePreset{"test_iphone", "Test iPhone", "Apple", "iPhone 16 Pro Max", "iOS 18.1",
+                        "iPhone 16 Pro Max back camera", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090};
+}
+
+/// Names of the regular files directly inside `folder`, sorted.
+inline std::vector<std::string> list_files(const fs::path& folder) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (fs::directory_iterator it(folder, ec); it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code file_ec;
+        if (it->is_regular_file(file_ec)) {
+            names.push_back(it->path().filename().string());
+        }
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+inline std::string output_name(int index) {
+    return std::format("IMG_{:04d}.jpg", index);
+}
+
+/// True when `folder` holds exactly IMG_0001.jpg .. IMG_count.jpg and each decodes as a complete image.
+inline bool is_contiguous_output(const fs::path& folder, int count) {
+    for (int index = 1; index <= count; ++index) {
+        if (!image_size(folder / output_name(index)).has_value()) {
+            return false;
+        }
+    }
+    return list_files(folder).size() == static_cast<std::size_t>(count);
+}
+
+} // namespace aw::spoofiq::tests::support
+
+#endif // AW_SPOOFIQ_TESTS_BATCH_TEST_SUPPORT_HPP
