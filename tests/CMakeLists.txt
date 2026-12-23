@@ -28,3 +28,12 @@ set_target_properties(spoofiq_tests PROPERTIES CXX_STANDARD 23)
 
 # Register tests with CMake (manual registration)
 add_test(NAME spoofiq_tests COMMAND spoofiq_tests)
+
+# ── EXIF writer and image pipeline tests (CODE-9, CODE-13, CODE-21; TEST-1, TEST-2, TEST-11, TEST-9) ──
+# Self-contained: adds two sources and one compile definition to spoofiq_tests.
+target_sources(spoofiq_tests PRIVATE
+    metadata_io_tests.cpp
+    image_processor_tests.cpp
+)
+target_compile_definitions(spoofiq_tests PRIVATE
+    SPOOFIQ_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
