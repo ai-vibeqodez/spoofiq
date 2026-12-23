@@ -25,22 +25,22 @@ struct Image {
 
     [[nodiscard]] bool is_valid() const;
 
-    /// Rotate or mirror the pixels the way the EXIF Orientation value (1–8) describes, so that
-    /// they are upright and `exif_orientation` is 1, which is then what a file should say.
-    /// Values outside 1 to 8 leave the image untouched.
+    /** Rotate or mirror the pixels the way the EXIF Orientation value (1–8) describes, so that
+        they are upright and `exif_orientation` is 1, which is then what a file should say.
+        Values outside 1 to 8 leave the image untouched. */
     void apply_exif_orientation(std::uint16_t orientation);
 };
 
 /// Image I/O operations using stb_image/stb_image_write.
 class ImageIO {
 public:
-    /// Load image from file (supports PNG, JPG, BMP, GIF, PSD, TGA, HDR, PIC, PNM via stb_image).
-    /// Always decodes to RGB (3 channels). A JPEG source also yields its EXIF Orientation
-    /// and its ICC profile, when it has any.
+    /** Load image from file (supports PNG, JPG, BMP, GIF, PSD, TGA, HDR, PIC, PNM via stb_image).
+        Always decodes to RGB (3 channels). A JPEG source also yields its EXIF Orientation
+        and its ICC profile, when it has any. */
     static std::expected<Image, std::string> load(const std::filesystem::path& path);
 
-    /// Encode as JPEG in memory. `quality` is clamped to 1–100. Note that stb_image_write
-    /// keeps full chroma resolution above 90 and subsamples 2:1 at 90 and below.
+    /** Encode as JPEG in memory. `quality` is clamped to 1–100. Note that stb_image_write
+        keeps full chroma resolution above 90 and subsamples 2:1 at 90 and below. */
     static std::expected<std::vector<uint8_t>, std::string> encode_jpeg(
         const Image& image,
         int quality = 95);
@@ -57,10 +57,10 @@ public:
         const std::filesystem::path& output_path);
 };
 
-/// Write `data` to `target` so that nobody ever sees it half-written: the bytes go to a
-/// unique `<name>.tmp-<pid>-<counter>` file next to it, every write is checked, and only a
-/// complete file is renamed over `target`. On any failure the temporary file is removed and
-/// an error is returned; `target` keeps whatever it had before.
+/** Write `data` to `target` so that nobody ever sees it half-written: the bytes go to a
+    unique `<name>.tmp-<pid>-<counter>` file next to it, every write is checked, and only a
+    complete file is renamed over `target`. On any failure the temporary file is removed and
+    an error is returned; `target` keeps whatever it had before. */
 std::expected<void, std::string> write_file_atomically(
     const std::filesystem::path& target,
     std::span<const uint8_t> data);

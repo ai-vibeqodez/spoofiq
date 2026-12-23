@@ -154,7 +154,6 @@ void Image::apply_exif_orientation(std::uint16_t orientation) {
     data = std::move(upright);
     width = upright_width;
     height = upright_height;
-    exif_orientation = 1;
 }
 
 std::expected<Image, std::string> ImageIO::load(const std::filesystem::path& path) {
