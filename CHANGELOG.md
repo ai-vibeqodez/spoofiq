@@ -35,6 +35,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- Planning moved to a prioritized backlog under `todo/` (v1.0.0 exit criteria, P0–P2 tasks, QA checklists)
+
+### Removed
+- Outdated plan files: `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md`, `RELEASE_PLAN.md`
+
 ### Planned for v1.1 & Beyond
 - GPS coordinate randomization
 - Timestamp jitter and shifting
