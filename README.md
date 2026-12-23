@@ -111,7 +111,7 @@ ctest --preset debug-gcc --output-on-failure
   - **Config**: nlohmann/json (v3.11.3)
   - **Logging**: spdlog (v1.14.1)
   - **ai-warevo libraries**: aw_tpl (task scheduling), aw_tobus (event bus)
-- **CMake modules**: aw_cmake_modules from local `../template_cpp/cmake`
+- **CMake modules**: aw_cmake_modules from a local `../template_cpp/cmake` checkout when present, otherwise fetched via FetchContent from [ai-warevo/template_cpp](https://github.com/ai-warevo/template_cpp) at a pinned tag (see `CMakeLists.txt`)
 - **Image I/O**: stb_image + stb_image_write (via FetchContent)
 - **EXIF**: Manual TIFF/EXIF structure building (no external library)
 
@@ -298,7 +298,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 **ai-warevo** provides core libraries:
 - **aw_tpl**: Task scheduling and async/await (C++23) — fetched via FetchContent
 - **aw_tobus**: Event bus for real-time logging and inter-module communication — fetched via FetchContent
-- **aw_cmake_modules**: CMake build helpers — loaded from local `../template_cpp/cmake`
+- **aw_cmake_modules**: CMake build helpers — from a local `../template_cpp/cmake` checkout when present, otherwise fetched via FetchContent from [ai-warevo/template_cpp](https://github.com/ai-warevo/template_cpp) at a pinned tag (see `CMakeLists.txt`)
 
 **Credits**
 

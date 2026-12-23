@@ -11,8 +11,8 @@ else()
     message(STATUS "Local aw_cmake_modules not found, fetching from GitHub")
     FetchContent_Declare(
         aw_cmake_modules
-        GIT_REPOSITORY https://github.com/adembudak/template_cpp.git
-        GIT_TAG main
+        GIT_REPOSITORY https://github.com/ai-warevo/template_cpp.git
+        GIT_TAG v0.6.10  # e34b2a0c2807769e07534cad0bce4a33bac91511
         GIT_SHALLOW ON
         SOURCE_SUBDIR cmake)
     FetchContent_MakeAvailable(aw_cmake_modules)
@@ -33,12 +33,21 @@ aw_check_cxx23_runtime()
 include(DependencyCache)
 
 # ── Core Dependencies ──────────────────────────────────────────────────────────
+# All dependencies are pinned (revision noted next to each GIT_TAG) so that a
+# fresh clone configures the same way everywhere. aw_fetch_dependency() always
+# clones shallow, and a shallow clone only contains tags and branch tips, so
+# anything fetched through it is pinned to a tag; a commit hash that is not a
+# branch tip fails to check out ("unable to read tree").
+
 # aw::tpl (TPL: Task Parallel Library)
+# v4.2.8 is the last release that is consumable through FetchContent as-is.
+# From v4.2.9 on tpl defaults AW_TPL_BUILD_TESTS / AW_TPL_INSTALL to ON and
+# requires an installed Catch2 during configure.
 if(NOT TARGET aw::tpl)
     aw_fetch_dependency(
         NAME aw_tpl
         GIT_REPOSITORY https://github.com/ai-warevo/tpl.git
-        GIT_TAG main
+        GIT_TAG v4.2.8  # 50e594d987bd4147d12ed9ce2d862b17e7408e22
         OPTIONS
             AW_TPL_BUILD_TESTS OFF
             AW_TPL_BUILD_EXAMPLES OFF
@@ -46,11 +55,14 @@ if(NOT TARGET aw::tpl)
 endif()
 
 # aw::tobus (Event Bus)
+# v0.5.8 is the last release that resolves aw_tpl itself. From v0.5.9 on it
+# calls find_package(aw_tpl REQUIRED) and links the installed aw::aw_tpl target,
+# which a FetchContent build tree cannot provide.
 if(NOT TARGET aw::tobus)
     aw_fetch_dependency(
         NAME aw_tobus
         GIT_REPOSITORY https://github.com/ai-warevo/tobus.git
-        GIT_TAG main
+        GIT_TAG v0.5.8  # 53a3afaf0aa9203b2e03e80c4f5fe46eda93f8a1
         OPTIONS
             TOBUS_BUILD_TESTS OFF
             TOBUS_BUILD_EXAMPLES OFF
@@ -129,10 +141,14 @@ endif()
 
 # STB (single-header image library)
 if(NOT TARGET stb)
-    aw_fetch_dependency(
-        NAME stb
+    # Fetched directly, not through aw_fetch_dependency(): stb has no tags, so the
+    # pin is a commit hash, and that needs the full history to stay checkout-able
+    # once upstream master moves past it.
+    FetchContent_Declare(
+        stb
         GIT_REPOSITORY https://github.com/nothings/stb.git
-        GIT_TAG master)
+        GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)  # master @ 2026-12-11
+    FetchContent_MakeAvailable(stb)
 
     # Create interface library for STB (header-only)
     add_library(stb INTERFACE)
