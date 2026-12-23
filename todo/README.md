@@ -1,6 +1,6 @@
 # Spoofiq backlog
 
-Task lists for taking spoofiq from its current state to a real v1.0.0 and beyond. Replaces the former `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md` and `RELEASE_PLAN.md`, which were removed together with this backlog (see [docs.md](docs.md) → DOC-1).
+Task lists for taking spoofiq to v1.0.1 and beyond. v1.0.0 (2026-11-25, `VERSION` = 1.0.0) is treated as shipped as it is: the P0 tasks below are what v1.0.1 fixes. Replaces the former `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md` and `RELEASE_PLAN.md`, which were removed together with this backlog (see [docs.md](docs.md) → DOC-1).
 
 State on 2026-12-23 (`main` @ 33c50a83, `VERSION` = 1.0.0):
 
@@ -15,29 +15,29 @@ State on 2026-12-23 (`main` @ 33c50a83, `VERSION` = 1.0.0):
 | [ci-release.md](ci-release.md) | CI, dependency pins, build matrix, release pipeline, packaging |
 | [code-quality.md](code-quality.md) | P0 defects in the core path, robustness, architecture |
 | [testing-qa.md](testing-qa.md) | Automated tests, manual QA on Windows/Linux, stress and edge cases |
-| [i18n.md](i18n.md) | Localization (issue #1, PR #5) |
+| [i18n.md](i18n.md) | Localization for v1.1.0 (issue #1, PR #5) |
 | [docs.md](docs.md) | README / CHANGELOG / AGENTS.md accuracy, removal of stale plan files |
-| [post-1.0.md](post-1.0.md) | Everything deliberately deferred past 1.0 |
+| [post-1.0.md](post-1.0.md) | Everything deliberately deferred past v1.0.1 |
 
 ## Conventions
 
 - One task per line: `- [ ] **ID** (Px) What — Why (evidence) — Done when: …`. Mark it `[x]` and append the PR/commit when done.
-- **P0** blocks the v1.0.0 release, **P1** should land in 1.0, **P2** is nice to have.
+- **P0** blocks the v1.0.1 release, **P1** should land in v1.0.1, **P2** is nice to have. Tasks for v1.1.0 and later carry a `(v1.1)` tag instead ([i18n.md](i18n.md), [post-1.0.md](post-1.0.md)).
 - `needs decision` marks a task that needs the owner's call before anyone starts.
 - Everything here follows `AGENTS.md`: no pushes or tags without permission, ask before changing workflows, CHANGELOG under `## [Unreleased]` for every change.
 
-## v1.0.0 exit criteria (all must hold)
+## v1.0.1 exit criteria (all must hold)
 
 1. `main` builds from a clean clone with pinned dependencies on Linux GCC and Clang, and on Windows MSVC.
 2. PR CI (build + tests) and push-to-`main` CI are green; the weekly sanitizer run is green.
 3. The output file carries a valid, complete EXIF block (camera, date, exposure, lens, GPS) and keeps the source orientation.
 4. GUI batch processing and the CLI both process a folder correctly and are ASan-clean.
 5. The core path is covered by automated tests: EXIF output, image I/O, batch runner, CLI exit codes, malformed input.
-6. CI produces Windows and Linux binaries and publishes them as a GitHub Release with SHA256 checksums (CI creates the `v1.0.0` tag).
+6. CI produces Windows and Linux binaries and publishes them as a GitHub Release with SHA256 checksums (CI creates the `v1.0.1` tag).
 7. The manual QA checklists in [testing-qa.md](testing-qa.md) passed on the released binaries; known issues are documented.
 8. README, CHANGELOG and AGENTS.md match the code; no stale phase/plan files remain.
 9. No open P0 task in this backlog.
 
 ## Suggested order (critical path)
 
-CI-3 (make the clone build) → CODE-9…CODE-14, CODE-21 (core path) → TEST-1…TEST-4, TEST-9…TEST-11 → CI-1, CI-2 (CI back to life) → CODE-1…CODE-3, CODE-15…CODE-20 → CI-5 → REL-1, REL-2 → QA-1…QA-3 → DOC-1…DOC-4 → REL-3 (tag + release).
+CI-3 (make the clone build) → CODE-9…CODE-14, CODE-21 (core path) → TEST-1…TEST-4, TEST-9…TEST-11 → CI-1, CI-2 (CI back to life) → CODE-1…CODE-3, CODE-15…CODE-20 → CI-5 → REL-1, REL-2 → QA-1…QA-3 → DOC-1…DOC-4 → REL-3 (tag v1.0.1 + release) → then v1.1.0: I18N-2…I18N-6, F-1…F-3.
