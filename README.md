@@ -218,6 +218,9 @@ spoofiq_app --cli \
 - Modular OBJECT libraries for incremental builds
 - Event-driven via aw::tobus; async tasks via aw::tpl
 
+**Dependencies:**
+- After changing a dependency pin in `CMakeLists.txt`, delete the `build/` directory once: an existing `build/_deps` checkout is reused as-is and is not moved to the new revision.
+
 **Testing:**
 - Catch2 v3.4.0 with 46 test assertions
 - Run via `ctest --preset debug-gcc` or `./build/Debug-gcc/spoofiq_tests`
