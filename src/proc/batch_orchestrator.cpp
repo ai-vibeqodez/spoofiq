@@ -1,90 +1,75 @@
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 #include <aw/spoofiq/proc/image_processor.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <exception>
 #include <format>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
 
 namespace aw::spoofiq::proc {
 
-int BatchOrchestrator::find_next_index(const std::filesystem::path& output_dir) {
-    if (!std::filesystem::exists(output_dir)) {
-        return 1;
-    }
+namespace {
 
-    int max_index = 0;
-    for (const auto& entry : std::filesystem::directory_iterator(output_dir)) {
-        if (!entry.is_regular_file()) continue;
+using PathChar = std::filesystem::path::value_type;
+using PathStringView = std::basic_string_view<PathChar>;
 
-        std::string filename = entry.path().stem().string();
-        if (filename.starts_with("IMG_") && filename.length() == 8) {
-            if (int idx = std::stoi(filename.substr(4)); idx > max_index) {
-                max_index = idx;
-            }
+/* path::string() converts to the ANSI code page on Windows and throws for a
+   name it cannot represent; a report must not crash on such a name. */
+std::string to_display(const std::filesystem::path& path) noexcept {
+    try {
+        try {
+            return path.string();
+        } catch (const std::filesystem::filesystem_error&) {
+            const std::u8string utf8 = path.u8string();
+            return std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size());
         }
+    } catch (...) {
+        return {};
     }
-
-    return max_index + 1;
 }
 
-std::expected<BatchOrchestrator::BatchResult, std::string> BatchOrchestrator::process_batch(
-    const std::vector<std::filesystem::path>& input_files,
-    const std::filesystem::path& output_dir,
-    const DevicePreset& device_preset,
-    int start_index,
-    std::atomic<bool>& cancel_flag,
-    std::atomic<int>& processed_count) {
-
-    BatchResult result;
-    std::atomic<int> atomic_index{start_index};
-
-    Logger::info("Batch started: {} files, preset: {}, start index: {}", 
-                 input_files.size(), device_preset.name, start_index);
-
-    for (size_t i = 0; i < input_files.size(); ++i) {
-        if (cancel_flag.load()) {
-            Logger::warn("Batch cancelled after {} files", i);
-            break;
+std::basic_string<PathChar> lower_ascii(PathStringView text) {
+    std::basic_string<PathChar> result(text);
+    constexpr PathChar offset = PathChar('a') - PathChar('A');
+    for (PathChar& c : result) {
+        if (c >= PathChar('A') && c <= PathChar('Z')) {
+            c += offset;
         }
-
-        const auto& input_path = input_files[i];
-        int file_index = atomic_index.fetch_add(1);
-
-        std::string error_msg;
-        if (process_file(input_path, output_dir, device_preset, file_index, error_msg)) {
-            ++result.success_count;
-            Logger::info("Processed: {} -> IMG_{:04d}.jpg", 
-                         input_path.filename().string(), file_index);
-        } else {
-            ++result.error_count;
-            std::string full_error = std::format("Failed: {} | {}", 
-                                                input_path.filename().string(), 
-                                                error_msg);
-            result.error_messages.push_back(full_error);
-            Logger::error("{}", full_error);
-        }
-
-        processed_count.store(static_cast<int>(i + 1));
     }
-
-    Logger::info("Batch finished: {} success, {} errors", result.success_count, result.error_count);
     return result;
 }
 
-bool BatchOrchestrator::process_file(
-    const std::filesystem::path& input_path,
-    const std::filesystem::path& output_dir,
-    const DevicePreset& device_preset,
-    int output_index,
-    std::string& out_error) {
-
-    std::string output_filename = std::format("IMG_{:04d}.jpg", output_index);
-    auto output_path = output_dir / output_filename;
-
-    if (!std::filesystem::exists(input_path)) {
-        out_error = std::format("File not found: {}", input_path.string());
-        return false;
+/* "IMG_" followed by exactly four digits is an output of this tool; IMG_test,
+   IMG_12 and IMG_12345 are something else. */
+std::optional<int> img_index(PathStringView stem) {
+    constexpr std::array<PathChar, 4> prefix{PathChar('I'), PathChar('M'), PathChar('G'), PathChar('_')};
+    constexpr std::size_t digits = 4;
+    if (stem.size() != prefix.size() + digits || !std::equal(prefix.begin(), prefix.end(), stem.begin())) {
+        return std::nullopt;
     }
+    int value = 0;
+    for (std::size_t i = prefix.size(); i < stem.size(); ++i) {
+        const PathChar c = stem[i];
+        if (c < PathChar('0') || c > PathChar('9')) {
+            return std::nullopt;
+        }
+        value = value * 10 + static_cast<int>(c - PathChar('0'));
+    }
+    return value;
+}
 
-    // Build metadata from preset
+std::expected<void, std::string> process_file(
+    const std::filesystem::path& input_path,
+    const std::filesystem::path& output_path,
+    const DevicePreset& device_preset) {
+    /* Build metadata from preset */
     core::ExifData exif;
     exif.make = device_preset.make;
     exif.model = device_preset.model;
@@ -96,14 +81,215 @@ bool BatchOrchestrator::process_file(
     exif.latitude = static_cast<float>(device_preset.base_latitude);
     exif.longitude = static_cast<float>(device_preset.base_longitude);
 
-    // For now, assume image file (video processing deferred to future)
+    /* For now, assume image file (video processing deferred to future) */
     auto result = ImageProcessor::process(input_path, output_path, exif);
     if (!result) {
-        out_error = result.error();
-        return false;
+        return std::unexpected(std::move(result).error());
+    }
+    return {};
+}
+
+BatchOrchestrator::FileOutcome process_one_impl(
+    const std::filesystem::path& input,
+    const std::filesystem::path& output_dir,
+    const DevicePreset& device_preset,
+    const BatchOrchestrator::Options& options,
+    int next_index) {
+    constexpr int max_index = BatchOrchestrator::max_index;
+
+    BatchOrchestrator::FileOutcome outcome;
+    outcome.input_filename = BatchOrchestrator::file_name(input);
+    outcome.next_index = std::max(next_index, 1);
+
+    std::error_code ec;
+    if (!std::filesystem::exists(input, ec) || ec) {
+        outcome.error = ec ? std::format("Cannot read input file {}: {}", to_display(input), ec.message())
+                           : std::format("File not found: {}", to_display(input));
+        return outcome;
     }
 
-    return true;
+    for (int index = outcome.next_index;; ++index) {
+        if (index > max_index) {
+            outcome.error = std::format("No free IMG_ index left in {} (the highest possible is {})",
+                                        to_display(output_dir), max_index);
+            return outcome;
+        }
+        const std::string output_filename = std::format("IMG_{:04d}.jpg", index);
+        const std::filesystem::path candidate = output_dir / output_filename;
+
+        const bool exists = std::filesystem::exists(candidate, ec);
+        if (ec) {
+            /* Without a reliable answer the file may exist: refuse rather than risk overwriting it. */
+            outcome.error = std::format("Cannot check whether {} exists in {}: {}", output_filename,
+                                        to_display(output_dir), ec.message());
+            return outcome;
+        }
+        if (exists) {
+            if (!options.skip_existing) {
+                outcome.error = std::format(
+                    "{} already exists; enable \"Skip existing\" or choose another start index",
+                    output_filename);
+                outcome.next_index = index + 1;
+                return outcome;
+            }
+            continue;
+        }
+
+        const auto result = process_file(input, candidate, device_preset);
+        if (result) {
+            outcome.status = BatchOrchestrator::FileStatus::written;
+            outcome.output_filename = output_filename;
+            outcome.index = index;
+            outcome.next_index = index + 1;
+            return outcome;
+        }
+        /* A failed write may have left a truncated file behind. The name was free a moment
+           ago, so whatever is there now is ours and must not pass for an output. */
+        std::filesystem::remove(candidate, ec);
+        outcome.error = std::move(result).error();
+        return outcome;
+    }
+}
+
+} // namespace
+
+bool BatchOrchestrator::is_supported_image(const std::filesystem::path& file) {
+    const std::basic_string<PathChar> extension = lower_ascii(file.extension().native());
+    for (const char* const candidate : {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}) {
+        if (extension == std::filesystem::path(candidate).native()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string BatchOrchestrator::file_name(const std::filesystem::path& file) noexcept {
+    return to_display(file.filename());
+}
+
+std::expected<std::vector<std::filesystem::path>, std::string> BatchOrchestrator::collect_image_files(
+    const std::filesystem::path& folder) {
+    std::error_code ec;
+    std::filesystem::directory_iterator it(folder, ec);
+    if (ec) {
+        return std::unexpected(std::format("Cannot read folder {}: {}", to_display(folder), ec.message()));
+    }
+
+    std::vector<std::filesystem::path> files;
+    for (; it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        if (ec) {
+            break;
+        }
+        const std::filesystem::path entry = it->path();
+        if (entry.filename().native().starts_with(PathChar('.'))) {
+            continue;
+        }
+        std::error_code file_ec;
+        if (!is_supported_image(entry) || !it->is_regular_file(file_ec)) {
+            continue;
+        }
+        files.push_back(std::move(entry));
+    }
+    std::ranges::sort(files);
+    return files;
+}
+
+int BatchOrchestrator::find_next_index(const std::filesystem::path& output_dir) {
+    int max_found = 0;
+    std::error_code ec;
+    std::filesystem::directory_iterator it(output_dir, ec);
+    for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        std::error_code file_ec;
+        if (!it->is_regular_file(file_ec)) {
+            continue;
+        }
+        if (const auto index = img_index(it->path().stem().native())) {
+            max_found = std::max(max_found, *index);
+        }
+    }
+    return max_found + 1;
+}
+
+void BatchOrchestrator::BatchResult::add(const FileOutcome& outcome) {
+    ++processed_count;
+    if (outcome.status == FileStatus::written) {
+        ++success_count;
+        return;
+    }
+    ++error_count;
+    error_messages.push_back(std::format("Failed: {} | {}", outcome.input_filename, outcome.error));
+}
+
+BatchOrchestrator::FileOutcome BatchOrchestrator::process_one(
+    const std::filesystem::path& input,
+    const std::filesystem::path& output_dir,
+    const DevicePreset& device_preset,
+    const Options& options,
+    int next_index) noexcept {
+    try {
+        FileOutcome outcome = process_one_impl(input, output_dir, device_preset, options, next_index);
+        if (outcome.status == FileStatus::written) {
+            Logger::info("Processed: {} -> {}", outcome.input_filename, outcome.output_filename);
+        } else {
+            Logger::error("Failed: {} | {}", outcome.input_filename, outcome.error);
+        }
+        return outcome;
+    } catch (...) {
+        FileOutcome outcome;
+        outcome.input_filename = file_name(input);
+        outcome.next_index = std::max(next_index, 1);
+        try {
+            throw;
+        } catch (const std::exception& e) {
+            outcome.error = std::format("Unexpected error: {}", e.what());
+        } catch (...) {
+            outcome.error = "Unknown error";
+        }
+        return outcome;
+    }
+}
+
+std::expected<BatchOrchestrator::BatchResult, std::string> BatchOrchestrator::process_batch(
+    const std::vector<std::filesystem::path>& input_files,
+    const std::filesystem::path& output_dir,
+    const DevicePreset& device_preset,
+    const Options& options,
+    std::atomic<bool>& cancel_flag,
+    std::atomic<int>& processed_count) {
+    /* Directory order depends on the file system; the output must not. */
+    std::vector<std::filesystem::path> inputs = input_files;
+    std::ranges::sort(inputs);
+
+    BatchResult result;
+    int next_index = options.start_index;
+    Logger::info("Batch started: {} files, preset: {}, start index: {}", inputs.size(),
+                 device_preset.name, options.start_index);
+
+    for (const auto& input : inputs) {
+        if (cancel_flag.load()) {
+            result.cancelled = true;
+            Logger::warn("Batch cancelled after {} files", result.processed_count);
+            break;
+        }
+        const FileOutcome outcome = process_one(input, output_dir, device_preset, options, next_index);
+        next_index = outcome.next_index;
+        result.add(outcome);
+        processed_count.store(result.processed_count);
+    }
+
+    Logger::info("Batch finished: {} success, {} errors", result.success_count, result.error_count);
+    return result;
+}
+
+std::expected<BatchOrchestrator::BatchResult, std::string> BatchOrchestrator::process_batch(
+    const std::vector<std::filesystem::path>& input_files,
+    const std::filesystem::path& output_dir,
+    const DevicePreset& device_preset,
+    int start_index,
+    std::atomic<bool>& cancel_flag,
+    std::atomic<int>& processed_count) {
+    return process_batch(input_files, output_dir, device_preset, Options{.start_index = start_index},
+                         cancel_flag, processed_count);
 }
 
 } // namespace aw::spoofiq::proc

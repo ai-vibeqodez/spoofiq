@@ -3,17 +3,20 @@
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/base_sink.h>
+#include <deque>
 #include <memory>
-#include <vector>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace aw::spoofiq {
 
+/// Keeps the last log lines for the UI. Every method may be called from any thread.
 class ImGuiConsoleSink : public spdlog::sinks::base_sink<std::mutex> {
 public:
     ImGuiConsoleSink();
-    std::vector<std::string> get_logs() const;
+    /// Copy of the buffered lines, oldest first. Returns a copy on purpose: the buffer is written from pool threads.
+    std::vector<std::string> get_logs();
     void clear_logs();
 
 protected:
@@ -22,11 +25,12 @@ protected:
 
 private:
     static constexpr size_t MAX_LOGS = 1000;
-    std::vector<std::string> logs_;
+    std::deque<std::string> logs_;  // guarded by the base sink's mutex, like every sink_it_ call
 };
 
 class Logger {
 public:
+    /// Creates the logger if it does not exist yet. Optional: any other call creates it too, from any thread.
     static void init();
     static std::shared_ptr<spdlog::logger> get();
     static std::shared_ptr<ImGuiConsoleSink> console_sink();
@@ -59,10 +63,6 @@ public:
             logger->debug(fmt, std::forward<Args>(args)...);
         }
     }
-
-private:
-    static std::shared_ptr<spdlog::logger> logger_;
-    static std::shared_ptr<ImGuiConsoleSink> console_sink_;
 };
 
 } // namespace aw::spoofiq

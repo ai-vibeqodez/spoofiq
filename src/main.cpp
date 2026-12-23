@@ -163,8 +163,10 @@ int main(int argc, char* argv[]) {
         // Run CLI
         int exit_code = aw::spoofiq::cli::run_cli(*cli_result, *settings_result);
 
-        // Shutdown task executor
-        aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000));
+        // Shutdown task executor: no task may still be running when the process is torn down
+        if (!aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000))) {
+            std::cerr << "Warning: a background task did not finish within 5 seconds\n";
+        }
 
         return exit_code;
     }
@@ -294,8 +296,10 @@ int main(int argc, char* argv[]) {
         glfwSwapBuffers(window);
     }
 
-    /* Graceful shutdown: wait for pending tasks (5s timeout) */
-    aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000));
+    /* Graceful shutdown: a running batch stops after its current file; wait for it (5s timeout) */
+    if (!aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000))) {
+        std::cerr << "Warning: a background task did not finish within 5 seconds\n";
+    }
 
     /* Cleanup */
     ImGui_ImplOpenGL3_Shutdown();
