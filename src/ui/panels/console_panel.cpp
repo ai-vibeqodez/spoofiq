@@ -89,7 +89,9 @@ void ConsolePanel::pump() {
 }
 
 void ConsolePanel::render() {
+    /* The tab is being drawn, so everything that arrived since the last pump is seen now. */
     pump();
+    unread_count_ = 0;
 
     /* Top toolbar: filters + search + buttons */
     ImGui::Text("Filters:");
