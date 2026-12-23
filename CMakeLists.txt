@@ -38,6 +38,9 @@ include(DependencyCache)
 # clones shallow, and a shallow clone only contains tags and branch tips, so
 # anything fetched through it is pinned to a tag; a commit hash that is not a
 # branch tip fails to check out ("unable to read tree").
+# Its OPTIONS must be one quoted "VAR value" string per entry (DependencyCache.cmake
+# matches "^(VAR) (value)$" against each list element): an unquoted `VAR value` is
+# two elements, never matches, and is silently dropped.
 
 # aw::tpl (TPL: Task Parallel Library)
 # v4.2.8 is the last release that is consumable through FetchContent as-is.
@@ -49,9 +52,9 @@ if(NOT TARGET aw::tpl)
         GIT_REPOSITORY https://github.com/ai-warevo/tpl.git
         GIT_TAG v4.2.8  # 50e594d987bd4147d12ed9ce2d862b17e7408e22
         OPTIONS
-            AW_TPL_BUILD_TESTS OFF
-            AW_TPL_BUILD_EXAMPLES OFF
-            AW_TPL_INSTALL OFF)
+            "AW_TPL_BUILD_TESTS OFF"
+            "AW_TPL_BUILD_EXAMPLES OFF"
+            "AW_TPL_INSTALL OFF")
 endif()
 
 # aw::tobus (Event Bus)
@@ -64,23 +67,23 @@ if(NOT TARGET aw::tobus)
         GIT_REPOSITORY https://github.com/ai-warevo/tobus.git
         GIT_TAG v0.5.8  # 53a3afaf0aa9203b2e03e80c4f5fe46eda93f8a1
         OPTIONS
-            TOBUS_BUILD_TESTS OFF
-            TOBUS_BUILD_EXAMPLES OFF
-            TOBUS_INSTALL OFF)
+            "TOBUS_BUILD_TESTS OFF"
+            "TOBUS_BUILD_EXAMPLES OFF"
+            "TOBUS_INSTALL OFF")
 endif()
 
 # GLFW (windowing + input)
 if(NOT TARGET glfw)
     # Platform-specific GLFW options
     set(_glfw_options
-        GLFW_BUILD_DOCS OFF
-        GLFW_BUILD_TESTS OFF
-        GLFW_BUILD_EXAMPLES OFF
-        GLFW_INSTALL OFF)
+        "GLFW_BUILD_DOCS OFF"
+        "GLFW_BUILD_TESTS OFF"
+        "GLFW_BUILD_EXAMPLES OFF"
+        "GLFW_INSTALL OFF")
 
     if(UNIX AND NOT APPLE)
         # Linux: use X11 only (disable Wayland to avoid wayland-scanner requirement)
-        list(APPEND _glfw_options GLFW_BUILD_X11 ON GLFW_BUILD_WAYLAND OFF)
+        list(APPEND _glfw_options "GLFW_BUILD_X11 ON" "GLFW_BUILD_WAYLAND OFF")
     endif()
 
     aw_fetch_dependency(
@@ -122,8 +125,8 @@ if(NOT TARGET nlohmann_json)
         GIT_REPOSITORY https://github.com/nlohmann/json.git
         GIT_TAG v3.11.3
         OPTIONS
-            JSON_BuildTests OFF
-            JSON_Install OFF)
+            "JSON_BuildTests OFF"
+            "JSON_Install OFF")
 endif()
 
 # spdlog (v1.14.1) - Used in Beta 1
@@ -133,10 +136,10 @@ if(NOT TARGET spdlog)
         GIT_REPOSITORY https://github.com/gabime/spdlog.git
         GIT_TAG v1.14.1
         OPTIONS
-            SPDLOG_BUILD_TESTS OFF
-            SPDLOG_BUILD_EXAMPLE OFF
-            SPDLOG_BUILD_SHARED OFF
-            SPDLOG_INSTALL OFF)
+            "SPDLOG_BUILD_TESTS OFF"
+            "SPDLOG_BUILD_EXAMPLE OFF"
+            "SPDLOG_BUILD_SHARED OFF"
+            "SPDLOG_INSTALL OFF")
 endif()
 
 # STB (single-header image library)
@@ -162,8 +165,8 @@ if(SPOOFIQ_BUILD_TESTS AND NOT TARGET Catch2::Catch2WithMain)
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
         GIT_TAG v3.6.0
         OPTIONS
-            CATCH_INSTALL_DOCS OFF
-            CATCH_INSTALL_EXTRAS OFF)
+            "CATCH_INSTALL_DOCS OFF"
+            "CATCH_INSTALL_EXTRAS OFF")
 endif()
 
 # ── Modular spoofiq_core: Core Types (zero external deps) ───────────────────────

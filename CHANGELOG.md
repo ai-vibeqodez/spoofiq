@@ -35,6 +35,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- The `OPTIONS` passed to `aw_fetch_dependency()` were silently dropped (it only applies quoted `"VAR value"` strings), so for example `GLFW_BUILD_WAYLAND=OFF` never reached GLFW on Linux; every `OPTIONS` block now uses the form the helper applies, with unchanged values
+
 ### Changed
 - Planning moved to a prioritized backlog under `todo/` (v1.0.0 exit criteria, P0–P2 tasks, QA checklists)
 - `aw_cmake_modules` fallback now fetches `ai-warevo/template_cpp` (pinned to `v0.6.10`) instead of the non-existent `adembudak/template_cpp`, so a fresh clone configures without a sibling `../template_cpp` checkout; a local checkout is still preferred when present

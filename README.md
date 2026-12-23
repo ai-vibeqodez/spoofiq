@@ -197,7 +197,7 @@ spoofiq_app --cli \
 |-------|-------|----------|
 | `cmake: command not found` | CMake not installed | `sudo apt install cmake` (Linux) or download from cmake.org (Windows) |
 | `Could NOT find OpenGL` | GL headers missing | `sudo apt install libgl1-mesa-dev libglu1-mesa-dev` |
-| `Failed to find wayland-scanner` | Wayland build attempted on fresh Linux | Preset already passes `-DGLFW_BUILD_WAYLAND=OFF`; just reconfigure |
+| `Failed to find wayland-scanner` | Pre-#7 checkout: the `GLFW_BUILD_WAYLAND=OFF` option never reached the fetched GLFW | Fixed in #7: `CMakeLists.txt` now passes it to GLFW on Linux (X11 only); pull and reconfigure |
 | `The C compiler is not able to compile a simple test program` | C compiler flags conflict (clang-libcxx presets) | Use standard `debug-clang` preset instead; clang-libcxx requires `-stdlib=libc++` on C compiler too |
 | Config directory read-only | Sandbox or permission issue | Set `HOME=/tmp` env var before running, e.g., `HOME=/tmp ./spoofiq_app` |
 | Images fail to process ("Invalid image data") | stbi_load succeeded but data not copied to vector | Fixed in Phase 1; rebuild with latest code |
