@@ -11,8 +11,8 @@ else()
     message(STATUS "Local aw_cmake_modules not found, fetching from GitHub")
     FetchContent_Declare(
         aw_cmake_modules
-        GIT_REPOSITORY https://github.com/adembudak/template_cpp.git
-        GIT_TAG main
+        GIT_REPOSITORY https://github.com/ai-warevo/template_cpp.git
+        GIT_TAG v0.6.10  # e34b2a0c2807769e07534cad0bce4a33bac91511
         GIT_SHALLOW ON
         SOURCE_SUBDIR cmake)
     FetchContent_MakeAvailable(aw_cmake_modules)
@@ -33,42 +33,57 @@ aw_check_cxx23_runtime()
 include(DependencyCache)
 
 # ── Core Dependencies ──────────────────────────────────────────────────────────
+# All dependencies are pinned (revision noted next to each GIT_TAG) so that a
+# fresh clone configures the same way everywhere. aw_fetch_dependency() always
+# clones shallow, and a shallow clone only contains tags and branch tips, so
+# anything fetched through it is pinned to a tag; a commit hash that is not a
+# branch tip fails to check out ("unable to read tree").
+# Its OPTIONS must be one quoted "VAR value" string per entry (DependencyCache.cmake
+# matches "^(VAR) (value)$" against each list element): an unquoted `VAR value` is
+# two elements, never matches, and is silently dropped.
+
 # aw::tpl (TPL: Task Parallel Library)
+# v4.2.8 is the last release that is consumable through FetchContent as-is.
+# From v4.2.9 on tpl defaults AW_TPL_BUILD_TESTS / AW_TPL_INSTALL to ON and
+# requires an installed Catch2 during configure.
 if(NOT TARGET aw::tpl)
     aw_fetch_dependency(
         NAME aw_tpl
         GIT_REPOSITORY https://github.com/ai-warevo/tpl.git
-        GIT_TAG main
+        GIT_TAG v4.2.8  # 50e594d987bd4147d12ed9ce2d862b17e7408e22
         OPTIONS
-            AW_TPL_BUILD_TESTS OFF
-            AW_TPL_BUILD_EXAMPLES OFF
-            AW_TPL_INSTALL OFF)
+            "AW_TPL_BUILD_TESTS OFF"
+            "AW_TPL_BUILD_EXAMPLES OFF"
+            "AW_TPL_INSTALL OFF")
 endif()
 
 # aw::tobus (Event Bus)
+# v0.5.8 is the last release that resolves aw_tpl itself. From v0.5.9 on it
+# calls find_package(aw_tpl REQUIRED) and links the installed aw::aw_tpl target,
+# which a FetchContent build tree cannot provide.
 if(NOT TARGET aw::tobus)
     aw_fetch_dependency(
         NAME aw_tobus
         GIT_REPOSITORY https://github.com/ai-warevo/tobus.git
-        GIT_TAG main
+        GIT_TAG v0.5.8  # 53a3afaf0aa9203b2e03e80c4f5fe46eda93f8a1
         OPTIONS
-            TOBUS_BUILD_TESTS OFF
-            TOBUS_BUILD_EXAMPLES OFF
-            TOBUS_INSTALL OFF)
+            "TOBUS_BUILD_TESTS OFF"
+            "TOBUS_BUILD_EXAMPLES OFF"
+            "TOBUS_INSTALL OFF")
 endif()
 
 # GLFW (windowing + input)
 if(NOT TARGET glfw)
     # Platform-specific GLFW options
     set(_glfw_options
-        GLFW_BUILD_DOCS OFF
-        GLFW_BUILD_TESTS OFF
-        GLFW_BUILD_EXAMPLES OFF
-        GLFW_INSTALL OFF)
+        "GLFW_BUILD_DOCS OFF"
+        "GLFW_BUILD_TESTS OFF"
+        "GLFW_BUILD_EXAMPLES OFF"
+        "GLFW_INSTALL OFF")
 
     if(UNIX AND NOT APPLE)
         # Linux: use X11 only (disable Wayland to avoid wayland-scanner requirement)
-        list(APPEND _glfw_options GLFW_BUILD_X11 ON GLFW_BUILD_WAYLAND OFF)
+        list(APPEND _glfw_options "GLFW_BUILD_X11 ON" "GLFW_BUILD_WAYLAND OFF")
     endif()
 
     aw_fetch_dependency(
@@ -110,8 +125,8 @@ if(NOT TARGET nlohmann_json)
         GIT_REPOSITORY https://github.com/nlohmann/json.git
         GIT_TAG v3.11.3
         OPTIONS
-            JSON_BuildTests OFF
-            JSON_Install OFF)
+            "JSON_BuildTests OFF"
+            "JSON_Install OFF")
 endif()
 
 # spdlog (v1.14.1) - Used in Beta 1
@@ -121,18 +136,22 @@ if(NOT TARGET spdlog)
         GIT_REPOSITORY https://github.com/gabime/spdlog.git
         GIT_TAG v1.14.1
         OPTIONS
-            SPDLOG_BUILD_TESTS OFF
-            SPDLOG_BUILD_EXAMPLE OFF
-            SPDLOG_BUILD_SHARED OFF
-            SPDLOG_INSTALL OFF)
+            "SPDLOG_BUILD_TESTS OFF"
+            "SPDLOG_BUILD_EXAMPLE OFF"
+            "SPDLOG_BUILD_SHARED OFF"
+            "SPDLOG_INSTALL OFF")
 endif()
 
 # STB (single-header image library)
 if(NOT TARGET stb)
-    aw_fetch_dependency(
-        NAME stb
+    # Fetched directly, not through aw_fetch_dependency(): stb has no tags, so the
+    # pin is a commit hash, and that needs the full history to stay checkout-able
+    # once upstream master moves past it.
+    FetchContent_Declare(
+        stb
         GIT_REPOSITORY https://github.com/nothings/stb.git
-        GIT_TAG master)
+        GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)  # master @ 2026-12-11
+    FetchContent_MakeAvailable(stb)
 
     # Create interface library for STB (header-only)
     add_library(stb INTERFACE)
@@ -146,8 +165,8 @@ if(SPOOFIQ_BUILD_TESTS AND NOT TARGET Catch2::Catch2WithMain)
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
         GIT_TAG v3.6.0
         OPTIONS
-            CATCH_INSTALL_DOCS OFF
-            CATCH_INSTALL_EXTRAS OFF)
+            "CATCH_INSTALL_DOCS OFF"
+            "CATCH_INSTALL_EXTRAS OFF")
 endif()
 
 # ── Modular spoofiq_core: Core Types (zero external deps) ───────────────────────

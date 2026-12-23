@@ -111,7 +111,7 @@ ctest --preset debug-gcc --output-on-failure
   - **Config**: nlohmann/json (v3.11.3)
   - **Logging**: spdlog (v1.14.1)
   - **ai-warevo libraries**: aw_tpl (task scheduling), aw_tobus (event bus)
-- **CMake modules**: aw_cmake_modules from local `../template_cpp/cmake`
+- **CMake modules**: aw_cmake_modules from a local `../template_cpp/cmake` checkout when present, otherwise fetched via FetchContent from [ai-warevo/template_cpp](https://github.com/ai-warevo/template_cpp) at a pinned tag (see `CMakeLists.txt`)
 - **Image I/O**: stb_image + stb_image_write (via FetchContent)
 - **EXIF**: Manual TIFF/EXIF structure building (no external library)
 
@@ -197,7 +197,7 @@ spoofiq_app --cli \
 |-------|-------|----------|
 | `cmake: command not found` | CMake not installed | `sudo apt install cmake` (Linux) or download from cmake.org (Windows) |
 | `Could NOT find OpenGL` | GL headers missing | `sudo apt install libgl1-mesa-dev libglu1-mesa-dev` |
-| `Failed to find wayland-scanner` | Wayland build attempted on fresh Linux | Preset already passes `-DGLFW_BUILD_WAYLAND=OFF`; just reconfigure |
+| `Failed to find wayland-scanner` | Pre-#7 checkout: the `GLFW_BUILD_WAYLAND=OFF` option never reached the fetched GLFW | Fixed in #7: `CMakeLists.txt` now passes it to GLFW on Linux (X11 only); pull and reconfigure |
 | `The C compiler is not able to compile a simple test program` | C compiler flags conflict (clang-libcxx presets) | Use standard `debug-clang` preset instead; clang-libcxx requires `-stdlib=libc++` on C compiler too |
 | Config directory read-only | Sandbox or permission issue | Set `HOME=/tmp` env var before running, e.g., `HOME=/tmp ./spoofiq_app` |
 | Images fail to process ("Invalid image data") | stbi_load succeeded but data not copied to vector | Fixed in Phase 1; rebuild with latest code |
@@ -217,6 +217,9 @@ spoofiq_app --cli \
 - C++23 strict (std::expected, std::format, std::filesystem — no exceptions)
 - Modular OBJECT libraries for incremental builds
 - Event-driven via aw::tobus; async tasks via aw::tpl
+
+**Dependencies:**
+- After changing a dependency pin in `CMakeLists.txt`, delete the `build/` directory once: an existing `build/_deps` checkout is reused as-is and is not moved to the new revision.
 
 **Testing:**
 - Catch2 v3.4.0 with 46 test assertions
@@ -298,7 +301,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 **ai-warevo** provides core libraries:
 - **aw_tpl**: Task scheduling and async/await (C++23) — fetched via FetchContent
 - **aw_tobus**: Event bus for real-time logging and inter-module communication — fetched via FetchContent
-- **aw_cmake_modules**: CMake build helpers — loaded from local `../template_cpp/cmake`
+- **aw_cmake_modules**: CMake build helpers — from a local `../template_cpp/cmake` checkout when present, otherwise fetched via FetchContent from [ai-warevo/template_cpp](https://github.com/ai-warevo/template_cpp) at a pinned tag (see `CMakeLists.txt`)
 
 **Credits**
 
