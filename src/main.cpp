@@ -24,6 +24,7 @@
 
 /* Panel implementations */
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/app_context.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
@@ -211,23 +212,22 @@ int main(int argc, char* argv[]) {
     /* Initialize task executor */
     aw::spoofiq::proc::TaskExecutor::init();
 
-    /* Load application settings */
-    auto settings_result = aw::spoofiq::ConfigManager::load();
+    /* Load application settings: one object, shared by every panel */
+    aw::spoofiq::ui::AppContext app_context;
+    const std::string theme_name = app_context.settings().theme;
     bool dark_mode = true;  // Default to dark
-    std::string theme_name = "Dark";
-    if (settings_result) {
-        dark_mode = (settings_result->theme != "Light");
-        theme_name = settings_result->theme;
+    if (theme_name == "Light") {
+        dark_mode = false;
     }
 
     /* Application registry */
     aw::spoofiq ::PanelRegistry registry;
 
     /* Register panels */
-    registry.register_panel(std::make_shared<aw::spoofiq::ui::BatchSpooferPanel>());
-    registry.register_panel(std::make_shared<aw::spoofiq::ui::PresetsPanel>());
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::BatchSpooferPanel>(app_context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::PresetsPanel>(app_context));
     registry.register_panel(std::make_shared<aw::spoofiq::ui::ConsolePanel>());
-    registry.register_panel(std::make_shared<aw::spoofiq::ui::AppearancePanel>());
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::AppearancePanel>(app_context));
 
     /* UI root */
     aw::spoofiq ::UiRoot ui_root(registry);

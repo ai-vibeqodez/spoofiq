@@ -5,6 +5,7 @@
 #include <aw/spoofiq/core/metadata.hpp>
 #include <aw/spoofiq/core/events.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/ui/app_context.hpp>
 #include <aw/tpl/threading/tasks/task.hpp>
 #include <aw/tobus/tobus.hpp>
 #include <filesystem>
@@ -17,7 +18,8 @@ namespace aw::spoofiq::ui {
 
 class BatchSpooferPanel : public IPanel {
 public:
-    explicit BatchSpooferPanel();
+    /* `context` owns the settings all panels share; this panel edits them in place. */
+    explicit BatchSpooferPanel(AppContext& context);
     ~BatchSpooferPanel();
     
     PanelId id() const override { return PanelId::BatchSpoofer; }
@@ -25,7 +27,8 @@ public:
     void render() override;
 
 private:
-    AppSettings settings_;
+    AppContext& context_;
+    AppSettings& settings_;
     
     std::string input_folder_;
     std::vector<std::string> available_presets_; // cached preset names for combo

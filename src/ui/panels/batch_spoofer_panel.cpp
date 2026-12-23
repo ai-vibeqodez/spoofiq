@@ -22,16 +22,11 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 #endif
 }
 
-BatchSpooferPanel::BatchSpooferPanel() {
-    if (auto result = ConfigManager::load()) {
-        settings_ = std::move(*result);
-        input_folder_ = settings_.last_input_directory;
-        refresh_preset_list();
-        Logger::info("Loaded config: {} presets available", settings_.presets.size());
-    } else {
-        Logger::error("Failed to load config: {}", result.error());
-        settings_ = {}; // use empty settings
-    }
+BatchSpooferPanel::BatchSpooferPanel(AppContext& context)
+    : context_(context), settings_(context.settings()) {
+    input_folder_ = settings_.last_input_directory;
+    refresh_preset_list();
+    Logger::info("Loaded config: {} presets available", settings_.presets.size());
 
     // Connect to event bus for batch progress updates
     event_bus_ = EventBusManager::get();
@@ -278,10 +273,8 @@ void BatchSpooferPanel::start_batch_processing() {
         std::filesystem::create_directories(output_dir);
     }
 
-    /* Save settings */
-    if (auto result = ConfigManager::save(settings_); !result) {
-        Logger::error("Failed to save config: {}", result.error());
-    }
+    /* Save the shared settings object */
+    context_.save();
 
     /* Reset state */
     total_files_ = static_cast<int>(input_files.size());
