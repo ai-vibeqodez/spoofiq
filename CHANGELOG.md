@@ -35,13 +35,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### Fixed
 - The `OPTIONS` passed to `aw_fetch_dependency()` were silently dropped (it only applies quoted `"VAR value"` strings), so for example `GLFW_BUILD_WAYLAND=OFF` never reached GLFW on Linux; every `OPTIONS` block now uses the form the helper applies, with unchanged values
+- The EXIF block of every output image was structurally invalid: it held only Make, Model, Orientation and Software followed by two IFD pointers into nothing (the segment ended before both of them), and the lens, exposure, date and GPS data of the preset never reached the file. `MetadataIO::build_exif_blob` now writes a complete little-endian TIFF block — IFD0, an Exif IFD (ExifVersion, DateTimeOriginal/Digitized with their UTC offsets, FNumber, ISOSpeedRatings, FocalLength, FocalLengthIn35mmFilm, PixelXDimension/PixelYDimension, LensMake, LensModel) and a GPS IFD (GPSVersionID, latitude and longitude with their references) — with every offset inside the segment and the entries of each directory sorted by tag; values that are not set are left out
+- Portrait photos came out sideways: the pixels were written as stored and the Orientation tag always said 1. The EXIF Orientation of a JPEG source (all eight values, mirrored ones included) is now applied to the pixels, so the output is upright and carries Orientation 1, and the ICC profile of a JPEG source is carried over into an APP2 segment
+- A failed write was reported as success and left a 0-byte or truncated `IMG_*.jpg` behind (full disk, target not replaceable): `ImageProcessor::process` ignored the result of its final write and of `close()`. It now encodes in memory and writes through a unique `<name>.tmp-<pid>-<counter>` file in the output directory, checks the write, the flush and the close, and renames it over the target only once it is complete; on any failure the temporary file is removed and the error is returned. The shared `.temp.jpg` in the output folder is gone. `write_json_report` and `ConfigManager::save` still write unchecked
+- The EXIF APP1 segment was placed in front of the JFIF APP0, and injecting into a JPEG that already had EXIF produced a second EXIF segment instead of replacing the old one; the segment now follows a leading JFIF APP0 and replaces what it describes
 
 ### Changed
+- EXIF timestamps: `ExifData` no longer defaults to a fixed date (`2024:09:30 14:23:45`). Files that are not given a timestamp are stamped with the moment of processing in local time, and the `OffsetTime*` tags carry the UTC offset; a timestamp given as ISO 8601 (`2024-09-30T14:23:45`) is rewritten to the EXIF form
+- Orientation, ICC and JPEG quality are now a documented behaviour of the image pipeline: the output is always upright with Orientation 1, keeps the ICC profile of a JPEG source, and is encoded at quality 95 (full chroma resolution in stb_image_write) — the quality is a parameter of `ImageProcessor::process` and `ImageIO::encode_jpeg`
+- Image files are read through `std::ifstream` and decoded from memory instead of through `stbi_load(path.string())`, which keeps names outside the ANSI code page working on Windows; `ImageIO::save_jpeg` and `save_png` write through the same checked temporary-file-and-rename path
 - Planning moved to a prioritized backlog under `todo/` (v1.0.0 exit criteria, P0–P2 tasks, QA checklists)
 - `aw_cmake_modules` fallback now fetches `ai-warevo/template_cpp` (pinned to `v0.6.10`) instead of the non-existent `adembudak/template_cpp`, so a fresh clone configures without a sibling `../template_cpp` checkout; a local checkout is still preferred when present
 - Pinned the FetchContent dependencies that still tracked moving branches: `aw_tpl` → `v4.2.8` and `aw_tobus` → `v0.5.8` (the newest releases still consumable through FetchContent), `stb` → commit `2186693` (upstream has no tags). Delete `build/` once after pulling: `aw_fetch_dependency()` reuses an existing `build/<preset>/_deps/*-src` checkout without updating it
+
+### Added
+- Catch2 tests for the EXIF writer, the image pipeline end to end (JPEG, PNG, BMP, the bundled fixture), all eight orientations, the ICC carry-over and failed writes (`tests/metadata_io_tests.cpp`, `tests/image_processor_tests.cpp`), checked with an independent test-only TIFF/EXIF reader in `tests/exif_test_parser.hpp`
 
 ### Removed
 - Outdated plan files: `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md`, `RELEASE_PLAN.md`

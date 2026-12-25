@@ -277,6 +277,13 @@ Settings stored in:
 - Images: `.jpg` (JPEG with EXIF)
 - Video: `.mp4` (QuickTime atoms, v1.1+)
 
+What happens to an image on the way:
+
+- **Orientation**: the EXIF Orientation (1–8) of a JPEG source is applied to the pixels, so the output is upright and carries Orientation 1. PNG and BMP have no orientation tag.
+- **ICC profile**: kept when the source is an RGB JPEG with an embedded profile; nothing is added for sources without one.
+- **Quality**: every image is re-encoded as JPEG at quality 95 (full chroma resolution), so the file size differs from the source. The quality is a parameter of the image pipeline, 95 by default.
+- **Metadata**: everything else in the source is replaced by the EXIF block of the preset (camera, times, exposure, lens, GPS).
+
 ---
 
 ## Roadmap
