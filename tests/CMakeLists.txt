@@ -39,9 +39,12 @@ target_compile_definitions(spoofiq_tests PRIVATE
     SPOOFIQ_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 # ── Batch pipeline tests (TEST-3, TEST-10): orchestrator numbering policy and the async batch path ──
+# and the CLI / config tests (TEST-4, TEST-9 config part): tests/cli_tests.cpp, tests/config_load_tests.cpp.
 # Self-contained block appended at the end of this file. The tests generate their images in code
 # (tests/batch_test_support.hpp), so they need no fixtures and no extra targets.
 target_sources(spoofiq_tests PRIVATE
     batch_orchestrator_tests.cpp
     batch_pipeline_tests.cpp
+    cli_tests.cpp
+    config_load_tests.cpp
 )

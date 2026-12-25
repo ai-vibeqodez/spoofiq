@@ -17,7 +17,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 ## Features
 
 ✅ **Working:**
-- Batch image processing (PNG/JPG/BMP/TIF → JPEG with EXIF)
+- Batch image processing (PNG/JPG/BMP → JPEG with EXIF)
 - Device preset management (Add/Edit/Delete/Duplicate)
 - JSON persistence for settings and presets
 - Real-time logging with live console viewer
@@ -130,6 +130,8 @@ spoofiq_app --version       # Show version
 spoofiq_app -v              # Short form
 ```
 
+Both also work next to the CLI arguments (`spoofiq_app --cli --help`): they print to stdout and exit 0 before anything is run.
+
 ### GUI Mode (Default)
 
 Launch `spoofiq_app` with no arguments to open the GUI:
@@ -153,21 +155,22 @@ spoofiq_app --cli --path-to-folder /path/to/images --out-dir /path/to/output --p
 
 **Command-line arguments:**
 - `--cli` *(required)* — Enable CLI mode (no GUI/GLFW window)
-- `--path-to-folder <path>` *(required)* — Input folder containing images
+- `--path-to-folder <path>` *(required)* — Input folder containing images (`.jpg`, `.jpeg`, `.png`, `.bmp`; every other file, TIFF included, is ignored)
 - `--out-dir <path>` *(required)* — Output directory (created if missing)
 - `--preset=<preset_id>` *(required)* — Device preset ID (e.g., `iphone_16_pro_max`)
-- `--start-index <N>` *(optional, default: 1)* — Starting index for IMG_XXXX sequence
-- `--skip-existing` *(optional flag)* — Skip files that already exist in output dir
-- `--randomize-gps` *(optional flag)* — Randomize GPS coordinates
-- `--gps-radius <meters>` *(optional, default: 0.0)* — Radius for GPS randomization
-- `--custom-datetime <ISO-8601>` *(optional)* — Custom EXIF timestamp (e.g., `2024-09-30T14:23:45`)
-- `--shift-timestamp` *(optional flag)* — Shift timestamp per file
-- `--shift-seconds <N>` *(optional)* — Seconds to shift per file
+- `--start-index <N>` *(optional, default: 1)* — First index for the `IMG_XXXX` sequence (1 to 9999)
+- `--skip-existing` *(optional flag)* — Leave an existing `IMG_XXXX.jpg` alone and write the image to the next free index
 - `--report <path>` *(optional)* — Write JSON report to file
 
+An option with a value takes it as the next argument (`--start-index 100`) or after `=` (`--preset=iphone_16_pro_max`). An unknown option, a missing required option or an invalid value is an error (exit 1), as is a config file that cannot be read.
+
+**Overwrite policy:** an existing `IMG_XXXX.jpg` is never overwritten. With `--skip-existing` the image goes to the next free index; without it, an input whose `IMG_XXXX.jpg` already exists fails with an error naming the file and the batch continues with the next input. A failed input takes no index, so the numbering has no gaps.
+
+During the run every processed file is logged to stdout; warnings and errors (and the list of failed files) go to stderr.
+
 **Exit codes:**
-- `0` — Success, all files processed
-- `1` — Error (preset not found, folder doesn't exist, batch processing failed, etc.)
+- `0` — Success: every file processed, and the report written if one was requested; also when `--help` or `--version` was printed
+- `1` — Error: unknown or invalid option, unreadable config file, preset not found, folder not readable, at least one file failed, or the report could not be written
 
 **Example with report:**
 ```bash
@@ -270,7 +273,8 @@ Settings stored in:
 ## Supported Formats
 
 **Input:**
-- Images: `.jpg`, `.jpeg`, `.png`, `.tif`, `.tiff`, `.bmp`
+- Images: `.jpg`, `.jpeg`, `.png`, `.bmp`
+- Not supported: `.tif`, `.tiff` (the decoder has no TIFF support; such files are not processed — the CLI says so, the GUI counts them as not processed)
 - Video: `.mp4`, `.mov` (stub for v1.1+)
 
 **Output:**

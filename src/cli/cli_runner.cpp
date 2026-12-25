@@ -2,156 +2,242 @@
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <nlohmann/json.hpp>
-#include <iostream>
-#include <fstream>
-#include <filesystem>
 #include <algorithm>
 #include <atomic>
+#include <exception>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <vector>
 
 namespace aw::spoofiq::cli {
 
-static std::vector<std::filesystem::path> discover_image_files(const std::filesystem::path& folder) {
-    std::vector<std::filesystem::path> files;
-    for (const auto& entry : std::filesystem::directory_iterator(folder)) {
-        if (!entry.is_regular_file()) continue;
+namespace {
 
-        auto ext = entry.path().extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-        if (ext == ".jpg" || ext == ".jpeg" || ext == ".png" || 
-            ext == ".bmp" || ext == ".tif" || ext == ".tiff") {
-            files.push_back(entry.path());
-        }
+std::optional<DevicePreset> find_preset(const std::vector<DevicePreset>& presets, const std::string& preset_id) {
+    const auto found = std::ranges::find(presets, preset_id, &DevicePreset::id);
+    if (found == presets.end()) {
+        return std::nullopt;
     }
-    return files;
+    return *found;
 }
 
-static std::optional<DevicePreset> find_preset_by_id(const std::vector<DevicePreset>& presets, 
-                                                       const std::string& preset_id) {
+std::string joined_ids(const std::vector<DevicePreset>& presets) {
+    std::string joined;
     for (const auto& preset : presets) {
-        if (preset.id == preset_id) {
-            return preset;
+        if (!joined.empty()) {
+            joined += ", ";
         }
+        joined += preset.id;
     }
-    return std::nullopt;
+    return joined;
 }
 
-static void write_json_report(const std::filesystem::path& report_path,
-                              int total_files,
-                              int success_count,
-                              int error_count,
-                              const std::vector<std::string>& error_messages) {
-    nlohmann::json report;
-    report["total_files"] = total_files;
-    report["success_count"] = success_count;
-    report["error_count"] = error_count;
-    report["errors"] = nlohmann::json::array();
-    
-    for (const auto& msg : error_messages) {
-        report["errors"].push_back(msg);
+std::string joined_names(const std::vector<std::filesystem::path>& files) {
+    std::string joined;
+    for (const auto& file : files) {
+        if (!joined.empty()) {
+            joined += ", ";
+        }
+        joined += proc::BatchOrchestrator::file_name(file);
+    }
+    return joined;
+}
+
+std::expected<void, std::string> ensure_output_dir(const std::filesystem::path& output_dir) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(output_dir, ec)) {
+        return {};
+    }
+    if (std::filesystem::exists(output_dir, ec)) {
+        return std::unexpected(std::format("Output path is not a directory: {}",
+                                           proc::BatchOrchestrator::display_path(output_dir)));
+    }
+    std::filesystem::create_directories(output_dir, ec);
+    if (ec) {
+        return std::unexpected(std::format("Failed to create output directory {}: {}",
+                                           proc::BatchOrchestrator::display_path(output_dir), ec.message()));
+    }
+    return {};
+}
+
+std::expected<void, std::string> write_json_report(
+    const std::filesystem::path& report_path,
+    const proc::BatchOrchestrator::BatchResult& result) {
+    std::error_code ec;
+    const bool existed = std::filesystem::exists(report_path, ec);
+    std::ofstream file(report_path, std::ios::binary | std::ios::trunc);
+    if (!file.is_open()) {
+        return std::unexpected(std::format("cannot open {} for writing",
+                                           proc::BatchOrchestrator::display_path(report_path)));
     }
 
-    std::ofstream file(report_path);
-    file << report.dump(2);
+    const nlohmann::json report{
+        {"total_files", result.processed_count},
+        {"success_count", result.success_count},
+        {"error_count", result.error_count},
+        {"errors", result.error_messages},
+    };
+    /* error_handler_t::replace: an error message may carry a file name that is
+       not valid UTF-8; that must not turn writing the report into a crash. */
+    file << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    file.flush();
+    file.close();
+    if (!file) {
+        /* A failed write must not pass for a report. Only what this run created is
+           removed: a file that was there before (or a device such as /dev/full) is not ours. */
+        if (!existed) {
+            std::filesystem::remove(report_path, ec);
+        }
+        return std::unexpected("the file could not be written (full disk?)");
+    }
+    return {};
 }
+
+/* One `--cli` run without the safety net of run_cli_main. */
+int run_cli_command(const int argc, char* argv[]) {
+    const char* program_name = argc > 0 && argv[0] != nullptr ? argv[0] : "spoofiq";
+
+    /* Asking for the help or the version is not an error, whatever else is on the
+       command line: main() answers both the same way before it looks at --cli. */
+    if (is_help_requested(argc, argv)) {
+        print_help(program_name);
+        return 0;
+    }
+    if (is_version_requested(argc, argv)) {
+        print_version();
+        return 0;
+    }
+
+    /* The CLI has no window: the log is its progress bar. On before anything
+       else, so that a warning about the config file is visible too. */
+    Logger::enable_console_output();
+
+    auto config = parse_cli_args(argc, argv);
+    if (!config) {
+        std::cerr << "Error: " << config.error() << "\n";
+        print_usage(program_name, std::cerr);
+        std::cerr.flush();
+        return 1;
+    }
+
+    const ConfigLoadResult loaded = ConfigManager::load();
+    if (!loaded.problems.empty()) {
+        /* The presets come from this file: running on guesses is not what the caller asked for. */
+        std::cerr << "Error: the config file could not be read properly:\n";
+        for (const auto& problem : loaded.problems) {
+            std::cerr << "  - " << problem << "\n";
+        }
+        std::cerr << "Fix or delete the file, then run again.\n";
+        std::cerr.flush();
+        return 1;
+    }
+    if (!loaded.note.empty()) {
+        Logger::warn("{}", loaded.note);
+    }
+
+    return run_cli(*config, loaded.settings);
+}
+
+} // namespace
 
 int run_cli(const CliConfig& config, const AppSettings& app_settings) {
-    Logger::info("CLI mode: Starting batch processing");
-    Logger::info("  Input folder: {}", config.input_folder.string());
-    Logger::info("  Output dir: {}", config.output_dir.string());
+    Logger::info("CLI mode: starting batch processing");
+    Logger::info("  Input folder: {}", proc::BatchOrchestrator::display_path(config.input_folder));
+    Logger::info("  Output dir: {}", proc::BatchOrchestrator::display_path(config.output_dir));
     Logger::info("  Preset ID: {}", config.preset_id);
     Logger::info("  Start index: {}", config.start_index);
+    if (config.skip_existing_files) {
+        Logger::info("  Existing IMG_XXXX files are left alone (--skip-existing)");
+    }
 
-    // Discover image files
-    auto input_files = discover_image_files(config.input_folder);
-    if (input_files.empty()) {
-        std::cerr << "Error: No supported image files found in folder\n";
-        Logger::error("No supported image files found in: {}", config.input_folder.string());
+    const auto preset = find_preset(app_settings.presets, config.preset_id);
+    if (!preset) {
+        Logger::error("Unknown preset: {}. Known presets: {}", config.preset_id, joined_ids(app_settings.presets));
+        return 1;
+    }
+    Logger::info("Using preset: {} ({})", preset->name, preset->model);
+
+    if (auto ready = ensure_output_dir(config.output_dir); !ready) {
+        Logger::error("{}", ready.error());
         return 1;
     }
 
-    Logger::info("Found {} image file(s)", input_files.size());
-
-    // Find preset by ID
-    auto preset_opt = find_preset_by_id(app_settings.presets, config.preset_id);
-    if (!preset_opt) {
-        std::cerr << "Error: Preset not found: " << config.preset_id << "\n";
-        Logger::error("Preset not found: {}", config.preset_id);
+    std::vector<std::filesystem::path> unsupported;
+    auto input_files = proc::BatchOrchestrator::collect_image_files(config.input_folder, &unsupported);
+    if (!input_files) {
+        Logger::error("{}", input_files.error());
         return 1;
     }
-
-    DevicePreset preset = *preset_opt;
-    Logger::info("Using preset: {} ({})", preset.name, preset.model);
-
-    // Create output directory if needed
-    std::error_code ec;
-    if (!std::filesystem::exists(config.output_dir)) {
-        std::filesystem::create_directories(config.output_dir, ec);
-        if (ec) {
-            std::cerr << "Error: Failed to create output directory: " << ec.message() << "\n";
-            Logger::error("Failed to create output directory: {}", ec.message());
-            return 1;
-        }
+    if (!unsupported.empty()) {
+        Logger::warn("Ignoring {} TIFF file(s), which cannot be decoded: {}", unsupported.size(),
+                     joined_names(unsupported));
     }
+    if (input_files->empty()) {
+        Logger::error("No supported image files found in {} (supported: {})",
+                      proc::BatchOrchestrator::display_path(config.input_folder),
+                      proc::BatchOrchestrator::supported_extensions_text());
+        return 1;
+    }
+    Logger::info("Found {} image file(s)", input_files->size());
 
-    // Run batch processing
+    const proc::BatchOrchestrator::Options options{
+        .start_index = config.start_index,
+        .skip_existing = config.skip_existing_files,
+    };
     std::atomic<bool> cancel_flag{false};
     std::atomic<int> processed_count{0};
 
-    auto result = proc::BatchOrchestrator::process_batch(
-        input_files,
-        config.output_dir,
-        preset,
-        config.start_index,
-        cancel_flag,
-        processed_count
-    );
-
+    auto result = proc::BatchOrchestrator::process_batch(*input_files, config.output_dir, *preset, options,
+                                                         cancel_flag, processed_count);
     if (!result) {
-        std::cerr << "Error: Batch processing failed: " << result.error() << "\n";
         Logger::error("Batch processing failed: {}", result.error());
         return 1;
     }
 
-    auto batch_result = *result;
-    int total = static_cast<int>(input_files.size());
-
-    // Log summary
-    Logger::info("Batch processing completed:");
-    Logger::info("  Total files: {}", total);
-    Logger::info("  Successful: {}", batch_result.success_count);
-    Logger::info("  Failed: {}", batch_result.error_count);
-
-    // Print to stdout for user
+    const int total = static_cast<int>(input_files->size());
     std::cout << "Batch processing completed:\n";
     std::cout << "  Total files: " << total << "\n";
-    std::cout << "  Successful: " << batch_result.success_count << "\n";
-    std::cout << "  Failed: " << batch_result.error_count << "\n";
+    std::cout << "  Successful: " << result->success_count << "\n";
+    std::cout << "  Failed: " << result->error_count << "\n";
+    std::cout.flush();
 
-    // Write JSON report if requested
     if (config.report_path) {
-        try {
-            write_json_report(*config.report_path, total, 
-                            batch_result.success_count,
-                            batch_result.error_count,
-                            batch_result.error_messages);
-            Logger::info("Report written to: {}", config.report_path->string());
-            std::cout << "Report written to: " << config.report_path->string() << "\n";
-        } catch (const std::exception& e) {
-            Logger::error("Failed to write report: {}", e.what());
-            std::cerr << "Warning: Failed to write report: " << e.what() << "\n";
+        if (auto written = write_json_report(*config.report_path, *result)) {
+            Logger::info("Report written to {}", proc::BatchOrchestrator::display_path(*config.report_path));
+        } else {
+            Logger::error("Could not write the report to {}: {}",
+                          proc::BatchOrchestrator::display_path(*config.report_path), written.error());
+            return 1;
         }
     }
 
-    // Print error details if any
-    if (!batch_result.error_messages.empty()) {
+    if (!result->error_messages.empty()) {
         std::cerr << "\nErrors encountered:\n";
-        for (const auto& msg : batch_result.error_messages) {
-            std::cerr << "  - " << msg << "\n";
+        for (const auto& message : result->error_messages) {
+            std::cerr << "  - " << message << "\n";
         }
+        std::cerr.flush();
     }
 
-    return batch_result.error_count > 0 ? 1 : 0;
+    return result->error_count > 0 ? 1 : 0;
+}
+
+int run_cli_main(int argc, char* argv[]) {
+    try {
+        return run_cli_command(argc, argv);
+    } catch (const std::exception& e) {
+        /* Whatever was not foreseen below: a message and exit code 1, never terminate (TEST-9). */
+        std::cerr << "Error: unexpected failure: " << e.what() << "\n";
+        return 1;
+    } catch (...) {
+        std::cerr << "Error: unexpected failure\n";
+        return 1;
+    }
 }
 
 } // namespace aw::spoofiq::cli
