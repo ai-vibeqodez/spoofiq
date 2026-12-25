@@ -6,10 +6,12 @@
 
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <utility>
@@ -118,14 +120,14 @@ TEST_CASE("Batch honours the start index", "[batch][orchestrator]") {
     CHECK(aw::spoofiq::tests::support::list_files(out).size() == 3);
     CHECK(BatchOrchestrator::find_next_index(out) == 103);
 
-    /* The start-index-only overload (what the CLI calls) does the same. */
+    /* A second batch into another folder starts where it is told (the CLI flag is covered in cli_tests). */
     const fs::path out2 = dir.path() / "out2";
     fs::create_directories(out2);
     Run run2;
-    const auto legacy = BatchOrchestrator::process_batch(inputs, out2, aw::spoofiq::tests::support::test_preset(),
-                                                         7, run2.cancel, run2.processed);
-    REQUIRE(legacy);
-    CHECK(legacy->success_count == 3);
+    const auto second = BatchOrchestrator::process_batch(inputs, out2, aw::spoofiq::tests::support::test_preset(),
+                                                         Options{.start_index = 7}, run2.cancel, run2.processed);
+    REQUIRE(second);
+    CHECK(second->success_count == 3);
     CHECK(aw::spoofiq::tests::support::image_size(out2 / "IMG_0007.jpg").has_value());
     CHECK(aw::spoofiq::tests::support::image_size(out2 / "IMG_0008.jpg").has_value());
     CHECK(aw::spoofiq::tests::support::image_size(out2 / "IMG_0009.jpg").has_value());
@@ -325,8 +327,52 @@ TEST_CASE("collect_image_files reports a folder it cannot read instead of throwi
 
     /* Extensions match regardless of case; anything else is not an input. */
     CHECK(BatchOrchestrator::is_supported_image("photo.JPG"));
-    CHECK(BatchOrchestrator::is_supported_image("photo.Tiff"));
+    CHECK_FALSE(BatchOrchestrator::is_supported_image("photo.TIFF"));  // TIFF cannot be decoded
     CHECK_FALSE(BatchOrchestrator::is_supported_image("photo.gif"));
     CHECK_FALSE(BatchOrchestrator::is_supported_image("photo"));
     CHECK_FALSE(BatchOrchestrator::is_supported_image("archive.zip"));
+}
+
+TEST_CASE("TIFF files are not inputs, but are reported as unsupported", "[batch][orchestrator][tiff]") {
+    using aw::spoofiq::tests::support::list_files;
+    using aw::spoofiq::tests::support::output_name;
+    TempDir dir("tiff");
+    const fs::path in = dir.path() / "in";
+    const fs::path out = dir.path() / "out";
+    fs::create_directories(in);
+    fs::create_directories(out);
+    aw::spoofiq::tests::support::write_image(in / "a.jpg", 0);
+    aw::spoofiq::tests::support::write_image(in / "b.png", 1, Format::png);
+    { std::ofstream(in / "scan.tif", std::ios::binary) << "not really a tiff"; }
+    { std::ofstream(in / "photo.TIFF", std::ios::binary) << "not really a tiff either"; }
+
+    /* The decoder has no TIFF support, so a TIFF is never collected, whatever its content. */
+    CHECK(std::ranges::find(BatchOrchestrator::supported_extensions(), ".tif") == BatchOrchestrator::supported_extensions().end());
+    CHECK(BatchOrchestrator::supported_extensions() == std::vector<std::string>{".jpg", ".jpeg", ".png", ".bmp"});
+
+    std::vector<fs::path> unsupported;
+    const auto inputs = BatchOrchestrator::collect_image_files(in, &unsupported);
+    REQUIRE(inputs);
+    REQUIRE(inputs->size() == 2);
+    CHECK((*inputs)[0].filename() == "a.jpg");
+    CHECK((*inputs)[1].filename() == "b.png");
+    REQUIRE(unsupported.size() == 2);
+    CHECK(unsupported[0].filename() == "photo.TIFF");  // sorted
+    CHECK(unsupported[1].filename() == "scan.tif");
+
+    /* Without the out-parameter nothing changes for the caller. */
+    const auto plain = BatchOrchestrator::collect_image_files(in);
+    REQUIRE(plain);
+    CHECK(plain->size() == 2);
+
+    Run run;
+    const auto result = BatchOrchestrator::process_batch(*inputs, out, aw::spoofiq::tests::support::test_preset(),
+                                                         Options{}, run.cancel, run.processed);
+    REQUIRE(result);
+    CHECK(result->success_count == 2);
+    CHECK(result->error_count == 0);
+    const std::vector<std::string> expected{"IMG_0001.jpg", "IMG_0002.jpg"};
+    CHECK(list_files(out) == expected);
+    CHECK(aw::spoofiq::tests::support::width_of(out / output_name(1)) == 20);
+    CHECK(aw::spoofiq::tests::support::width_of(out / output_name(2)) == 21);
 }

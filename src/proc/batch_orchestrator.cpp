@@ -8,6 +8,7 @@
 #include <exception>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -44,6 +45,30 @@ std::basic_string<PathChar> lower_ascii(PathStringView text) {
         }
     }
     return result;
+}
+
+/* The lowercase extension of `file`, in the character type paths use. */
+std::basic_string<PathChar> lowercase_extension(const std::filesystem::path& file) {
+    return lower_ascii(file.extension().native());
+}
+
+bool is_one_of(PathStringView extension, const std::vector<std::basic_string<PathChar>>& candidates) {
+    return std::ranges::find(candidates, extension) != candidates.end();
+}
+
+/* `names` as native path strings, e.g. L".jpg" on Windows. */
+std::vector<std::basic_string<PathChar>> to_native(const std::vector<std::string>& names) {
+    std::vector<std::basic_string<PathChar>> native;
+    for (const auto& name : names) {
+        native.push_back(std::filesystem::path(name).native());
+    }
+    return native;
+}
+
+/* TIFF looks like an image to a user but cannot be decoded: collected separately so that a caller can say so. */
+const std::vector<std::basic_string<PathChar>>& tiff_extensions() {
+    static const std::vector<std::basic_string<PathChar>> native = to_native({".tif", ".tiff"});
+    return native;
 }
 
 /* "IMG_" followed by exactly four digits is an output of this tool; IMG_test,
@@ -153,28 +178,45 @@ BatchOrchestrator::FileOutcome process_one_impl(
 
 } // namespace
 
-bool BatchOrchestrator::is_supported_image(const std::filesystem::path& file) {
-    const std::basic_string<PathChar> extension = lower_ascii(file.extension().native());
-    for (const char* const candidate : {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}) {
-        if (extension == std::filesystem::path(candidate).native()) {
-            return true;
+const std::vector<std::string>& BatchOrchestrator::supported_extensions() {
+    static const std::vector<std::string> extensions{".jpg", ".jpeg", ".png", ".bmp"};
+    return extensions;
+}
+
+std::string BatchOrchestrator::supported_extensions_text() {
+    std::string joined;
+    for (const auto& extension : supported_extensions()) {
+        if (!joined.empty()) {
+            joined += ", ";
         }
+        joined += extension;
     }
-    return false;
+    return joined;
+}
+
+bool BatchOrchestrator::is_supported_image(const std::filesystem::path& file) {
+    static const std::vector<std::basic_string<PathChar>> native = to_native(supported_extensions());
+    return is_one_of(lowercase_extension(file), native);
 }
 
 std::string BatchOrchestrator::file_name(const std::filesystem::path& file) noexcept {
     return to_display(file.filename());
 }
 
+std::string BatchOrchestrator::display_path(const std::filesystem::path& path) noexcept {
+    return to_display(path);
+}
+
 std::expected<std::vector<std::filesystem::path>, std::string> BatchOrchestrator::collect_image_files(
-    const std::filesystem::path& folder) {
+    const std::filesystem::path& folder,
+    std::vector<std::filesystem::path>* unsupported) {
     std::error_code ec;
     std::filesystem::directory_iterator it(folder, ec);
     if (ec) {
         return std::unexpected(std::format("Cannot read folder {}: {}", to_display(folder), ec.message()));
     }
 
+    static const std::vector<std::basic_string<PathChar>> native = to_native(supported_extensions());
     std::vector<std::filesystem::path> files;
     for (; it != std::filesystem::directory_iterator(); it.increment(ec)) {
         if (ec) {
@@ -185,12 +227,20 @@ std::expected<std::vector<std::filesystem::path>, std::string> BatchOrchestrator
             continue;
         }
         std::error_code file_ec;
-        if (!is_supported_image(entry) || !it->is_regular_file(file_ec)) {
+        if (!it->is_regular_file(file_ec)) {
             continue;
         }
-        files.push_back(std::move(entry));
+        const std::basic_string<PathChar> extension = lowercase_extension(entry);
+        if (is_one_of(extension, native)) {
+            files.push_back(std::move(entry));
+        } else if (unsupported != nullptr && is_one_of(extension, tiff_extensions())) {
+            unsupported->push_back(std::move(entry));
+        }
     }
     std::ranges::sort(files);
+    if (unsupported != nullptr) {
+        std::ranges::sort(*unsupported);
+    }
     return files;
 }
 
@@ -279,17 +329,6 @@ std::expected<BatchOrchestrator::BatchResult, std::string> BatchOrchestrator::pr
 
     Logger::info("Batch finished: {} success, {} errors", result.success_count, result.error_count);
     return result;
-}
-
-std::expected<BatchOrchestrator::BatchResult, std::string> BatchOrchestrator::process_batch(
-    const std::vector<std::filesystem::path>& input_files,
-    const std::filesystem::path& output_dir,
-    const DevicePreset& device_preset,
-    int start_index,
-    std::atomic<bool>& cancel_flag,
-    std::atomic<int>& processed_count) {
-    return process_batch(input_files, output_dir, device_preset, Options{.start_index = start_index},
-                         cancel_flag, processed_count);
 }
 
 } // namespace aw::spoofiq::proc

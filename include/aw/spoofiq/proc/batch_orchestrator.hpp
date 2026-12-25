@@ -57,17 +57,31 @@ public:
         bool skip_existing = false;  // see the overwrite policy above
     };
 
+    /// The file extensions the pipeline accepts as input, lowercase with the
+    /// dot: .jpg, .jpeg, .png and .bmp. TIFF is not among them: the decoder
+    /// has no TIFF support.
+    [[nodiscard]] static const std::vector<std::string>& supported_extensions();
+
+    /// The same extensions as one line for messages: ".jpg, .jpeg, .png, .bmp".
+    [[nodiscard]] static std::string supported_extensions_text();
+
     /// True for the extensions the pipeline accepts as input (case-insensitive).
     [[nodiscard]] static bool is_supported_image(const std::filesystem::path& file);
 
     /// Name of the file for reports and events. Never throws, whatever the file is called.
     [[nodiscard]] static std::string file_name(const std::filesystem::path& file) noexcept;
 
-    /// Supported images directly inside `folder`, in sorted path order. Hidden
-    /// (dot-prefixed) files are ignored, so a leftover temp file is never an
-    /// input. Never throws.
+    /// The path as text for reports and messages. Never throws, whatever it is called.
+    [[nodiscard]] static std::string display_path(const std::filesystem::path& path) noexcept;
+
+    /// Supported images directly inside `folder`, in sorted path order. Every
+    /// other file is ignored: hidden (dot-prefixed) files, so a leftover temp
+    /// file is never an input, and TIFFs, which cannot be decoded (they are
+    /// put in `*unsupported` when it is given, so that a caller can tell the
+    /// user). Never throws.
     [[nodiscard]] static std::expected<std::vector<std::filesystem::path>, std::string> collect_image_files(
-        const std::filesystem::path& folder);
+        const std::filesystem::path& folder,
+        std::vector<std::filesystem::path>* unsupported = nullptr);
 
     /// Smallest index above the highest IMG_XXXX file in `output_dir` (1 when
     /// there is none or the folder cannot be read). Never throws: names such as
@@ -92,15 +106,6 @@ public:
         const std::filesystem::path& output_dir,
         const DevicePreset& device_preset,
         const Options& options,
-        std::atomic<bool>& cancel_flag,
-        std::atomic<int>& processed_count);
-
-    /// Same batch with only a start index (the default overwrite policy).
-    [[nodiscard]] static std::expected<BatchResult, std::string> process_batch(
-        const std::vector<std::filesystem::path>& input_files,
-        const std::filesystem::path& output_dir,
-        const DevicePreset& device_preset,
-        int start_index,
         std::atomic<bool>& cancel_flag,
         std::atomic<int>& processed_count);
 };
