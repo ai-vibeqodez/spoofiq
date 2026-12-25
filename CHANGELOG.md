@@ -50,6 +50,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The progress bar was full as soon as processing started (0-100 passed where ImGui expects 0-1)
 - `ImGuiConsoleSink::get_logs()`/`clear_logs()` read the log buffer without the sink's lock while pool threads wrote to it, and the logger could be initialised twice from two threads; the buffer is locked and the logger is created on first use in a thread-safe way (CODE-17)
 - New and duplicated presets could get the id of an existing one, which made "the selected preset" ambiguous
+- A config file with a field of the wrong type, or invalid JSON, terminated the application on start (`from_json` threw and `ConfigManager::load()` did not catch): the loader never throws now and returns usable settings together with a list of problems — the GUI logs them and uses the default for each broken field, the CLI reports them and exits 1 (CODE-14 a)
+- `ConfigManager::save()` ignored a failed write and wrote straight into the config file, so an interrupted write could destroy the settings: it writes to a temporary file next to the config and renames it over the old file only once the write succeeded, and reports what it could not do; a first run whose default config cannot be saved is a warning, not an error
+- The CLI was silent until the final summary: `--cli` now logs every processed file to stdout and warnings and errors to stderr; "Report written to" is printed only when the report file was really written (a failed report is an error with exit 1), and an unknown option is an error with the usage line instead of being ignored; `--help` and `--version` are not errors: they print and exit 0 wherever they are on the command line (CODE-16)
+- `spoofiq_app.exe --cli`, `--help` and `--version` printed nothing when started from a console on Windows, because the executable is linked with `/SUBSYSTEM:WINDOWS`: the process attaches to the console of its parent and reopens `CONOUT$` for stdout and stderr before the first line of output (CODE-3; not verified on Windows yet, see QA-2)
 
 ### Changed
 - EXIF timestamps: `ExifData` no longer defaults to a fixed date (`2024:09:30 14:23:45`). Files that are not given a timestamp are stamped with the moment of processing in local time, and the `OffsetTime*` tags carry the UTC offset; a timestamp given as ISO 8601 (`2024-09-30T14:23:45`) is rewritten to the EXIF form
@@ -60,16 +64,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Inputs are processed in sorted path order whatever order the file system returns them in, and hidden (dot-prefixed) files are not inputs (CODE-15)
 - Batch events carry a `batch_id` and a `sequence` number, because the event bus delivers them concurrently and unordered; `BatchCancelledEvent` reports how many files were processed (CODE-17)
 - One shared settings object (`ui::AppContext`) is owned by the application and passed to the batch, presets and appearance panels, instead of three copies that overwrote each other's changes on save (CODE-18)
+- The CLI runs through `BatchOrchestrator::collect_image_files()` and the `Options` overload of `BatchOrchestrator::process_batch()`, so `--skip-existing` does what it says and the CLI follows the numbering and overwrite policy of the GUI (sorted inputs, never overwrite, no gaps); the old `process_batch(..., int start_index, ...)` overload is gone
 
 ### Added
 - Catch2 tests for the EXIF writer, the image pipeline end to end (JPEG, PNG, BMP, the bundled fixture), all eight orientations, the ICC carry-over and failed writes (`tests/metadata_io_tests.cpp`, `tests/image_processor_tests.cpp`), checked with an independent test-only TIFF/EXIF reader in `tests/exif_test_parser.hpp`
 - Batch tests: `tests/batch_orchestrator_tests.cpp` (numbering policy, sorted order, corrupt input, cancellation) and `tests/batch_pipeline_tests.cpp` (the async batch driven the way the panel drives it, executor shutdown, event inbox, log sink, shared settings); test images are generated in code (TEST-3, TEST-10)
 - `BatchOrchestrator::collect_image_files()` and the `Options` overload of `BatchOrchestrator::process_batch()` (start index and `skip_existing`) for callers such as the CLI
+- CLI tests (`tests/cli_tests.cpp`: every documented option, the error cases and exit codes, the report, the overwrite policy, TIFF, a malformed config) and config loading tests (`tests/config_load_tests.cpp`), driving `cli::run_cli_main()` and `ConfigManager::load()` with throw-away folders (TEST-4, the config part of TEST-9 and the `--report` part of TEST-3)
 - `aw_cmake_modules` fallback now fetches `ai-warevo/template_cpp` (pinned to `v0.6.10`) instead of the non-existent `adembudak/template_cpp`, so a fresh clone configures without a sibling `../template_cpp` checkout; a local checkout is still preferred when present
 - Pinned the FetchContent dependencies that still tracked moving branches: `aw_tpl` → `v4.2.8` and `aw_tobus` → `v0.5.8` (the newest releases still consumable through FetchContent), `stb` → commit `2186693` (upstream has no tags). Delete `build/` once after pulling: `aw_fetch_dependency()` reuses an existing `build/<preset>/_deps/*-src` checkout without updating it
 
 ### Removed
 - Outdated plan files: `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md`, `RELEASE_PLAN.md`
+- The options that did nothing (CODE-2): the CLI flags `--randomize-gps`, `--gps-radius`, `--custom-datetime`, `--shift-timestamp`, `--shift-seconds` (a script that still passes one gets a clear error), the GUI controls for the current time, a custom datetime, the timestamp shift and the GPS embedding/randomization, and their settings fields. They come back in v1.1.0 as real features; a config file that still has their keys loads as before
+- `.tif`/`.tiff` as input formats (CODE-1): the decoder has no TIFF support, so such files were picked up and then failed with "Invalid image data". They are no longer inputs; the CLI reports how many TIFF files it ignored and the GUI shows them as not processed
 
 ### Planned for v1.1 & Beyond
 - GPS coordinate randomization
