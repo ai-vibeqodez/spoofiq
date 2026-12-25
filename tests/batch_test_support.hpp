@@ -26,15 +26,20 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iostream>
+#include <iterator>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
 
 namespace aw::spoofiq::tests::support {
@@ -145,6 +150,119 @@ inline std::vector<std::string> list_files(const fs::path& folder) {
 
 inline std::string output_name(int index) {
     return std::format("IMG_{:04d}.jpg", index);
+}
+
+/* Sets environment variables for the lifetime of the object and restores them after. */
+class ScopedEnv {
+public:
+    explicit ScopedEnv(std::vector<std::pair<const char*, std::string>> values) {
+        for (const auto& [name, value] : values) {
+            std::string previous;
+#ifdef _WIN32
+            char* raw = nullptr;
+            size_t length = 0;
+            if (_dupenv_s(&raw, &length, name) == 0 && raw != nullptr) {
+                previous = raw;
+                free(raw);
+            }
+            _putenv_s(name, value.c_str());
+#else
+            if (const char* raw = std::getenv(name)) {
+                previous = raw;
+            }
+            ::setenv(name, value.c_str(), 1);
+#endif
+            previous_.emplace_back(name, previous);
+        }
+    }
+
+    ~ScopedEnv() {
+        for (const auto& [name, previous] : previous_) {
+#ifdef _WIN32
+            _putenv_s(name, previous.c_str());
+#else
+            if (previous.empty()) {
+                ::unsetenv(name);
+            } else {
+                ::setenv(name, previous.c_str(), 1);
+            }
+#endif
+        }
+    }
+
+    ScopedEnv(const ScopedEnv&) = delete;
+    ScopedEnv& operator=(const ScopedEnv&) = delete;
+
+    /* Points the config manager (and anything else that honours it) at a throw-away folder. */
+    static ScopedEnv config_home(const fs::path& home) {
+#ifdef _WIN32
+        return ScopedEnv({{"APPDATA", home.string()}});
+#else
+        return ScopedEnv({{"HOME", home.string()}, {"XDG_CONFIG_HOME", home.string()}});
+#endif
+    }
+
+private:
+    std::vector<std::pair<const char*, std::string>> previous_;
+};
+
+/* Redirects std::cout and std::cerr into strings for the lifetime of the object. */
+class CapturedOutput {
+public:
+    CapturedOutput()
+        : cout_(std::cout.rdbuf(out_.rdbuf())), cerr_(std::cerr.rdbuf(err_.rdbuf())) {}
+
+    ~CapturedOutput() {
+        std::cout.rdbuf(cout_);
+        std::cerr.rdbuf(cerr_);
+    }
+
+    CapturedOutput(const CapturedOutput&) = delete;
+    CapturedOutput& operator=(const CapturedOutput&) = delete;
+
+    [[nodiscard]] std::string out() const { return out_.str(); }
+    [[nodiscard]] std::string err() const { return err_.str(); }
+
+private:
+    std::ostringstream out_;
+    std::ostringstream err_;
+    std::streambuf* cout_;
+    std::streambuf* cerr_;
+};
+
+/* A `char* argv[]` for the CLI, built from strings that live in the builder. */
+class Arguments {
+public:
+    explicit Arguments(std::string program) {
+        storage_.push_back(std::move(program));
+    }
+
+    Arguments& add(std::string argument) {
+        storage_.push_back(std::move(argument));
+        return *this;
+    }
+
+    /* Valid until the next add(): call it right before running. */
+    [[nodiscard]] std::vector<char*> argv() const {
+        std::vector<char*> pointers;
+        for (const auto& argument : storage_) {
+            pointers.push_back(const_cast<char*>(argument.c_str()));
+        }
+        pointers.push_back(nullptr);
+        return pointers;
+    }
+
+    [[nodiscard]] int argc() const { return static_cast<int>(storage_.size()); }
+
+private:
+    std::vector<std::string> storage_;
+};
+
+/// The file as JSON; fails the test when it cannot be parsed.
+inline nlohmann::json read_json(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return nlohmann::json::parse(text, nullptr, false);
 }
 
 /// True when `folder` holds exactly IMG_0001.jpg .. IMG_count.jpg and each decodes as a complete image.
