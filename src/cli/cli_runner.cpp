@@ -1,15 +1,18 @@
 #include <aw/spoofiq/cli/cli_runner.hpp>
+#include <aw/spoofiq/io/image_io.hpp>
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -68,14 +71,6 @@ std::expected<void, std::string> ensure_output_dir(const std::filesystem::path& 
 std::expected<void, std::string> write_json_report(
     const std::filesystem::path& report_path,
     const proc::BatchOrchestrator::BatchResult& result) {
-    std::error_code ec;
-    const bool existed = std::filesystem::exists(report_path, ec);
-    std::ofstream file(report_path, std::ios::binary | std::ios::trunc);
-    if (!file.is_open()) {
-        return std::unexpected(std::format("cannot open {} for writing",
-                                           proc::BatchOrchestrator::display_path(report_path)));
-    }
-
     const nlohmann::json report{
         {"total_files", result.processed_count},
         {"success_count", result.success_count},
@@ -84,15 +79,28 @@ std::expected<void, std::string> write_json_report(
     };
     /* error_handler_t::replace: an error message may carry a file name that is
        not valid UTF-8; that must not turn writing the report into a crash. */
-    file << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    const std::string text = report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + '\n';
+
+    /* Like an image, a report is written completely or not at all (CODE-13): through a
+       unique temporary file that replaces the old report only once it is complete. */
+    std::error_code ec;
+    const std::filesystem::file_type kind = std::filesystem::symlink_status(report_path, ec).type();
+    if (ec || kind == std::filesystem::file_type::not_found || kind == std::filesystem::file_type::regular) {
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(text.data());
+        return io::write_file_atomically(report_path, std::span<const std::uint8_t>{bytes, text.size()});
+    }
+
+    /* What is there and is not a regular file takes the bytes as they come: it has no
+       complete version to rename into place (a device such as /dev/full, a pipe, a link). */
+    std::ofstream file(report_path, std::ios::binary | std::ios::trunc);
+    if (!file.is_open()) {
+        return std::unexpected(std::format("cannot open {} for writing",
+                                           proc::BatchOrchestrator::display_path(report_path)));
+    }
+    file << text;
     file.flush();
     file.close();
     if (!file) {
-        /* A failed write must not pass for a report. Only what this run created is
-           removed: a file that was there before (or a device such as /dev/full) is not ours. */
-        if (!existed) {
-            std::filesystem::remove(report_path, ec);
-        }
         return std::unexpected("the file could not be written (full disk?)");
     }
     return {};

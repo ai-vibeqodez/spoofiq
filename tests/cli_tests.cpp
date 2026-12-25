@@ -114,6 +114,11 @@ void write_file(const fs::path& path, const std::string_view text) {
     REQUIRE(out.good());
 }
 
+std::string file_text(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
 } // namespace
 
 TEST_CASE("Every documented option parses, and the help lists only options the parser accepts", "[cli][parser]") {
@@ -497,6 +502,45 @@ TEST_CASE("A report that opens fine but cannot be written is reported, and the f
     CHECK(fs::exists(full_disk, ec));
     CHECK(fs::status(full_disk, ec).type() == type_before);
 }
+
+#if !defined(_WIN32)
+/* CODE-13, the report half: written through a temporary file, so a write that fails halfway
+   neither truncates the previous report nor leaves half of a new one. */
+TEST_CASE("A report that cannot be written in full leaves the previous report and no partial file",
+          "[cli][report]") {
+    Scenario scenario;
+    /* Inputs that fail: their messages make the report a few hundred bytes long, and nothing
+       else in the run writes a file. */
+    for (int i = 0; i < 3; ++i) {
+        write_file(scenario.in() / std::format("broken_{}.jpg", i), "this is not an image");
+    }
+    const fs::path report = scenario.out().parent_path() / "report.json";
+    Arguments arguments = scenario.command();
+    arguments.add("--report").add(report.string());
+
+    const Run first = run_command(arguments);
+    REQUIRE(first.exit_code == 1);  // the inputs fail, the report is still written
+    REQUIRE(first.out.contains("Report written to"));
+    const std::string before = file_text(report);
+    REQUIRE(before.contains("\"error_count\": 3"));
+
+    /* No mount in a unit test: RLIMIT_FSIZE fails every byte past the limit, as a full disk does. */
+    {
+        const aw::spoofiq::tests::support::FileSizeLimit limit(100);
+        const Run run = run_command(arguments);
+        CHECK(run.exit_code == 1);
+        CHECK(run.err.contains("Could not write the report to"));
+        CHECK(run.err.contains("(write)"));
+        CHECK_FALSE(run.out.contains("Report written to"));
+    }
+
+    CHECK(file_text(report) == before);
+    for (const auto& name : aw::spoofiq::tests::support::list_files(report.parent_path())) {
+        INFO("file next to the report: " << name);
+        CHECK_FALSE(name.contains(".tmp-"));
+    }
+}
+#endif
 
 TEST_CASE("--skip-existing leaves an existing IMG_XXXX file alone; without it that file is an error",
           "[cli][policy]") {
