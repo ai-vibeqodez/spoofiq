@@ -22,7 +22,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -103,7 +102,10 @@ public:
         }
     }
 
-    /* The events of the active batch, in arrival order. */
+    /* The events of the active batch in publication order. The bus delivers
+       them concurrently, so an event can be delivered after one that was
+       published later (in a later frame, after the inbox sorted its own);
+       sequence_of is the only order that means anything. */
     std::vector<const BatchEvent*> active() const {
         std::vector<const BatchEvent*> matched;
         for (const auto& event : seen_) {
@@ -111,6 +113,9 @@ public:
                 matched.push_back(&event);
             }
         }
+        std::ranges::sort(matched, [](const BatchEvent* a, const BatchEvent* b) {
+            return aw::spoofiq::sequence_of(*a) < aw::spoofiq::sequence_of(*b);
+        });
         return matched;
     }
 
@@ -191,6 +196,23 @@ Folders make_batch(const fs::path& root, int count, int size = 24) {
     return {in, out};
 }
 
+/* A batch that is still running when the test gets to cancel it, however long
+   the test thread is kept off the CPU: many copies of one large image, so
+   the per-file work does not depend on how many files there are. */
+Folders make_long_batch(const fs::path& root, int count) {
+    const fs::path in = root / "in";
+    const fs::path out = root / "out";
+    fs::create_directories(in);
+    fs::create_directories(out);
+    const fs::path first = in / "photo_000.jpg";
+    constexpr int megapixel = 1000;  // write_image(): width 20 + tag, here 1020 x 1024
+    aw::spoofiq::tests::support::write_image(first, megapixel, Format::jpeg, 1024);
+    for (int i = 1; i < count; ++i) {
+        fs::copy_file(first, in / std::format("photo_{:03d}.jpg", i));
+    }
+    return {in, out};
+}
+
 CancelFlag fresh_cancel() {
     return std::make_shared<std::atomic<bool>>(false);
 }
@@ -198,51 +220,6 @@ CancelFlag fresh_cancel() {
 int output_count(const fs::path& out) {
     return static_cast<int>(aw::spoofiq::tests::support::list_files(out).size());
 }
-
-/* Sets environment variables for the lifetime of the object and restores them after. */
-class ScopedEnv {
-public:
-    explicit ScopedEnv(std::vector<std::pair<const char*, std::string>> values) {
-        for (const auto& [name, value] : values) {
-            std::string previous;
-#ifdef _WIN32
-            char* raw = nullptr;
-            size_t length = 0;
-            if (_dupenv_s(&raw, &length, name) == 0 && raw != nullptr) {
-                previous = raw;
-                free(raw);
-            }
-            _putenv_s(name, value.c_str());
-#else
-            if (const char* raw = std::getenv(name)) {
-                previous = raw;
-            }
-            ::setenv(name, value.c_str(), 1);
-#endif
-            previous_.emplace_back(name, previous);
-        }
-    }
-
-    ~ScopedEnv() {
-        for (const auto& [name, previous] : previous_) {
-#ifdef _WIN32
-            _putenv_s(name, previous.c_str());
-#else
-            if (previous.empty()) {
-                ::unsetenv(name);
-            } else {
-                ::setenv(name, previous.c_str(), 1);
-            }
-#endif
-        }
-    }
-
-    ScopedEnv(const ScopedEnv&) = delete;
-    ScopedEnv& operator=(const ScopedEnv&) = delete;
-
-private:
-    std::vector<std::pair<const char*, std::string>> previous_;
-};
 
 } // namespace
 
@@ -266,7 +243,12 @@ TEST_CASE("A batch started the way the panel does completes and reports every fi
 
     panel.active_batch_id = start_batch_like_panel(in, out, fresh_cancel(), bus);
 
-    const bool completed = panel.wait_until([&] { return panel.last<BatchCompletedEvent>() != nullptr; });
+    /* The bus delivers every event on its own pool task, so the completed event can arrive
+       before the last per-file events: wait for the whole stream, not only for its end. */
+    constexpr std::size_t expected_events = 2 * static_cast<std::size_t>(total) + 3;
+    const bool completed = panel.wait_until([&] {
+        return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == expected_events;
+    });
     REQUIRE(completed);
 
     /* Every file written */
@@ -354,7 +336,9 @@ TEST_CASE("A new batch can be started right after one ended", "[batch][async]") 
     /* The START button is back: start again. A late event of the first batch
        must not be taken for one of the second. */
     panel.active_batch_id = start_batch_like_panel(second.in, second.out, fresh_cancel(), bus);
-    REQUIRE(panel.wait_until([&] { return panel.last<BatchCompletedEvent>() != nullptr; }));
+    REQUIRE(panel.wait_until([&] {
+        return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == 2 * 3 + 3;
+    }));
     const BatchCompletedEvent* done = panel.last<BatchCompletedEvent>();
     REQUIRE(done != nullptr);
     CHECK(done->batch_id == panel.active_batch_id);
@@ -368,8 +352,9 @@ TEST_CASE("Cancel stops the batch after the current file with a valid partial ou
     ExecutorScope executor;
     aw::spoofiq::Logger::init();
     TempDir dir("async_cancel");
-    constexpr int total = 30;
-    const Folders folders = make_batch(dir.path(), total, 128);
+    /* Long enough that the cancel always lands in the middle of it. */
+    constexpr int total = 100;
+    const Folders folders = make_long_batch(dir.path(), total);
 
     const EventBus bus = aw::spoofiq::EventBusManager::get();
     PanelLike panel(bus);
@@ -384,7 +369,10 @@ TEST_CASE("Cancel stops the batch after the current file with a valid partial ou
             cancel_pressed = true;
             cancel->store(true);
         }
-        return panel.last<BatchCancelledEvent>() != nullptr;
+        /* Initial progress, two events per processed file, final progress, cancelled. */
+        const auto* cancelled = panel.last<BatchCancelledEvent>();
+        return cancelled != nullptr &&
+               panel.active().size() == 2 * static_cast<std::size_t>(cancelled->processed_count) + 3;
     });
     REQUIRE(stopped);
 
@@ -414,8 +402,9 @@ TEST_CASE("shutdown() ends a running batch after its current file and returns on
     ExecutorScope executor;
     aw::spoofiq::Logger::init();
     TempDir dir("async_shutdown");
-    constexpr int total = 30;
-    const Folders folders = make_batch(dir.path(), total, 128);
+    /* Long enough that the shutdown always lands in the middle of it. */
+    constexpr int total = 100;
+    const Folders folders = make_long_batch(dir.path(), total);
 
     const EventBus bus = aw::spoofiq::EventBusManager::get();
     PanelLike panel(bus);
@@ -432,8 +421,12 @@ TEST_CASE("shutdown() ends a running batch after its current file and returns on
     CHECK(elapsed < 5s);
     CHECK(TaskExecutor::stop_requested());
 
-    /* The batch published its cancellation just before it ended; that delivery may still be in flight. */
-    REQUIRE(panel.wait_until([&] { return panel.last<BatchCancelledEvent>() != nullptr; }));
+    /* The batch published its cancellation just before it ended; the deliveries may still be in flight. */
+    REQUIRE(panel.wait_until([&] {
+        const auto* cancelled = panel.last<BatchCancelledEvent>();
+        return cancelled != nullptr &&
+               panel.active().size() == 2 * static_cast<std::size_t>(cancelled->processed_count) + 3;
+    }));
     const BatchCancelledEvent* cancelled = panel.last<BatchCancelledEvent>();
     REQUIRE(cancelled != nullptr);
     CHECK(cancelled->processed_count < total);
@@ -446,7 +439,9 @@ TEST_CASE("shutdown() ends a running batch after its current file and returns on
     const Folders again = make_batch(dir.path() / "again", 3);
     panel.active_batch_id = start_batch_like_panel(again.in, again.out, fresh_cancel(), bus,
                                                    TaskExecutor::stop_token());
-    REQUIRE(panel.wait_until([&] { return panel.last<BatchCompletedEvent>() != nullptr; }));
+    REQUIRE(panel.wait_until([&] {
+        return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == 2 * 3 + 3;
+    }));
     const BatchCompletedEvent* done = panel.last<BatchCompletedEvent>();
     REQUIRE(done != nullptr);
     CHECK(done->batch_id == panel.active_batch_id);
@@ -564,11 +559,7 @@ TEST_CASE("The console sink can be read and cleared while other threads log", "[
 TEST_CASE("All panels share one settings object: a theme change does not roll back a preset edit",
           "[batch][settings]") {
     TempDir dir("settings");
-#ifdef _WIN32
-    const ScopedEnv env({{"APPDATA", dir.path().string()}});
-#else
-    const ScopedEnv env({{"HOME", dir.path().string()}, {"XDG_CONFIG_HOME", dir.path().string()}});
-#endif
+    const auto env = aw::spoofiq::tests::support::ScopedEnv::config_home(dir.path());
 
     {
         aw::spoofiq::ui::AppContext context;
@@ -586,8 +577,8 @@ TEST_CASE("All panels share one settings object: a theme change does not roll ba
 
         /* What the next start reads: both changes, because there was only ever one object. */
         const auto reloaded = aw::spoofiq::ConfigManager::load();
-        REQUIRE(reloaded);
-        CHECK(reloaded->presets[0].name == edited);
-        CHECK(reloaded->theme == "Light");
+        CHECK(reloaded.problems.empty());
+        CHECK(reloaded.settings.presets[0].name == edited);
+        CHECK(reloaded.settings.theme == "Light");
     }
 }
