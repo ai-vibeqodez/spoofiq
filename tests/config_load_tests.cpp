@@ -261,7 +261,7 @@ TEST_CASE("from_json never throws on malformed input", "[config][load]") {
     CHECK(preset.model.empty());
 }
 
-TEST_CASE("save replaces the file, leaves no temporary file and reports what it cannot do", "[config][load]") {
+TEST_CASE("save replaces the file and leaves no temporary file", "[config][save]") {
     ConfigFile config;
     const auto result = config.load();
     AppSettings settings = result.settings;
@@ -276,6 +276,51 @@ TEST_CASE("save replaces the file, leaves no temporary file and reports what it 
     REQUIRE(ConfigManager::save(settings));
     CHECK(aw::spoofiq::tests::support::read_json(config.path())["theme"] == "Light");
     CHECK_FALSE(fs::exists(config.temp_path()));
+}
+
+/* CODE-13, the config half: a save that cannot write says so instead of passing for done, and
+   it does not cost the settings that are already there. */
+TEST_CASE("save reports a failed write and never destroys the previous config", "[config][save]") {
+    ConfigFile config;
+    AppSettings settings = config.load().settings;  // the first run wrote the defaults
+    REQUIRE(config.exists());
+    const auto size_before = fs::file_size(config.path());
+    settings.theme = "Light";  // what a panel saves
+
+    SECTION("The temporary file cannot be opened") {
+        fs::create_directory(config.temp_path());
+        const auto saved = ConfigManager::save(settings);
+        REQUIRE_FALSE(saved);
+        CHECK(saved.error().contains("Failed to open"));
+        CHECK(fs::is_directory(config.temp_path()));  // not ours: left alone
+    }
+
+    SECTION("The config file cannot be replaced") {
+        fs::remove(config.path());
+        fs::create_directory(config.path());
+        const auto saved = ConfigManager::save(settings);
+        REQUIRE_FALSE(saved);
+        CHECK(saved.error().contains("Could not replace the config file"));
+        CHECK(fs::is_directory(config.path()));
+        CHECK_FALSE(fs::exists(config.temp_path()));  // what this call wrote is removed again
+    }
+
+#if !defined(_WIN32)
+    SECTION("The disk is full: a write the file system refuses is an error, not a short file") {
+        const aw::spoofiq::tests::support::FileSizeLimit limit(200);  // the file is a few kilobytes
+        const auto saved = ConfigManager::save(settings);
+        REQUIRE_FALSE(saved);
+        CHECK(saved.error().contains("Could not write the config file"));
+        CHECK_FALSE(fs::exists(config.temp_path()));
+        CHECK(fs::file_size(config.path()) == size_before);
+        CHECK(aw::spoofiq::tests::support::read_json(config.path())["theme"] == "Dark");
+    }
+#endif
+
+    SECTION("After such a failure the next save works again") {
+        REQUIRE(ConfigManager::save(settings));
+        CHECK(aw::spoofiq::tests::support::read_json(config.path())["theme"] == "Light");
+    }
 }
 
 TEST_CASE("The application starts with usable settings even when the config is malformed", "[config][load]") {

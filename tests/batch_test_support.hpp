@@ -25,6 +25,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#if !defined(_WIN32)
+    #include <csignal>
+#endif
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -38,6 +41,10 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#if !defined(_WIN32)
+    #include <sys/resource.h>
+#endif
 
 #include <nlohmann/json.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
@@ -205,6 +212,32 @@ public:
 private:
     std::vector<std::pair<const char*, std::string>> previous_;
 };
+
+#if !defined(_WIN32)
+/* Lowers RLIMIT_FSIZE for a scope: every write past `bytes` fails with EFBIG, which is what a
+   full disk does at the same point of the write (no mount in a unit test). SIGXFSZ, raised for
+   that write, is ignored meanwhile because its default action kills the process. */
+class FileSizeLimit {
+public:
+    explicit FileSizeLimit(rlim_t bytes) {
+        getrlimit(RLIMIT_FSIZE, &original_);
+        previous_handler_ = signal(SIGXFSZ, SIG_IGN);
+        rlimit limited = original_;
+        limited.rlim_cur = bytes;
+        REQUIRE(setrlimit(RLIMIT_FSIZE, &limited) == 0);
+    }
+    ~FileSizeLimit() {
+        setrlimit(RLIMIT_FSIZE, &original_);
+        signal(SIGXFSZ, previous_handler_);
+    }
+    FileSizeLimit(const FileSizeLimit&) = delete;
+    FileSizeLimit& operator=(const FileSizeLimit&) = delete;
+
+private:
+    rlimit original_{};
+    void (*previous_handler_)(int) = SIG_DFL;
+};
+#endif
 
 /* Redirects std::cout and std::cerr into strings for the lifetime of the object. */
 class CapturedOutput {
