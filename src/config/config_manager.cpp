@@ -1,10 +1,208 @@
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <nlohmann/json.hpp>
-#include <fstream>
-#include <sstream>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <format>
+#include <iterator>
+#include <string>
+#include <system_error>
+#include <type_traits>
+#include <utility>
 
 namespace aw::spoofiq {
+
+namespace {
+
+/* path::string() converts to the ANSI code page on Windows and throws for a
+   name it cannot represent; a message about a file must not crash on its name. */
+std::string path_text(const std::filesystem::path& path) noexcept {
+    try {
+        try {
+            return path.string();
+        } catch (const std::filesystem::filesystem_error&) {
+            const std::u8string utf8 = path.u8string();
+            return std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+        }
+    } catch (...) {
+        return {};
+    }
+}
+
+std::vector<DevicePreset> default_presets() {
+    return {
+        {
+            "iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max",
+            "iOS 18.1", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
+            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
+        },
+        {
+            "iphone_15_pro", "iPhone 15 Pro", "Apple", "iPhone 15 Pro",
+            "iOS 17.4", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
+            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
+        },
+        {
+            "iphone_14_pro", "iPhone 14 Pro", "Apple", "iPhone 14 Pro",
+            "iOS 16.6", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
+            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
+        },
+        {
+            "iphone_13_pro", "iPhone 13 Pro", "Apple", "iPhone 13 Pro",
+            "iOS 15.7", "Main: ƒ/1.5 mm; Ultra Wide: ƒ/2.4 mm; Telephoto: ƒ/2.8 mm",
+            6.0f, 24.0f, 1.5f, 50, 37.3349, -122.0090
+        }
+    };
+}
+
+AppSettings default_settings() {
+    AppSettings settings;
+    settings.last_input_directory = ".";
+    settings.export_to_subfolder = false;
+    settings.subfolder_name = "spoofiq_output";
+    settings.skip_existing_files = false;
+    settings.auto_detect_index = true;
+    settings.manual_start_index = 1;
+    settings.selected_preset_id = "iphone_16_pro_max";
+    settings.theme = "Dark";
+    settings.accent_color[0] = 0.22f;  // Default cyan (#38BDF8)
+    settings.accent_color[1] = 0.74f;
+    settings.accent_color[2] = 0.97f;
+    settings.ui_scale = 1.0f;
+    settings.presets = default_presets();
+    return settings;
+}
+
+template <typename T>
+[[nodiscard]] const char* type_description() {
+    if constexpr (std::is_same_v<T, std::string>) {
+        return "a string";
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return "a boolean";
+    } else if constexpr (std::is_integral_v<T>) {
+        return "an integer";
+    } else {
+        return "a number";
+    }
+}
+
+[[nodiscard]] std::string describe(const nlohmann::json& value) {
+    if (value.is_string()) return "a string";
+    if (value.is_boolean()) return "a boolean";
+    if (value.is_number_float()) return "a non-integer number";
+    if (value.is_number_integer()) return "an integer";
+    if (value.is_object()) return "an object";
+    if (value.is_array()) return "an array";
+    return "null";
+}
+
+template <typename T>
+[[nodiscard]] bool readable_as(const nlohmann::json& value) {
+    if constexpr (std::is_same_v<T, std::string>) {
+        return value.is_string();
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return value.is_boolean();
+    } else if constexpr (std::is_integral_v<T>) {
+        return value.is_number_integer();
+    } else {
+        return value.is_number();
+    }
+}
+
+/* Reads `key` into `value` when the file has it with the right type. Otherwise
+   `value` keeps its default and the problem is reported; `where` names the
+   place in the file, e.g. "presets[0].". A field of the wrong type is not an
+   error worth losing the rest of the settings over. */
+template <typename T>
+void read_field(const nlohmann::json& object, const char* key, T& value, std::vector<std::string>& problems,
+                const std::string& where) {
+    const auto found = object.find(key);
+    if (found == object.end()) {
+        return;
+    }
+    if (!readable_as<T>(*found)) {
+        problems.push_back(
+            std::format("{}{}: expected {}, found {}", where, key, type_description<T>(), describe(*found)));
+        return;
+    }
+    value = found->get<T>();
+}
+
+void read_preset(const nlohmann::json& object, DevicePreset& preset, std::vector<std::string>& problems,
+                 const std::string& where) {
+    read_field(object, "id", preset.id, problems, where);
+    read_field(object, "name", preset.name, problems, where);
+    read_field(object, "make", preset.make, problems, where);
+    read_field(object, "model", preset.model, problems, where);
+    read_field(object, "software", preset.software, problems, where);
+    read_field(object, "lens_model", preset.lens_model, problems, where);
+    read_field(object, "focal_length", preset.focal_length, problems, where);
+    read_field(object, "focal_length_35mm", preset.focal_length_35mm, problems, where);
+    read_field(object, "f_number", preset.f_number, problems, where);
+    read_field(object, "iso", preset.iso, problems, where);
+    read_field(object, "base_latitude", preset.base_latitude, problems, where);
+    read_field(object, "base_longitude", preset.base_longitude, problems, where);
+}
+
+/* Everything the file provides is read over the defaults; every key the file
+   does not have, or has with the wrong type, is left at its default. */
+void read_settings(const nlohmann::json& j, AppSettings& settings, std::vector<std::string>& problems) {
+    if (!j.is_object()) {
+        settings = default_settings();
+        problems.push_back(std::format("the config is not a JSON object (found {}); using the defaults", describe(j)));
+        return;
+    }
+
+    settings = default_settings();
+    const std::string nowhere;
+    read_field(j, "last_input_directory", settings.last_input_directory, problems, nowhere);
+    read_field(j, "export_to_subfolder", settings.export_to_subfolder, problems, nowhere);
+    read_field(j, "subfolder_name", settings.subfolder_name, problems, nowhere);
+    read_field(j, "skip_existing_files", settings.skip_existing_files, problems, nowhere);
+    read_field(j, "auto_detect_index", settings.auto_detect_index, problems, nowhere);
+    read_field(j, "manual_start_index", settings.manual_start_index, problems, nowhere);
+    read_field(j, "selected_preset_id", settings.selected_preset_id, problems, nowhere);
+    read_field(j, "theme", settings.theme, problems, nowhere);
+    read_field(j, "ui_scale", settings.ui_scale, problems, nowhere);
+
+    const auto color = j.find("accent_color");
+    if (color != j.end()) {
+        if (color->is_array() && color->size() == 3 && (*color)[0].is_number() && (*color)[1].is_number() &&
+            (*color)[2].is_number()) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                settings.accent_color[i] = (*color)[i].get<float>();
+            }
+        } else {
+            problems.push_back("accent_color: expected an array of three numbers; using the default color");
+        }
+    }
+
+    const auto presets = j.find("presets");
+    if (presets == j.end() || !presets->is_array()) {
+        if (presets != j.end()) {
+            problems.push_back(std::format("presets: expected an array, found {}; using the built-in presets",
+                                           describe(*presets)));
+        }
+        return;  // settings already holds the built-in presets
+    }
+
+    settings.presets.clear();
+    for (std::size_t i = 0; i < presets->size(); ++i) {
+        const nlohmann::json& element = (*presets)[i];
+        if (!element.is_object()) {
+            problems.push_back(std::format("presets[{}]: expected an object, found {}; skipped", i, describe(element)));
+            continue;
+        }
+        DevicePreset preset;
+        read_preset(element, preset, problems, std::format("presets[{}].", i));
+        if (preset.id.empty()) {
+            problems.push_back(std::format("presets[{}] has no id; skipped", i));
+            continue;
+        }
+        settings.presets.push_back(std::move(preset));
+    }
+}
+
+} // namespace
 
 void to_json(nlohmann::json& j, const DevicePreset& p) {
     j = nlohmann::json{
@@ -24,18 +222,8 @@ void to_json(nlohmann::json& j, const DevicePreset& p) {
 }
 
 void from_json(const nlohmann::json& j, DevicePreset& p) {
-    p.id = j.value("id", "");
-    p.name = j.value("name", "");
-    p.make = j.value("make", "");
-    p.model = j.value("model", "");
-    p.software = j.value("software", "");
-    p.lens_model = j.value("lens_model", "");
-    p.focal_length = j.value("focal_length", 0.0f);
-    p.focal_length_35mm = j.value("focal_length_35mm", 0.0f);
-    p.f_number = j.value("f_number", 0.0f);
-    p.iso = j.value("iso", 0);
-    p.base_latitude = j.value("base_latitude", 0.0);
-    p.base_longitude = j.value("base_longitude", 0.0);
+    std::vector<std::string> ignored_problems;
+    read_preset(j, p, ignored_problems, {});
 }
 
 void to_json(nlohmann::json& j, const AppSettings& s) {
@@ -47,13 +235,6 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
         {"auto_detect_index", s.auto_detect_index},
         {"manual_start_index", s.manual_start_index},
         {"selected_preset_id", s.selected_preset_id},
-        {"use_current_time", s.use_current_time},
-        {"custom_datetime", s.custom_datetime},
-        {"shift_timestamp_per_file", s.shift_timestamp_per_file},
-        {"shift_seconds", s.shift_seconds},
-        {"embed_gps", s.embed_gps},
-        {"randomize_gps", s.randomize_gps},
-        {"gps_radius_meters", s.gps_radius_meters},
         {"theme", s.theme},
         {"accent_color", nlohmann::json::array({s.accent_color[0], s.accent_color[1], s.accent_color[2]})},
         {"ui_scale", s.ui_scale},
@@ -62,36 +243,8 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
 }
 
 void from_json(const nlohmann::json& j, AppSettings& s) {
-    s.last_input_directory = j.value("last_input_directory", ".");
-    s.export_to_subfolder = j.value("export_to_subfolder", false);
-    s.subfolder_name = j.value("subfolder_name", "spoofiq_output");
-    s.skip_existing_files = j.value("skip_existing_files", false);
-    s.auto_detect_index = j.value("auto_detect_index", true);
-    s.manual_start_index = j.value("manual_start_index", 1);
-    s.selected_preset_id = j.value("selected_preset_id", "iphone_16_pro_max");
-    s.use_current_time = j.value("use_current_time", true);
-    s.custom_datetime = j.value("custom_datetime", "");
-    s.shift_timestamp_per_file = j.value("shift_timestamp_per_file", false);
-    s.shift_seconds = j.value("shift_seconds", 0);
-    s.embed_gps = j.value("embed_gps", true);
-    s.randomize_gps = j.value("randomize_gps", false);
-    s.gps_radius_meters = j.value("gps_radius_meters", 0.0f);
-    s.theme = j.value("theme", "Dark");
-    s.ui_scale = j.value("ui_scale", 1.0f);
-    
-    if (j.contains("accent_color") && j["accent_color"].is_array() && j["accent_color"].size() == 3) {
-        s.accent_color[0] = j["accent_color"][0];
-        s.accent_color[1] = j["accent_color"][1];
-        s.accent_color[2] = j["accent_color"][2];
-    } else {
-        s.accent_color[0] = 0.22f;  // Default cyan (#38BDF8)
-        s.accent_color[1] = 0.74f;
-        s.accent_color[2] = 0.97f;
-    }
-    
-    if (j.contains("presets") && j["presets"].is_array()) {
-        s.presets = j["presets"].get<std::vector<DevicePreset>>();
-    }
+    std::vector<std::string> ignored_problems;
+    read_settings(j, s, ignored_problems);
 }
 
 std::filesystem::path ConfigManager::get_config_dir() {
@@ -126,101 +279,80 @@ std::filesystem::path ConfigManager::get_config_path() {
 #endif
 }
 
-AppSettings ConfigManager::create_defaults() {
-    AppSettings settings;
-    settings.last_input_directory = ".";
-    settings.export_to_subfolder = false;
-    settings.subfolder_name = "spoofiq_output";
-    settings.skip_existing_files = false;
-    settings.auto_detect_index = true;
-    settings.manual_start_index = 1;
-    settings.selected_preset_id = "iphone_16_pro_max";
-    settings.use_current_time = true;
-    settings.custom_datetime = "";
-    settings.shift_timestamp_per_file = false;
-    settings.shift_seconds = 0;
-    settings.embed_gps = true;
-    settings.randomize_gps = false;
-    settings.gps_radius_meters = 0.0f;
-    
-    settings.presets = {
-        {
-            "iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max",
-            "iOS 18.1", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
-            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-        },
-        {
-            "iphone_15_pro", "iPhone 15 Pro", "Apple", "iPhone 15 Pro",
-            "iOS 17.4", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
-            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-        },
-        {
-            "iphone_14_pro", "iPhone 14 Pro", "Apple", "iPhone 14 Pro",
-            "iOS 16.6", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
-            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-        },
-        {
-            "iphone_13_pro", "iPhone 13 Pro", "Apple", "iPhone 13 Pro",
-            "iOS 15.7", "Main: ƒ/1.5 mm; Ultra Wide: ƒ/2.4 mm; Telephoto: ƒ/2.8 mm",
-            6.0f, 24.0f, 1.5f, 50, 37.3349, -122.0090
-        }
-    };
-    
-    return settings;
-}
+ConfigLoadResult ConfigManager::load() {
+    ConfigLoadResult result;
+    const std::filesystem::path config_path = get_config_path();
 
-std::expected<AppSettings, std::string> ConfigManager::load() {
-    auto config_path = get_config_path();
-    
-    if (!std::filesystem::exists(config_path)) {
-        auto settings = create_defaults();
-        if (auto res = save(settings); !res) {
-            return std::unexpected(res.error());
+    std::error_code ec;
+    if (!std::filesystem::exists(config_path, ec) || ec) {
+        result.settings = default_settings();
+        if (auto saved = save(result.settings); !saved) {
+            result.note = std::format("could not create {} ({}); using the defaults for this run",
+                                      path_text(config_path), saved.error());
         }
-        return settings;
+        return result;
     }
-    
+
     std::ifstream file(config_path);
     if (!file.is_open()) {
-        return std::unexpected("Failed to open config file: " + config_path.string());
+        result.settings = default_settings();
+        result.problems.push_back(std::format("cannot open {} for reading", path_text(config_path)));
+        return result;
     }
-    
-    std::stringstream buffer;
-    buffer << file.rdbuf();
+    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     file.close();
-    
-    auto j = nlohmann::json::parse(buffer.str(), nullptr, false);
+
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
     if (j.is_discarded()) {
-        return std::unexpected("JSON parsing error");
+        result.settings = default_settings();
+        result.problems.push_back(std::format("{} is not valid JSON", path_text(config_path)));
+        return result;
     }
-    
-    AppSettings settings;
-    from_json(j, settings);
-    return settings;
+
+    read_settings(j, result.settings, result.problems);
+    return result;
 }
 
 std::expected<void, std::string> ConfigManager::save(const AppSettings& settings) {
-    auto config_path = get_config_path();
-    auto config_dir = config_path.parent_path();
-    
+    const std::filesystem::path config_path = get_config_path();
+    const std::filesystem::path config_dir = config_path.parent_path();
+
     std::error_code ec;
-    if (!std::filesystem::exists(config_dir)) {
+    if (!config_dir.empty() && !std::filesystem::exists(config_dir, ec)) {
         std::filesystem::create_directories(config_dir, ec);
         if (ec) {
-            return std::unexpected("Failed to create config directory: " + ec.message());
+            return std::unexpected(std::format("Failed to create config directory {}: {}", path_text(config_dir),
+                                               ec.message()));
         }
     }
-    
-    std::ofstream file(config_path);
-    if (!file.is_open()) {
-        return std::unexpected("Failed to open config file for writing: " + config_path.string());
+
+    /* Written next to the real file first: an interrupted write (full disk,
+       power loss) must not destroy the settings that are already there. */
+    std::filesystem::path temp_path = config_path;
+    temp_path += ".tmp";
+    {
+        std::ofstream file(temp_path, std::ios::binary | std::ios::trunc);
+        if (!file.is_open()) {
+            return std::unexpected(std::format("Failed to open config file for writing: {}", path_text(temp_path)));
+        }
+
+        nlohmann::json j;
+        to_json(j, settings);
+        file << j.dump(4) << '\n';
+        file.flush();
+        if (!file) {
+            file.close();
+            std::filesystem::remove(temp_path, ec);
+            return std::unexpected(std::format("Could not write the config file {}", path_text(temp_path)));
+        }
     }
-    
-    nlohmann::json j;
-    to_json(j, settings);
-    file << j.dump(4) << std::endl;
-    file.close();
-    
+
+    std::filesystem::rename(temp_path, config_path, ec);
+    if (ec) {
+        std::filesystem::remove(temp_path, ec);
+        return std::unexpected(std::format("Could not replace the config file {}: {}", path_text(config_path),
+                                           ec.message()));
+    }
     return {};
 }
 
