@@ -1,5 +1,8 @@
 #include <aw/spoofiq/logging/logger.hpp>
 
+#include <iostream>
+#include <ostream>
+
 namespace aw::spoofiq {
 
 ImGuiConsoleSink::ImGuiConsoleSink() = default;
@@ -13,6 +16,20 @@ void ImGuiConsoleSink::sink_it_(const spdlog::details::log_msg& msg) {
 }
 
 void ImGuiConsoleSink::flush_() {}
+
+void ConsoleLogSink::sink_it_(const spdlog::details::log_msg& msg) {
+    if (!enabled_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    std::ostream& out = msg.level >= spdlog::level::warn ? std::cerr : std::cout;
+    /* Line by line and flushed: a CLI run may end abruptly, nothing may be lost in a buffer. */
+    out << fmt::format("[{}] {}", spdlog::level::to_string_view(msg.level), msg.payload) << '\n' << std::flush;
+}
+
+void ConsoleLogSink::flush_() {
+    std::cout.flush();
+    std::cerr.flush();
+}
 
 std::vector<std::string> ImGuiConsoleSink::get_logs() {
     /* The base class holds this mutex during sink_it_; a reader needs the same one. */
@@ -29,8 +46,9 @@ namespace {
 
 struct LoggerState {
     std::shared_ptr<ImGuiConsoleSink> console_sink = std::make_shared<ImGuiConsoleSink>();
+    std::shared_ptr<ConsoleLogSink> console_log = std::make_shared<ConsoleLogSink>();
     std::shared_ptr<spdlog::logger> logger = [this] {
-        const std::vector<spdlog::sink_ptr> sinks{console_sink};
+        const std::vector<spdlog::sink_ptr> sinks{console_sink, console_log};
         auto created = std::make_shared<spdlog::logger>("spoofiq", sinks.begin(), sinks.end());
         created->set_level(spdlog::level::info);
         created->set_pattern("%Y-%m-%d %H:%M:%S");
@@ -57,6 +75,10 @@ std::shared_ptr<spdlog::logger> Logger::get() {
 
 std::shared_ptr<ImGuiConsoleSink> Logger::console_sink() {
     return logger_state().console_sink;
+}
+
+void Logger::enable_console_output(const bool on) noexcept {
+    logger_state().console_log->enable(on);
 }
 
 } // namespace aw::spoofiq
