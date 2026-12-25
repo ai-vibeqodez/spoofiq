@@ -69,8 +69,11 @@ int BatchSpooferPanel::cached_input_count() {
         return cached_file_count_;
     }
     scanned_folder_ = input_folder_;
-    const auto files = proc::BatchOrchestrator::collect_image_files(std::filesystem::path(input_folder_));
+    std::vector<std::filesystem::path> unsupported;
+    const auto files =
+        proc::BatchOrchestrator::collect_image_files(std::filesystem::path(input_folder_), &unsupported);
     cached_file_count_ = files ? static_cast<int>(files->size()) : 0;
+    cached_unsupported_count_ = static_cast<int>(unsupported.size());
     return cached_file_count_;
 }
 
@@ -211,33 +214,6 @@ void BatchSpooferPanel::render() {
         }
     }
 
-    /* Timestamp mode */
-    checkbox("Use current time:", settings.use_current_time);
-    if (!settings.use_current_time) {
-        char datetime_buf[32];
-        safe_strncpy(datetime_buf, sizeof(datetime_buf), settings.custom_datetime.c_str());
-        if (ImGui::InputText("Custom datetime (ISO8601):", datetime_buf, sizeof(datetime_buf))) {
-            settings.custom_datetime = datetime_buf;
-        }
-        save_on_release();
-    }
-
-    checkbox("Shift timestamp per file:", settings.shift_timestamp_per_file);
-    if (settings.shift_timestamp_per_file) {
-        ImGui::SliderInt("Shift seconds:", &settings.shift_seconds, -86400, 86400);
-        save_on_release();
-    }
-
-    /* GPS settings */
-    checkbox("Embed GPS coordinates:", settings.embed_gps);
-    if (settings.embed_gps) {
-        checkbox("Randomize within radius:", settings.randomize_gps);
-        if (settings.randomize_gps) {
-            ImGui::SliderFloat("Radius (meters):", &settings.gps_radius_meters, 0.0f, 10000.0f);
-            save_on_release();
-        }
-    }
-
     ImGui::NewLine();
     ImGui::Text("3. Execution & Progress:");
     ImGui::Separator();
@@ -264,6 +240,13 @@ void BatchSpooferPanel::render() {
                                           total_files_);
             Logger::warn("Batch cancelled by user");
         }
+    }
+
+    if (!processing_ && cached_unsupported_count_ > 0) {
+        /* TIFF looks like an image to a user, but the decoder cannot read it: say so instead of
+           processing it into an error. */
+        ImGui::TextWrapped("%d file(s) in the folder are not processed: TIFF cannot be decoded. Supported: %s",
+                           cached_unsupported_count_, proc::BatchOrchestrator::supported_extensions_text().c_str());
     }
 
     if (processing_ || progress_percent_ > 0.0f) {
@@ -308,7 +291,8 @@ void BatchSpooferPanel::start_batch_processing() {
     }
     if (input_files->empty()) {
         ErrorDialog::show("Input Error",
-                          "No supported image files found in folder.\nSupported: .jpg, .jpeg, .png, .bmp, .tif, .tiff");
+                          std::format("No supported image files found in folder.\nSupported: {}",
+                                      proc::BatchOrchestrator::supported_extensions_text()));
         return;
     }
 

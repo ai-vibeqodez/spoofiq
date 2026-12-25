@@ -14,22 +14,18 @@ namespace aw::spoofiq::ui {
 /// copy back and undo what another panel saved. UI thread only.
 class AppContext {
 public:
-    /// Loads the settings once. If the file cannot be read, the settings that
-    /// keep the window usable are used instead of the stored ones.
+    /// Loads the settings once. A malformed config file is not an error here:
+    /// ConfigManager::load() falls back to the defaults and this constructor
+    /// logs what was wrong.
     AppContext() {
-        auto loaded = ConfigManager::load();
-        if (loaded) {
-            settings_ = std::move(*loaded);
-            return;
+        const ConfigLoadResult loaded = ConfigManager::load();
+        settings_ = loaded.settings;
+        for (const auto& problem : loaded.problems) {
+            Logger::warn("Config file: {}", problem);
         }
-        Logger::error("Failed to load config: {}; starting with defaults", loaded.error());
-        settings_ = AppSettings{};
-        settings_.auto_detect_index = true;
-        settings_.theme = "Dark";
-        settings_.accent_color[0] = 0.22f;
-        settings_.accent_color[1] = 0.74f;
-        settings_.accent_color[2] = 0.97f;
-        settings_.ui_scale = 1.0f;
+        if (!loaded.note.empty()) {
+            Logger::warn("{}", loaded.note);
+        }
     }
 
     [[nodiscard]] AppSettings& settings() noexcept { return settings_; }

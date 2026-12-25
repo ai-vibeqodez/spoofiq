@@ -36,6 +36,7 @@ private:
     /* File count for the START button. Rescanned only when the folder text changes. */
     std::string scanned_folder_;
     int cached_file_count_ = 0;
+    int cached_unsupported_count_ = 0;  // TIFF files in the folder: not inputs, but worth a note
 
     /* UI-thread state. The batch runs on a pool; its events arrive through
        inbox_ and are applied in drain_events(), once per frame. */
