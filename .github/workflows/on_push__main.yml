@@ -29,7 +29,9 @@ jobs:
       upload_artifacts: false
       lint_cmd: 'make lint'
       # See on_pr__main.yml: the Linux images lack OpenGL/X11, `make deps` installs them.
-      build_cmd: 'make deps build'
+      # `dist` (build, then install spoofiq_app into build/dist/<preset>/`) is what the release
+      # workflow relies on; running it here too keeps that step exercised. Nothing is uploaded.
+      build_cmd: 'make deps dist'
       test_cmd: 'make test'
       enable_windows: true
       enable_code_signing: false

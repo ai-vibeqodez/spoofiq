@@ -37,7 +37,9 @@ jobs:
       # `make deps` installs the OpenGL and X11 development packages that spoofiq_app needs on
       # Linux: the plain ci-cpp23 images have none (ci-cpp23-gui has, but only as gcc-15). It does
       # nothing where apt-get does not exist, so the same command serves the Windows job.
-      build_cmd: 'make deps build'
+      # `dist` (build, then install spoofiq_app into build/dist/<preset>/`) is what the release
+      # workflow relies on; running it here too keeps that step exercised. Nothing is uploaded.
+      build_cmd: 'make deps dist'
       test_cmd: 'make test'
       enable_windows: true
       # Unsigned: no signing certificate exists (todo/ci-release.md, REL-2). The CMake side is
