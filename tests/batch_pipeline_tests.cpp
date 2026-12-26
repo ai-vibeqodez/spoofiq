@@ -54,6 +54,17 @@ using CancelFlag = std::shared_ptr<std::atomic<bool>>;
 using PlainTask = aw::tpl::threading::tasks::Task<>;
 using EventBus = std::shared_ptr<aw::tobus::IEventBus>;
 
+/* A progress event with the given numbers; what it leaves out keeps its default, as in
+   the events the batch publishes. Assigned field by field: brace initialization that
+   skips `current_filename` (a member without a default) warns under -Wextra. */
+ProgressEvent progress_event(std::uint64_t batch_id, std::uint64_t sequence, int total_files) {
+    ProgressEvent event;
+    event.batch_id = batch_id;
+    event.sequence = sequence;
+    event.total_files = total_files;
+    return event;
+}
+
 /* init() at the start of the test, shutdown() at its end, also when an assertion fails. */
 struct ExecutorScope {
     ExecutorScope() { TaskExecutor::init(); }
@@ -479,7 +490,7 @@ TEST_CASE("The inbox hands events back in publication order and drops those of a
           "[batch][inbox]") {
     BatchEventInbox inbox;
     for (std::uint64_t n = 300; n >= 1; --n) {
-        inbox.push(ProgressEvent{.batch_id = 7, .sequence = n, .total_files = 300});
+        inbox.push(progress_event(7, n, 300));
     }
     const auto taken = inbox.drain();
     REQUIRE(taken.size() == 300);
@@ -491,8 +502,8 @@ TEST_CASE("The inbox hands events back in publication order and drops those of a
     const EventBus bus = aw::spoofiq::EventBusManager::get();
     PanelLike panel(bus);
     panel.active_batch_id = 7;
-    bus->publish(ProgressEvent{.batch_id = 7, .sequence = 1, .total_files = 3});
-    bus->publish(ProgressEvent{.batch_id = 8, .sequence = 1, .total_files = 99});  // another batch, or a late one
+    bus->publish(progress_event(7, 1, 3));
+    bus->publish(progress_event(8, 1, 99)); // another batch, or a late one
     REQUIRE(panel.wait_until([&] { return !panel.active().empty(); }));
     std::this_thread::sleep_for(20ms);
     panel.render_frame();
@@ -514,7 +525,7 @@ TEST_CASE("Events delivered after their inbox died are dropped and other subscri
 
     const auto alive = std::make_shared<BatchEventInbox>();
     BatchEventSubscription alive_subscription(bus, alive);
-    bus->publish(ProgressEvent{.batch_id = 1, .sequence = 1, .total_files = 42});
+    bus->publish(progress_event(1, 1, 42));
 
     bool received = false;
     const auto deadline = std::chrono::steady_clock::now() + 5s;

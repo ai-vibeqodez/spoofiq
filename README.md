@@ -219,8 +219,7 @@ spoofiq_app --cli \
 ## Development
 
 **Compiler warnings:**
-- The library and application targets compile with `-Wall -Wextra -Wpedantic` (set by the CMake modules); GCC 15 builds `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests with 0 warnings. The test target itself has no warning flags yet
-- `-DSPOOFIQ_WARNINGS_AS_ERRORS=ON` adds `-Wshadow -Wconversion -Werror`, but it is OFF unless passed on the command line, and today the strict flags reach only `spoofiq_ui`, `spoofiq_app` and `spoofiq_overlay`, not the object libraries behind `spoofiq_core` ([todo/code-quality.md](todo/code-quality.md) → CODE-19)
+- Every target of the project, the tests included, compiles with `-Wall -Wextra -Wpedantic`, and warnings are errors: `SPOOFIQ_WARNINGS_AS_ERRORS` is ON by default, adding `-Wshadow -Wconversion -Werror` (`/W4` with `/WX` on MSVC) to the object libraries behind `spoofiq_core`, `spoofiq_ui`, `spoofiq_app`, `spoofiq_overlay` and `spoofiq_tests`. `-DSPOOFIQ_WARNINGS_AS_ERRORS=OFF` is the opt-out. GCC 15 builds `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests with 0 warnings in Debug, Release and RelWithDebInfo. A build tree configured before this keeps the `OFF` of its cache: pass `-DSPOOFIQ_WARNINGS_AS_ERRORS=ON` once or delete `build/`
 - Windows MSVC validation pending
 
 **Code style:**

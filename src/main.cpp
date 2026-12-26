@@ -104,8 +104,9 @@
         /* Determine if theme is dark mode */
         BOOL dark_mode = (theme_name != "Light");
 
-        /* Set immersive dark mode */
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, sizeof(dark_mode));
+        /* The size parameters are DWORDs and sizeof is a size_t: without the cast /W4 reports
+           the narrowing, which is an error now that warnings are (CODE-19). */
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, static_cast<DWORD>(sizeof(dark_mode)));
 
         /* Set caption color based on theme */
         COLORREF caption_color;
@@ -117,7 +118,7 @@
             caption_color = RGB(0xFF, 0xFF, 0xFF);  // #FFFFFF
         }
 
-        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, sizeof(caption_color));
+        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, static_cast<DWORD>(sizeof(caption_color)));
 #else
         (void)window;
         (void)theme_name;

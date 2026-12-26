@@ -22,9 +22,15 @@ endif()
 include(AWProject)
 aw_project_prepare(NAME spoofiq NAMESPACE aw::spoofiq)
 project(${AW_PROJECT_NAME} VERSION ${AW_PROJECT_VERSION} LANGUAGES CXX)
-aw_project_setup(PREFIX SPOOFIQ BUILD_TESTS BUILD_APP BUILD_OVERLAY)
 
-set(SPOOFIQ_WARNINGS_AS_ERRORS ON CACHE BOOL "Treat warnings as errors")
+# Declared before aw_project_setup(): its option() of the same name would otherwise create
+# the cache entry with its own default (OFF), and a set(... CACHE ...) afterwards cannot
+# change an entry that exists. option() leaves the entry made here alone, so a configure
+# without -D shows ON, and -DSPOOFIQ_WARNINGS_AS_ERRORS=OFF on the command line stays OFF.
+# A build tree configured before this keeps its OFF: pass -D...=ON once or delete it.
+set(SPOOFIQ_WARNINGS_AS_ERRORS ON CACHE BOOL
+    "Treat warnings as errors in every target of this project (-Wshadow -Wconversion -Werror, /WX with /W4)")
+aw_project_setup(PREFIX SPOOFIQ BUILD_TESTS BUILD_APP BUILD_OVERLAY)
 
 find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED)
@@ -284,10 +290,6 @@ aw_add_library(TARGET spoofiq_core TYPE STATIC ALIAS aw::spoofiq::core
         spoofiq_core_state
         aw::tpl aw::tobus Threads::Threads stb)
 
-if(SPOOFIQ_WARNINGS_AS_ERRORS)
-    aw_configure_compiler(TARGET spoofiq_core STRICT_WARNINGS)
-endif()
-
 # ── Target 2: spoofiq_ui (static lib, ImGui + spoofiq_core) ──────────────────────
 aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     SOURCES
@@ -305,10 +307,6 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
 # Pass version from VERSION file as compile definition
 target_compile_definitions(spoofiq_ui PRIVATE
     APP_VERSION="${PROJECT_VERSION}")
-
-if(SPOOFIQ_WARNINGS_AS_ERRORS)
-    aw_configure_compiler(TARGET spoofiq_ui STRICT_WARNINGS)
-endif()
 
 # ── Target 3: spoofiq_app (executable, GLFW + OpenGL host) ──────────────────────
 if(SPOOFIQ_BUILD_APP)
@@ -359,10 +357,6 @@ if(SPOOFIQ_BUILD_APP)
             CERT_NAME "AI-Warevo Code Signing"
         )
     endif()
-
-    if(SPOOFIQ_WARNINGS_AS_ERRORS)
-        aw_configure_compiler(TARGET spoofiq_app STRICT_WARNINGS)
-    endif()
 endif()
 
 # ── Target 4: spoofiq_overlay (shared lib, embeddable) ──────────────────────────
@@ -384,10 +378,24 @@ if(SPOOFIQ_BUILD_OVERLAY)
         VISIBILITY_INLINES_HIDDEN ON
         VERSION ${PROJECT_VERSION}
         SOVERSION ${PROJECT_VERSION_MAJOR})
+endif()
 
-    if(SPOOFIQ_WARNINGS_AS_ERRORS)
-        aw_configure_compiler(TARGET spoofiq_overlay STRICT_WARNINGS)
-    endif()
+# ── Warnings as errors ───────────────────────────────────────────────────────────
+# One place for every target of this project that compiles sources: the OBJECT libraries
+# (that is where the core sources are), spoofiq_ui, spoofiq_app and spoofiq_overlay. The
+# flags used to go to spoofiq_core alone, a static library without sources, where they
+# checked nothing (CODE-19). Taken from the directory's target list, so a target added
+# later is covered without remembering an argument. Left out on purpose: third-party code
+# compiled here (imgui), which keeps its own flags. spoofiq_tests follows in
+# tests/CMakeLists.txt, where the option is still in scope.
+if(SPOOFIQ_WARNINGS_AS_ERRORS)
+    get_property(spoofiq_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(spoofiq_target IN LISTS spoofiq_targets)
+        get_target_property(spoofiq_target_type ${spoofiq_target} TYPE)
+        if(spoofiq_target MATCHES "^spoofiq_" AND NOT spoofiq_target_type STREQUAL "INTERFACE_LIBRARY")
+            aw_configure_compiler(TARGET ${spoofiq_target} STRICT_WARNINGS)
+        endif()
+    endforeach()
 endif()
 
 # ── Tests (Catch2 v3) ──────────────────────────────────────────────────────────
