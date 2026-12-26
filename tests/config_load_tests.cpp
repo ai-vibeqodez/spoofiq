@@ -283,7 +283,6 @@ TEST_CASE("save reports a failed write and never destroys the previous config", 
     ConfigFile config;
     AppSettings settings = config.load().settings; // the first run wrote the defaults
     REQUIRE(config.exists());
-    const auto size_before = fs::file_size(config.path());
     settings.theme = "Light"; // what a panel saves
 
     SECTION("The temporary file cannot be opened") {
@@ -306,6 +305,7 @@ TEST_CASE("save reports a failed write and never destroys the previous config", 
 
 #if !defined(_WIN32)
     SECTION("The disk is full: a write the file system refuses is an error, not a short file") {
+        const auto size_before = fs::file_size(config.path());
         const aw::spoofiq::tests::support::FileSizeLimit limit(200); // the file is a few kilobytes
         const auto saved = ConfigManager::save(settings);
         REQUIRE_FALSE(saved);
