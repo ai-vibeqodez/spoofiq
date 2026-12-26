@@ -40,18 +40,15 @@ Rules for working with spoofiq to prevent common mistakes.
 
 ## Release workflow
 
-- **CHANGELOG.md is the source of truth.** Release Notes come from it.
+- **CHANGELOG.md is the source of truth.** Release Notes come from it. How the release workflow takes them from there is the open half of REL-1 (see below).
 - **Update CHANGELOG under `## [Unreleased]`** for each change:
   - `### Added` — new features
   - `### Changed` — refactoring, build system changes
   - `### Fixed` — bug fixes
   - `### Removed` — deleted options, flags, files
   - One line per change, written for users; work that is only planned belongs in `todo/`, not in the CHANGELOG.
-- **When releasing:**
-  1. Update CHANGELOG: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`
-  2. Commit: `git commit -m "docs: update CHANGELOG for vX.Y.Z"`
-  3. Wait for CI or ask — CI creates the tag and builds binaries
-- **CI creates the tag:** `on_wfd__release.yml` (workflow_dispatch on `main`) resolves the version, builds every preset with artifacts, runs the sanitizers and publishes: its publish job commits `VERSION` and `CHANGELOG.md`, creates the annotated tag `vX.Y.Z`, pushes both to `main` and opens the GitHub Release with the binaries and `SHA256SUMS.txt`. It has not been run yet (REL-1): do not dispatch it or push a tag without the owner's go-ahead.
+- **When releasing:** only once REL-1 is decided ([todo/ci-release.md](todo/ci-release.md)). Until then do not rename `## [Unreleased]`, dispatch the release workflow or push a tag on your own.
+- **`on_wfd__release.yml`** (workflow_dispatch on `main`; never run yet): resolve version → version check → build every preset with artifacts → sanitizers → publish. The publish job writes `VERSION`, inserts a `## [X.Y.Z] - YYYY-MM-DD` section with the release notes in front of the first versioned section of `CHANGELOG.md`, commits both, creates the annotated tag `vX.Y.Z`, pushes to `main` and opens the GitHub Release with the binaries and `SHA256SUMS.txt`. **The version and the notes come from the org's resolver, which reads the Conventional-Commit subjects since the last git tag, not `## [Unreleased]`**; this repository has no tag yet, so on 2026-12-26 it would pick 1.1.0 from the whole history. The dispatch takes `expected_version`, and the run stops before building unless the resolver picks exactly that.
 - **Caller workflows** (`.github/workflows/on_pr__main.yml`, `on_push__main.yml`, `on_schedule__weekly_deep.yml`, `on_wfd__release.yml`) call `ai-warevo/.github/.github/workflows/<name>@main` and set `PRESET` through the matrix of the reusable workflows. They pass only inputs the reusable files declare, and they grant `contents: write` because the coverage workflow's report job asks for it (a called workflow may not raise the caller's permissions; the run fails at startup otherwise).
 - **Release Notes generation:**
   - `what-included` and `quick-start` defaults are overridden to empty strings (no boilerplate)
@@ -73,7 +70,7 @@ Rules for working with spoofiq to prevent common mistakes.
 - `CMakeLists.txt` — Root CMake config: the aw_cmake_modules fetch, every dependency pin and the OBJECT library list
 - `CMakePresets.json` — Build presets (copied from templates/_common/files/, same across all projects; `CMAKE_C_COMPILER` set next to the C++ one because GLFW is C)
 - `.github/workflows/` — `on_pr__main.yml`, `on_push__main.yml` (lint + build matrix + coverage), `on_schedule__weekly_deep.yml` (sanitizers + coverage), `on_wfd__release.yml` (build binaries + publish release; `release_notes_footer` stays empty)
-- `Makefile` — What CI runs: `make lint`, `make deps build`, `make test`, `make coverage`, `make dist`, all with `PRESET` from the environment
+- `Makefile` — What CI runs: `make lint`, `make deps dist`, `make test`, `make coverage`, all with `PRESET` from the environment
 - `CHANGELOG.md` — Release notes source (required format: `## [X.Y.Z] - YYYY-MM-DD`)
 - `AGENTS.md` — This file (project-specific rules)
 - `README.md`, `docs/ARCHITECTURE.md` — must match the code (see Documentation)

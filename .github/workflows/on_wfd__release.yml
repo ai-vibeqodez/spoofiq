@@ -1,13 +1,24 @@
 # Release: resolve the version, build every preset with artifacts, run the sanitizers, publish.
 #
-# Started by hand on main (workflow_dispatch), never on a tag push: the publish job of the reusable
-# workflow commits VERSION and CHANGELOG.md, creates the annotated tag vX.Y.Z, pushes both to main
-# and opens the GitHub Release with the binaries and SHA256SUMS.txt (todo/ci-release.md, REL-1).
-# That is how "CI creates all tags" (AGENTS.md) is meant to work now: nobody tags by hand.
+# NOT READY TO DISPATCH — todo/ci-release.md → REL-1 needs the owner's decision first.
+# The org's resolver (reusable__release__resolve_version.yml) derives the version and the release
+# notes from the Conventional-Commit subjects since the last tag, not from `## [Unreleased]` in
+# CHANGELOG.md, and this repository has no git tag yet: dispatched as things stand on 2026-12-26 it
+# would publish 1.1.0 with 32 lines of commit subjects, and its publish job would insert that as a
+# `## [1.1.0]` section into the CHANGELOG without touching `## [Unreleased]`. That contradicts
+# AGENTS.md ("CHANGELOG.md is the source of truth", v1.0.1 is the next release).
+#
+# The `expected_version` input is the brake: the run stops before anything is built unless the
+# resolver picks exactly the version that was typed.
 name: on_wfd__release
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_version:
+        description: 'The version this run may publish (X.Y.Z). The run stops before building if the resolver picks another one.'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -18,9 +29,25 @@ jobs:
     name: Resolve version
     uses: ai-warevo/.github/.github/workflows/reusable__release__resolve_version.yml@main
 
+  version_check:
+    name: Version check
+    needs: resolve_version
+    runs-on: ubuntu-latest
+    steps:
+      - name: The resolved version is the one that was asked for
+        env:
+          RESOLVED: ${{ needs.resolve_version.outputs.version }}
+          EXPECTED: ${{ inputs.expected_version }}
+        run: |
+          echo "resolver: $RESOLVED, dispatch asked for: $EXPECTED"
+          if [ "$RESOLVED" != "$EXPECTED" ]; then
+            echo "::error title=Wrong version::The resolver picked $RESOLVED but the dispatch asked for $EXPECTED. Nothing is built or published (todo/ci-release.md, REL-1)."
+            exit 1
+          fi
+
   build:
     name: Build
-    needs: resolve_version
+    needs: [resolve_version, version_check]
     uses: ai-warevo/.github/.github/workflows/reusable__common__build_cpp23.yml@main
     with:
       upload_artifacts: true
@@ -42,7 +69,7 @@ jobs:
 
   sanitizers:
     name: Sanitizers
-    needs: resolve_version
+    needs: [resolve_version, version_check]
     uses: ai-warevo/.github/.github/workflows/reusable__common__sanitizers_cpp23.yml@main
     with:
       build_cmd: 'make build'
@@ -59,5 +86,6 @@ jobs:
     with:
       version: ${{ needs.resolve_version.outputs.version }}
       release_notes: ${{ needs.resolve_version.outputs.release_notes }}
-      # Only the CHANGELOG goes into the Release Notes: no boilerplate (AGENTS.md, Release workflow).
+      # No boilerplate after the notes (AGENTS.md, Release workflow: no "what's included" or
+      # "quick start" block). Where the notes themselves come from is the open half of REL-1.
       release_notes_footer: ''
