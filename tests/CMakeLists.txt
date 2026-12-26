@@ -2,14 +2,11 @@ cmake_minimum_required(VERSION 3.25)
 
 enable_testing()
 
-# Fetch Catch2 v3 for testing
-include(FetchContent)
-FetchContent_Declare(
-    Catch2
-    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-    GIT_TAG v3.4.0
-)
-FetchContent_MakeAvailable(Catch2)
+# Catch2 comes from the top-level CMakeLists.txt (one fetch, one version: CODE-22 had a second
+# one here, v3.4.0 next to the root's v3.6.0). tests/ is only added when SPOOFIQ_BUILD_TESTS is ON.
+if(NOT TARGET Catch2::Catch2WithMain)
+    message(FATAL_ERROR "spoofiq_tests needs Catch2::Catch2WithMain, which the top-level CMakeLists.txt fetches")
+endif()
 
 # Test executable
 add_executable(spoofiq_tests

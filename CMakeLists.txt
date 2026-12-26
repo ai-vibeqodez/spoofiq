@@ -135,12 +135,15 @@ if(NOT TARGET nlohmann_json)
             "JSON_Install OFF")
 endif()
 
-# spdlog (v1.14.1) - Used in Beta 1
+# spdlog
+# v1.17.0 is the first pin whose bundled fmt (12.1.0) compiles with Clang 22: v1.14.1 stopped in
+# spdlog/fmt/bundled/format-inl.h with three "call to consteval function ... is not a constant
+# expression" errors (CODE-7). Verified with GCC 15 and with Clang 22 on libstdc++ and libc++.
 if(NOT TARGET spdlog)
     aw_fetch_dependency(
         NAME spdlog
         GIT_REPOSITORY https://github.com/gabime/spdlog.git
-        GIT_TAG v1.14.1
+        GIT_TAG v1.17.0  # 79524ddd08a4ec981b7fea76afd08ee05f83755d
         OPTIONS
             "SPDLOG_BUILD_TESTS OFF"
             "SPDLOG_BUILD_EXAMPLE OFF"
@@ -165,6 +168,8 @@ if(NOT TARGET stb)
 endif()
 
 # ── Catch2 (v3) - Testing framework ────────────────────────────────────────────
+# The only place Catch2 is fetched: tests/CMakeLists.txt uses the target created here (CODE-22
+# had a second fetch of v3.4.0 there, next to this v3.6.0).
 if(SPOOFIQ_BUILD_TESTS AND NOT TARGET Catch2::Catch2WithMain)
     aw_fetch_dependency(
         NAME Catch2
@@ -339,6 +344,9 @@ if(SPOOFIQ_BUILD_APP)
     target_compile_definitions(spoofiq_app PRIVATE
         APP_VERSION="${PROJECT_VERSION}")
 
+    # `make dist` installs it into build/dist/<preset>/, the directory the release workflow uploads.
+    install(TARGETS spoofiq_app RUNTIME DESTINATION .)
+
     if(WIN32)
         if(MSVC)
             target_link_options(spoofiq_app PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
@@ -350,13 +358,20 @@ if(SPOOFIQ_BUILD_APP)
         endif()
     endif()
 
-    # Windows code signing (Windows only)
+    # Windows code signing is opt-in: the signing step fails the build when the certificate is not
+    # in the certificate store, and no build has one unless it was imported on purpose (CI: the
+    # reusable build workflow imports it from secrets when enable_code_signing is true). Off, the
+    # executable is built unsigned.
     # Certificate setup: see template_cpp/tools/create_cert.ps1
-    if(WIN32)
+    option(SPOOFIQ_CODE_SIGNING
+        "Sign spoofiq_app.exe after the build with the certificate SPOOFIQ_CODE_SIGN_CERTIFICATE (Windows)" OFF)
+    set(SPOOFIQ_CODE_SIGN_CERTIFICATE "AI-Warevo Code Signing" CACHE STRING
+        "Subject CN of the certificate used when SPOOFIQ_CODE_SIGNING is ON")
+    if(WIN32 AND SPOOFIQ_CODE_SIGNING)
         include(Windows/CodeSign)
         aw_code_sign_target(
             TARGET spoofiq_app
-            CERT_NAME "AI-Warevo Code Signing"
+            CERT_NAME "${SPOOFIQ_CODE_SIGN_CERTIFICATE}"
         )
     endif()
 endif()
