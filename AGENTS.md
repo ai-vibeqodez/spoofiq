@@ -24,7 +24,7 @@ Rules for working with spoofiq to prevent common mistakes.
 - **FetchContent for dependencies.** Never vendored code. CMake modules from template_cpp via FetchContent.
 - **`OPTIONS` of `aw_fetch_dependency()` are quoted `"VAR value"` strings,** one per list element. An unquoted pair such as `GLFW_BUILD_WAYLAND OFF` is two elements and is silently dropped.
 - **After changing a dependency pin, delete `build/<preset>/` once.** The helper reuses an existing `_deps/*-src` checkout without updating it to the new revision.
-- **`set(... CACHE BOOL ...)` cannot change an option that `aw_project_setup()` already declared.** `SPOOFIQ_WARNINGS_AS_ERRORS` is OFF unless it is passed with `-D`, and even then the strict flags do not reach the OBJECT libraries (CODE-19).
+- **`set(... CACHE BOOL ...)` cannot change an option that `aw_project_setup()` already declared, and `option()` leaves alone a cache entry that already exists.** To give a project option a default other than the module's, declare it *before* `aw_project_setup()`: `SPOOFIQ_WARNINGS_AS_ERRORS` is declared that way and is ON by default; `-DSPOOFIQ_WARNINGS_AS_ERRORS=OFF` is the opt-out, and a build tree configured before this keeps the `OFF` in its cache (pass `-D...=ON` once or delete it). While it is ON every target named `spoofiq_*` and `spoofiq_tests` compiles with `-Wshadow -Wconversion -Werror` (`/W4 /WX` on MSVC), so one warning fails the build: fix the warning (explicit casts, correct types), never drop a flag.
 - **Use correct cmake-build action parameters:** `source_dir`, `build_dir`, `build_type`, `config`, `extra_args`, `parallel`, `install` (no `build_preset`).
 
 ## Windows compatibility
@@ -96,10 +96,11 @@ Tests are built when `SPOOFIQ_BUILD_TESTS` is ON (the debug presets) and need no
 - The image pipeline (`tests/image_processor_tests.cpp`): JPEG/PNG/BMP conversion, all eight orientations, ICC carry-over, quality, failed and interrupted writes
 - The batch orchestrator (`tests/batch_orchestrator_tests.cpp`): numbering and overwrite policy, sorted order, corrupt input, cancellation, TIFF
 - The async pipeline (`tests/batch_pipeline_tests.cpp`): the batch as the panel drives it, executor shutdown, event inbox, log sink
-- The CLI (`tests/cli_tests.cpp`): every option, exit codes, the report, a malformed config, odd paths
+- The CLI (`tests/cli_tests.cpp`): every option, exit codes, the report, a malformed config, odd paths, what a run leaves behind in `--out-dir`
 - Panels: only the `PanelRegistry` (`tests/panel_registry_tests.cpp`)
+- The saved appearance (`tests/appearance_tests.cpp`): theme, accent color and UI scale applied to an ImGui context, which needs no window
 
-GUI behaviour (buttons, progress bar, closing the window during a batch) is not covered by tests: run it by hand before calling it working.
+GUI behaviour (buttons, progress bar, closing the window during a batch, the look of the first frame) is not covered by tests: run it by hand before calling it working.
 
 ## Cross-platform gotchas
 

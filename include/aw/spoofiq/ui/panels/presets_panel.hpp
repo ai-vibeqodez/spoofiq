@@ -30,8 +30,6 @@ private:
     
     DevicePreset edited_preset_{};
     
-    char new_preset_name_[128] = {0};
-    
     void render_preset_list();
     void render_preset_editor();
     

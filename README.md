@@ -10,7 +10,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 **What is verified, and where** (state of 2026-12-26, `main`):
 
-- ✅ Linux, GCC 15, without a window system (OpenGL and GLFW replaced by stand-ins on that machine): `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests build with 0 warnings and `ctest --preset debug-gcc` passes (1 test executable: 80 test cases, 8777 assertions)
+- ✅ Linux, GCC 15, without a window system (OpenGL and GLFW replaced by stand-ins on that machine): `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests build with 0 warnings and `ctest --preset debug-gcc` passes (1 test executable: 85 test cases, 9041 assertions)
 - 🚧 `spoofiq_app` (the GUI executable) needs OpenGL, X11 and a display and has not been built or run for the current code; the batch panel, progress bar, console tab and window close are covered by tests at the API level only
 - 🚧 Clang: `debug-clang` does not build today — the pinned spdlog 1.14.1 does not compile with Clang 22 ([todo/code-quality.md](todo/code-quality.md) → CODE-7)
 - 🚧 Windows MSVC: presets exist, nothing has been built or run on Windows for the current code
@@ -30,7 +30,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **CLI mode**: for scripts and automation, with exit codes and a JSON report
 - **Input validation**: folder existence, preset selection, file format checks
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
-- 80 passing test cases (Catch2 v3.6.0)
+- 85 passing test cases (Catch2 v3.6.0)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
 - Video processing (MP4/MOV metadata injection)
@@ -98,7 +98,7 @@ cmake --build build/Debug-gcc
 ctest --preset debug-gcc --output-on-failure
 ```
 
-One `ctest` test (`spoofiq_tests`): 80 test cases, 8777 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON, the default of a top-level build; the `release-*` presets and both MSVC presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline and the CLI; of the UI only the panel registry and the shared settings object are tested, nothing that needs a window.
+One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON, the default of a top-level build; the `release-*` presets and both MSVC presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`) and the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
 
 ---
 
@@ -161,7 +161,7 @@ spoofiq_app --cli --path-to-folder /path/to/images --out-dir /path/to/output --p
 **Command-line arguments:**
 - `--cli` *(required)* — Enable CLI mode (no GUI/GLFW window)
 - `--path-to-folder <path>` *(required)* — Input folder containing images (`.jpg`, `.jpeg`, `.png`, `.bmp`; every other file, TIFF included, is ignored). Only files directly inside the folder are read, in sorted name order
-- `--out-dir <path>` *(required)* — Output directory (created if missing)
+- `--out-dir <path>` *(required)* — Output directory. Created only when there is something to write (with the path to it); a run that fails before the first image, or writes no image, leaves no new directory behind (a `--report` placed inside it keeps it)
 - `--preset=<preset_id>` *(required)* — Device preset ID (e.g., `iphone_16_pro_max`)
 - `--start-index <N>` *(optional, default: 1)* — First index for the `IMG_XXXX` sequence (1 to 9999)
 - `--skip-existing` *(optional flag)* — Leave an existing `IMG_XXXX.jpg` alone and write the image to the next free index
@@ -219,8 +219,7 @@ spoofiq_app --cli \
 ## Development
 
 **Compiler warnings:**
-- The library and application targets compile with `-Wall -Wextra -Wpedantic` (set by the CMake modules); GCC 15 builds `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests with 0 warnings. The test target itself has no warning flags yet
-- `-DSPOOFIQ_WARNINGS_AS_ERRORS=ON` adds `-Wshadow -Wconversion -Werror`, but it is OFF unless passed on the command line, and today the strict flags reach only `spoofiq_ui`, `spoofiq_app` and `spoofiq_overlay`, not the object libraries behind `spoofiq_core` ([todo/code-quality.md](todo/code-quality.md) → CODE-19)
+- Every target of the project, the tests included, compiles with `-Wall -Wextra -Wpedantic`, and warnings are errors: `SPOOFIQ_WARNINGS_AS_ERRORS` is ON by default, adding `-Wshadow -Wconversion -Werror` (`/W4` with `/WX` on MSVC) to the object libraries behind `spoofiq_core`, `spoofiq_ui`, `spoofiq_app`, `spoofiq_overlay` and `spoofiq_tests`. `-DSPOOFIQ_WARNINGS_AS_ERRORS=OFF` is the opt-out. GCC 15 builds `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests with 0 warnings in Debug, Release and RelWithDebInfo. A build tree configured before this keeps the `OFF` of its cache: pass `-DSPOOFIQ_WARNINGS_AS_ERRORS=ON` once or delete `build/`
 - Windows MSVC validation pending
 
 **Code style:**
@@ -233,7 +232,7 @@ spoofiq_app --cli \
 - `OPTIONS` passed to `aw_fetch_dependency()` must be one quoted `"VAR value"` string per entry; an unquoted pair is silently dropped
 
 **Testing:**
-- Catch2 v3.6.0 with 80 test cases / 8777 assertions, run as one `ctest` test
+- Catch2 v3.6.0 with 85 test cases / 9041 assertions, run as one `ctest` test
 - Run via `ctest --preset debug-gcc` or `./build/Debug-gcc/tests/spoofiq_tests`
 
 ---
@@ -285,6 +284,8 @@ A field of the wrong type, or invalid JSON, does not crash the application: the 
 - `accent_color`: RGB array [0.0–1.0] for button/header tints
 - `ui_scale`: 0.8–1.5 for DPI-friendly scaling
 
+These three are applied when the application starts, not only after a change in the **Appearance** tab. A `theme` that is none of the three starts as "Dark", and a `ui_scale` outside 0.8–1.5 in the file is brought back into that range, so that a typo there cannot make the text unreadable.
+
 ---
 
 ## Supported Formats
@@ -318,7 +319,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 - **Tests are not built** by the `release-*` presets or on Windows (TEST-7)
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned (CODE-4)
 - **No localization until v1.1.0**: the interface is English-only ([todo/i18n.md](todo/i18n.md))
-- **Saved appearance is not applied at startup**: the accent color and the UI scale take effect only after their control is touched, and "Midnight" starts looking like "Dark" (CODE-24)
+- **The saved appearance at startup is tested without a window only**: the theme, accent color and UI scale of the config file are applied before the first frame, but that was not seen in a running GUI (CODE-24)
 
 ---
 

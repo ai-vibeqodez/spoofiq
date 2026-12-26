@@ -634,6 +634,113 @@ TEST_CASE("TIFF files are not processed: they are reported and skipped", "[cli][
     CHECK(nothing.err.contains("Ignoring 1 TIFF file(s)"));
 }
 
+/* CODE-25. The output folder used to be created before the input folder was read, so a
+   folder without a supported image ended with exit 1 and a new, empty output folder. */
+TEST_CASE("A run that writes nothing leaves no output folder behind", "[cli][run][out-dir]") {
+    using aw::spoofiq::tests::support::is_contiguous_output;
+    TempDir keeper("cli_outdir");
+    const ScopedEnv env = ScopedEnv::config_home(keeper.path());
+
+    const fs::path empty = keeper.path() / "empty";
+    const fs::path only_tiff = keeper.path() / "only_tiff";
+    const fs::path images = keeper.path() / "images";
+    const fs::path broken = keeper.path() / "broken";
+    for (const fs::path& folder : {empty, only_tiff, images, broken}) {
+        fs::create_directories(folder);
+    }
+    write_file(only_tiff / "a.tif", "tiff");
+    aw::spoofiq::tests::support::write_image(images / "a.jpg", 0);
+    for (const char* const name : {"a.jpg", "b.jpg"}) {
+        aw::spoofiq::tests::support::write_corrupt_image(broken / name);
+    }
+
+    /* Not created here: whether a run makes them is the question. */
+    const fs::path out = keeper.path() / "out";
+    const fs::path deep = keeper.path() / "deep" / "er" / "out";
+    CHECK_FALSE(fs::exists(out));
+
+    /* `spoofiq --cli --path-to-folder <in> --out-dir <out> --preset=<preset> [--report <report>]` */
+    const auto run_on = [&](const fs::path& input, const fs::path& output,
+                            const std::string& preset = "iphone_16_pro_max",
+                            const std::optional<fs::path>& report = std::nullopt) {
+        Arguments arguments("spoofiq");
+        arguments.add("--cli")
+            .add("--path-to-folder")
+            .add(input.string())
+            .add("--out-dir")
+            .add(output.string())
+            .add("--preset=" + preset);
+        if (report) {
+            arguments.add("--report").add(report->string());
+        }
+        return run_command(arguments);
+    };
+
+    SECTION("Nothing to process, or no such preset: exit 1, and no folder is made") {
+        const Run no_images = run_on(empty, out);
+        CHECK(no_images.exit_code == 1);
+        CHECK(no_images.err.contains("No supported image files found"));
+        CHECK_FALSE(fs::exists(out));
+
+        const Run tiff_only = run_on(only_tiff, deep);
+        CHECK(tiff_only.exit_code == 1);
+        CHECK(tiff_only.err.contains("No supported image files found"));
+        CHECK_FALSE(fs::exists(keeper.path() / "deep")); // not even the first folder of the path
+
+        const Run no_preset = run_on(images, out, "no_such_preset");
+        CHECK(no_preset.exit_code == 1);
+        CHECK(no_preset.err.contains("Unknown preset"));
+        CHECK_FALSE(fs::exists(out));
+    }
+
+    SECTION("Images to process: the folder is made, with the path to it") {
+        const Run run = run_on(images, deep);
+        CHECK(run.exit_code == 0);
+        CHECK(is_contiguous_output(deep, 1));
+    }
+
+    SECTION("Every image fails: the folder the run made goes away again, with the path to it") {
+        const fs::path gone = keeper.path() / "gone" / "out";
+        const Run run = run_on(broken, gone);
+        CHECK(run.exit_code == 1);
+        CHECK(run.out.contains("  Failed: 2"));
+        CHECK_FALSE(fs::exists(keeper.path() / "gone"));
+    }
+
+    SECTION("A report written into that folder keeps it") {
+        const Run run = run_on(broken, out, "iphone_16_pro_max", out / "report.json");
+        CHECK(run.exit_code == 1);
+        CHECK(run.out.contains("Report written to"));
+        const std::vector<std::string> expected{"report.json"};
+        CHECK(aw::spoofiq::tests::support::list_files(out) == expected);
+    }
+
+    SECTION("An output folder that was there before is not the run's to remove") {
+        fs::create_directories(out);
+        const Run all_failed = run_on(broken, out);
+        CHECK(all_failed.exit_code == 1);
+        CHECK(all_failed.out.contains("  Failed: 2"));
+        CHECK(fs::is_directory(out));
+        CHECK(fs::is_empty(out));
+
+        const Run no_images = run_on(empty, out);
+        CHECK(no_images.exit_code == 1);
+        CHECK(fs::is_directory(out));
+    }
+
+#if !defined(_WIN32)
+    SECTION("An output path that cannot be made leaves nothing of it behind either") {
+        /* No file system takes a folder name of 300 characters. The path is made one folder
+           at a time, so the first one exists by the time the second one fails. */
+        const fs::path impossible = keeper.path() / "half" / std::string(300, 'a') / "out";
+        const Run run = run_on(images, impossible);
+        CHECK(run.exit_code == 1);
+        CHECK(run.err.contains("Failed to create output directory"));
+        CHECK_FALSE(fs::exists(keeper.path() / "half"));
+    }
+#endif
+}
+
 TEST_CASE("A malformed config ends in a clear error and exit 1, never in a crash", "[cli][config]") {
     Scenario scenario;
     scenario.make_images(1);

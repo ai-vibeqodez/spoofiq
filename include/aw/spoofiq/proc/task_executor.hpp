@@ -6,6 +6,7 @@
 #include <chrono>
 #include <exception>
 #include <stop_token>
+#include <type_traits>
 #include <utility>
 
 namespace aw::spoofiq::proc {
@@ -54,7 +55,13 @@ private:
     static aw::tpl::threading::tasks::Task<void> supervise(aw::tpl::threading::tasks::Task<T> task) {
         std::exception_ptr error;
         try {
-            co_await task;
+            /* co_await takes the result out of the task, and that is what releases it: spawn()
+               discards it, but it cannot simply be dropped, since Task<T> marks it nodiscard. */
+            if constexpr (std::is_void_v<T>) {
+                co_await task;
+            } else {
+                [[maybe_unused]] T result = co_await task;
+            }
         } catch (...) {
             error = std::current_exception();
         }

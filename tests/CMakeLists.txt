@@ -24,6 +24,21 @@ target_link_libraries(spoofiq_tests PRIVATE
     Threads::Threads
 )
 
+# The tests are code of this project too: they get its warning flags, and when
+# SPOOFIQ_WARNINGS_AS_ERRORS is on they treat warnings as errors like every other target
+# (CODE-19). A plain add_executable() had neither, not even -Wall.
+if(SPOOFIQ_WARNINGS_AS_ERRORS)
+    aw_configure_compiler(TARGET spoofiq_tests STRICT_WARNINGS)
+else()
+    aw_configure_compiler(TARGET spoofiq_tests)
+endif()
+
+# Catch2 names its per-TEST_CASE registration objects with the predefined macro __COUNTER__,
+# which is not standard C++ yet: Clang 22 reports it as an extension under -Wpedantic, once
+# per TEST_CASE and SECTION, and that is an error above. This switches Catch2 to __LINE__,
+# its other way of making those names unique. Same tests, same names in the output.
+target_compile_definitions(spoofiq_tests PRIVATE CATCH_CONFIG_NO_COUNTER)
+
 set_target_properties(spoofiq_tests PROPERTIES CXX_STANDARD 23)
 
 # Register tests with CMake (manual registration)
@@ -48,3 +63,9 @@ target_sources(spoofiq_tests PRIVATE
     cli_tests.cpp
     config_load_tests.cpp
 )
+
+# ── Appearance tests (CODE-24): tests/appearance_tests.cpp, the saved theme, accent color and
+# UI scale applied to an ImGui context. The look is set in spoofiq_ui, so the tests link it
+# (and with it ImGui); a style needs no window and no renderer.
+target_sources(spoofiq_tests PRIVATE appearance_tests.cpp)
+target_link_libraries(spoofiq_tests PRIVATE spoofiq_ui)

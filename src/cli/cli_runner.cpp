@@ -51,21 +51,57 @@ std::string joined_names(const std::vector<std::filesystem::path>& files) {
     return joined;
 }
 
-std::expected<void, std::string> ensure_output_dir(const std::filesystem::path& output_dir) {
+/* The output folder of a run. `created` lists the folders that were missing and had to
+   be made to have it: the output folder itself first, then its parents up to the nearest
+   one that already existed. Empty when the output folder was there already. */
+struct OutputFolder {
+    std::vector<std::filesystem::path> created;
+};
+
+/* Takes back what was missing before ensure_output_dir() ran, as far as it was made in
+   the meantime, from the output folder upwards. Called when the run wrote nothing into
+   it, so that a failed run does not leave an empty folder behind (CODE-25), and when
+   making the folders failed halfway. remove() only deletes an empty folder: whatever
+   appeared in one of them since, a report for instance, keeps it and with it every
+   folder above it. */
+void remove_created(const OutputFolder& folder) {
+    for (const auto& path : folder.created) {
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec) && !std::filesystem::remove(path, ec)) {
+            break;
+        }
+    }
+}
+
+/* Makes sure `output_dir` is a folder. Called once the images to process are known, so
+   that a run which stops before the first of them (unknown preset, unreadable input
+   folder, nothing to process in it) creates nothing at all (CODE-25). */
+std::expected<OutputFolder, std::string> ensure_output_dir(const std::filesystem::path& output_dir) {
     std::error_code ec;
     if (std::filesystem::is_directory(output_dir, ec)) {
-        return {};
+        return OutputFolder{};
     }
     if (std::filesystem::exists(output_dir, ec)) {
         return std::unexpected(std::format("Output path is not a directory: {}",
                                            proc::BatchOrchestrator::display_path(output_dir)));
     }
+
+    OutputFolder folder;
+    for (std::filesystem::path missing = output_dir; !missing.empty() && missing.has_relative_path();
+         missing = missing.parent_path()) {
+        if (std::filesystem::exists(missing, ec)) {
+            break;
+        }
+        folder.created.push_back(missing);
+    }
+
     std::filesystem::create_directories(output_dir, ec);
     if (ec) {
+        remove_created(folder);  // a path that could only be made in part is not a result either
         return std::unexpected(std::format("Failed to create output directory {}: {}",
                                            proc::BatchOrchestrator::display_path(output_dir), ec.message()));
     }
-    return {};
+    return folder;
 }
 
 std::expected<void, std::string> write_json_report(
@@ -170,11 +206,6 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
     }
     Logger::info("Using preset: {} ({})", preset->name, preset->model);
 
-    if (auto ready = ensure_output_dir(config.output_dir); !ready) {
-        Logger::error("{}", ready.error());
-        return 1;
-    }
-
     std::vector<std::filesystem::path> unsupported;
     auto input_files = proc::BatchOrchestrator::collect_image_files(config.input_folder, &unsupported);
     if (!input_files) {
@@ -193,6 +224,14 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
     }
     Logger::info("Found {} image file(s)", input_files->size());
 
+    /* The output folder is made only now, with the images known: a run that stopped above
+       leaves no empty folder behind (CODE-25). */
+    const auto output_folder = ensure_output_dir(config.output_dir);
+    if (!output_folder) {
+        Logger::error("{}", output_folder.error());
+        return 1;
+    }
+
     const proc::BatchOrchestrator::Options options{
         .start_index = config.start_index,
         .skip_existing = config.skip_existing_files,
@@ -204,8 +243,19 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
                                                          cancel_flag, processed_count);
     if (!result) {
         Logger::error("Batch processing failed: {}", result.error());
+        remove_created(*output_folder);
         return 1;
     }
+
+    /* How the run ends. An output folder it made itself is taken away again when nothing
+       was written into it (CODE-25); that waits for the report, which may lie in that
+       folder and would keep it. */
+    const auto finish = [&](const int exit_code) {
+        if (result->success_count == 0) {
+            remove_created(*output_folder);
+        }
+        return exit_code;
+    };
 
     const int total = static_cast<int>(input_files->size());
     std::cout << "Batch processing completed:\n";
@@ -220,7 +270,7 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
         } else {
             Logger::error("Could not write the report to {}: {}",
                           proc::BatchOrchestrator::display_path(*config.report_path), written.error());
-            return 1;
+            return finish(1);
         }
     }
 
@@ -232,7 +282,7 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
         std::cerr.flush();
     }
 
-    return result->error_count > 0 ? 1 : 0;
+    return finish(result->error_count > 0 ? 1 : 0);
 }
 
 int run_cli_main(int argc, char* argv[]) {

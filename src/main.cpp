@@ -28,6 +28,7 @@
 /* Panel implementations */
 #include <aw/spoofiq/ui/ui.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
+#include <aw/spoofiq/ui/appearance.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
@@ -104,8 +105,9 @@
         /* Determine if theme is dark mode */
         BOOL dark_mode = (theme_name != "Light");
 
-        /* Set immersive dark mode */
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, sizeof(dark_mode));
+        /* The size parameters are DWORDs and sizeof is a size_t: without the cast /W4 reports
+           the narrowing, which is an error now that warnings are (CODE-19). */
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, static_cast<DWORD>(sizeof(dark_mode)));
 
         /* Set caption color based on theme */
         COLORREF caption_color;
@@ -117,7 +119,7 @@
             caption_color = RGB(0xFF, 0xFF, 0xFF);  // #FFFFFF
         }
 
-        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, sizeof(caption_color));
+        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, static_cast<DWORD>(sizeof(caption_color)));
 #else
         (void)window;
         (void)theme_name;
@@ -251,8 +253,9 @@ int main(int argc, char* argv[]) {
     /* UI root */
     aw::spoofiq ::UiRoot ui_root(registry);
 
-    /* Setup initial style with saved theme */
+    /* Setup initial style with the saved theme, accent color and UI scale (CODE-24) */
     setup_imgui_style(dark_mode);
+    aw::spoofiq::ui::apply_saved_appearance(app_context.settings());
     update_titlebar_theme(window, theme_name);
 
     /* Subscribe to theme change events for title bar updates */
