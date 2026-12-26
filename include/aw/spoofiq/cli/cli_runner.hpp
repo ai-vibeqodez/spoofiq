@@ -16,6 +16,9 @@ int run_cli_main(int argc, char* argv[]);
 /// Execute batch processing in CLI mode.
 /// Returns exit code: 0 on success, 1 on any error (unknown preset, unreadable
 /// folder, a file that failed, a report that could not be written).
+/// The output directory is created once there are images to process, and one the
+/// run created itself is removed again when nothing was written into it: a run
+/// that processes nothing leaves no empty folder behind.
 int run_cli(const CliConfig& config, const AppSettings& app_settings);
 
 } // namespace aw::spoofiq::cli
