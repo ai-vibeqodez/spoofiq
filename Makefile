@@ -117,6 +117,9 @@ format-staged:
 	fi
 
 # Build and test the coverage preset, then gcovr -> $(COVERAGE_DIR)/coverage.xml and htmlcov/.
+# gcovr reads the project's own object directories only: the third-party code under _deps is
+# built with --coverage too (it is in CMAKE_CXX_FLAGS), but gcov cannot resolve its sources and
+# reports an error per file, which gcovr would only ignore again.
 coverage:
 	@if ! command -v gcovr >/dev/null 2>&1; then echo "ERROR: gcovr not found"; exit 1; fi
 	$(MAKE) build PRESET=$(COVERAGE_PRESET)
@@ -128,7 +131,8 @@ coverage:
 	for d in $(GCOVR_FILTERS); do FILTER_ARGS="$$FILTER_ARGS --filter $$(pwd)/$$d/"; done; \
 	EXCLUDE_ARGS=""; \
 	for d in $(GCOVR_EXCLUDES); do EXCLUDE_ARGS="$$EXCLUDE_ARGS --exclude .*/$$d/.*"; done; \
-	gcovr -r . build/$(COVERAGE_PRESET) --gcov-executable $$GCOV_CMD \
+	gcovr -r . build/$(COVERAGE_PRESET)/CMakeFiles build/$(COVERAGE_PRESET)/tests/CMakeFiles \
+		--gcov-executable $$GCOV_CMD \
 		$$FILTER_ARGS $$EXCLUDE_ARGS $(GCOVR_OPTS) \
 		--xml $(COVERAGE_DIR)/coverage.xml --html-details $(COVERAGE_DIR)/htmlcov/index.html
 
