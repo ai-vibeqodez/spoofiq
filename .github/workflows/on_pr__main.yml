@@ -1,0 +1,60 @@
+# Pull request to main: lint, the GCC / Clang / MSVC build matrix with tests, and coverage.
+#
+# Calls the reusable workflows that ai-warevo/.github has today. Until CI-1 this file was
+# pr-build.yml + pr-test.yml, which called reusable-pr-fast.yml and reusable-matrix.yml, two
+# files that no longer exist there, so every run failed before any job started.
+#
+# No path filter on purpose: a workflow that skips a docs-only pull request leaves a required
+# check "Expected — waiting" forever once these checks are made required.
+name: on_pr__main
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    uses: ai-warevo/.github/.github/workflows/reusable__common__build_cpp23.yml@main
+    with:
+      upload_artifacts: false
+      # PRESET is set by the reusable workflow for each matrix entry (gcc-15-debug,
+      # gcc-15-release, clang-22-libcxx-*, clang-22-libstdcxx-*, msvc-debug, msvc-release); the
+      # presets of the same names are in CMakePresets.json. The debug presets build the tests.
+      lint_cmd: 'make lint'
+      # `make deps` installs the OpenGL and X11 development packages that spoofiq_app needs on
+      # Linux: the plain ci-cpp23 images have none (ci-cpp23-gui has, but only as gcc-15). It does
+      # nothing where apt-get does not exist, so the same command serves the Windows job.
+      build_cmd: 'make deps build'
+      test_cmd: 'make test'
+      enable_windows: true
+      # Unsigned: no signing certificate exists (todo/ci-release.md, REL-2). The CMake side is
+      # opt-in too (-DSPOOFIQ_CODE_SIGNING=ON).
+      enable_code_signing: false
+      # The runner image has no make; this is the package the reusable workflow names for it.
+      windows_setup_cmd: 'choco install make -y --no-progress'
+
+  coverage:
+    name: Coverage
+    uses: ai-warevo/.github/.github/workflows/reusable__common__coverage_cpp23.yml@main
+    with:
+      # 0 = no threshold until there is a measured value to agree on (todo/ci-release.md, CI-7).
+      min_coverage: 0
+      deploy_pages: false
+      deploy_badge: false
+      coverage_cmd: 'make deps coverage'
+      # `make coverage` writes into build/ (ignored by git); the artifact root is build/coverage.
+      coverage_artifacts_path: |-
+        build/coverage/coverage.xml
+        build/coverage/htmlcov/
+      coverage_xml_path: coverage.xml
+      coverage_html_path: htmlcov

@@ -1,0 +1,63 @@
+# Release: resolve the version, build every preset with artifacts, run the sanitizers, publish.
+#
+# Started by hand on main (workflow_dispatch), never on a tag push: the publish job of the reusable
+# workflow commits VERSION and CHANGELOG.md, creates the annotated tag vX.Y.Z, pushes both to main
+# and opens the GitHub Release with the binaries and SHA256SUMS.txt (todo/ci-release.md, REL-1).
+# That is how "CI creates all tags" (AGENTS.md) is meant to work now: nobody tags by hand.
+name: on_wfd__release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  resolve_version:
+    name: Resolve version
+    uses: ai-warevo/.github/.github/workflows/reusable__release__resolve_version.yml@main
+
+  build:
+    name: Build
+    needs: resolve_version
+    uses: ai-warevo/.github/.github/workflows/reusable__common__build_cpp23.yml@main
+    with:
+      upload_artifacts: true
+      # `make dist` installs spoofiq_app into build/dist/<preset>/ (build/ is git-ignored); the
+      # reusable workflow uploads <artifacts_base_path>/<preset>/ per matrix entry.
+      artifacts_base_path: 'build/dist'
+      new_version_number: ${{ needs.resolve_version.outputs.version }}
+      version_file_path: 'VERSION'
+      lint_cmd: 'make lint'
+      # `make deps` installs the OpenGL/X11 dev packages the Linux images lack (see on_pr__main.yml).
+      build_cmd: 'make deps dist'
+      test_cmd: 'make test'
+      enable_windows: true
+      # Unsigned until a certificate exists in the repository secrets (todo/ci-release.md, REL-2).
+      # To sign: add the two code_sign_* secrets, set this to true and build with
+      # CMAKE_ARGS=-DSPOOFIQ_CODE_SIGNING=ON in build_cmd (CMakeLists.txt wires the step only then).
+      enable_code_signing: false
+      windows_setup_cmd: 'choco install make -y --no-progress'
+
+  sanitizers:
+    name: Sanitizers
+    needs: resolve_version
+    uses: ai-warevo/.github/.github/workflows/reusable__common__sanitizers_cpp23.yml@main
+    with:
+      build_cmd: 'make build'
+      test_cmd: 'make test'
+      # Runs on a plain ubuntu runner (not in a container): the same packages `make deps` would
+      # install, through the input the reusable workflow offers for them.
+      apt_packages: 'libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev'
+      working_directory: '.'
+
+  publish:
+    name: Publish
+    needs: [resolve_version, build, sanitizers]
+    uses: ai-warevo/.github/.github/workflows/reusable__release__publish.yml@main
+    with:
+      version: ${{ needs.resolve_version.outputs.version }}
+      release_notes: ${{ needs.resolve_version.outputs.release_notes }}
+      # Only the CHANGELOG goes into the Release Notes: no boilerplate (AGENTS.md, Release workflow).
+      release_notes_footer: ''
