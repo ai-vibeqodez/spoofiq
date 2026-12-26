@@ -114,7 +114,7 @@ One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.
 
 - Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, and a coverage report (no threshold yet, nothing deployed)
 - Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage. Not run yet
-- By hand on `main` only (`on_wfd__release.yml`): resolves the version, builds every preset with artifacts, runs the sanitizers, then commits `VERSION` and the CHANGELOG, creates the tag `vX.Y.Z` and publishes the GitHub Release with the binaries and `SHA256SUMS.txt`. Not run yet; see [todo/ci-release.md](todo/ci-release.md) → REL-1
+- By hand on `main` only (`on_wfd__release.yml`), **not ready yet**: resolves the version, stops unless it is the one typed at dispatch, builds every preset with artifacts, runs the sanitizers, then commits `VERSION` and the CHANGELOG, creates the tag `vX.Y.Z` and publishes the GitHub Release with the binaries and `SHA256SUMS.txt`. Not run yet. The org's resolver takes the version and the notes from the commit subjects since the last tag, not from this CHANGELOG, so the owner has to decide how the two go together before the first run ([todo/ci-release.md](todo/ci-release.md) → REL-1)
 
 The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
 
