@@ -136,9 +136,9 @@ if(NOT TARGET nlohmann_json)
 endif()
 
 # spdlog
-# v1.17.0 is the first pin whose bundled fmt (12.1.0) compiles with Clang 22: v1.14.1 stopped in
+# v1.17.0 bundles fmt 12.1.0, which compiles with Clang 22. v1.14.1 (fmt 10.2.1) stopped in
 # spdlog/fmt/bundled/format-inl.h with three "call to consteval function ... is not a constant
-# expression" errors (CODE-7). Verified with GCC 15 and with Clang 22 on libstdc++ and libc++.
+# expression" errors (CODE-7). v1.17.0 builds with GCC 15 and with Clang 22 on libstdc++ and libc++.
 if(NOT TARGET spdlog)
     aw_fetch_dependency(
         NAME spdlog
