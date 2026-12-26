@@ -5,6 +5,8 @@
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
 
+#include <string>
+
 namespace aw::spoofiq::ui {
 
 class AppearancePanel : public IPanel {
@@ -16,12 +18,12 @@ public:
     void render() override;
 
 private:
+    /* The look itself is set by the free functions in aw/spoofiq/ui/appearance.hpp, the
+       same ones that apply the saved settings at startup. */
     AppContext& context_;
     AppSettings& settings_;
-    
-    void apply_theme(const std::string& theme_name);
-    void apply_accent_color();
-    void apply_ui_scale();
+
+    void publish_theme_change(const std::string& theme_name) const;
     void save_settings();
 };
 

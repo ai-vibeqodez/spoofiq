@@ -28,6 +28,7 @@
 /* Panel implementations */
 #include <aw/spoofiq/ui/ui.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
+#include <aw/spoofiq/ui/appearance.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
@@ -252,8 +253,9 @@ int main(int argc, char* argv[]) {
     /* UI root */
     aw::spoofiq ::UiRoot ui_root(registry);
 
-    /* Setup initial style with saved theme */
+    /* Setup initial style with the saved theme, accent color and UI scale (CODE-24) */
     setup_imgui_style(dark_mode);
+    aw::spoofiq::ui::apply_saved_appearance(app_context.settings());
     update_titlebar_theme(window, theme_name);
 
     /* Subscribe to theme change events for title bar updates */

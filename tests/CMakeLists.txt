@@ -63,3 +63,9 @@ target_sources(spoofiq_tests PRIVATE
     cli_tests.cpp
     config_load_tests.cpp
 )
+
+# ── Appearance tests (CODE-24): tests/appearance_tests.cpp, the saved theme, accent color and
+# UI scale applied to an ImGui context. The look is set in spoofiq_ui, so the tests link it
+# (and with it ImGui); a style needs no window and no renderer.
+target_sources(spoofiq_tests PRIVATE appearance_tests.cpp)
+target_link_libraries(spoofiq_tests PRIVATE spoofiq_ui)
