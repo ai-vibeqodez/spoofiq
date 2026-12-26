@@ -11,8 +11,11 @@ on:
     - cron: '0 0 * * 1'  # every Monday at 00:00 UTC
   workflow_dispatch:
 
+# contents: write is what the coverage reusable workflow asks for in its report_and_deploy job,
+# even with both deploy flags off; a caller may grant it, a callee may not raise it (startup failure).
+# On a pull request from a fork the token is read-only anyway.
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 jobs:
