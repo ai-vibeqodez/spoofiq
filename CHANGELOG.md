@@ -2,7 +2,58 @@
 
 All notable changes to Spoofiq are documented here.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New work goes under `## [Unreleased]`, in `### Added`, `### Changed`, `### Fixed` or `### Removed`, and becomes a dated entry at release. Work that is only planned is tracked in [`todo/`](todo/README.md), not here.
+
+---
+
+## [Unreleased]
+
+### Added
+- Windows: `spoofiq_app.exe` started with `--cli`, `--help` or `--version` from a console attaches to that console and prints there (the executable is linked as a GUI application and has no console of its own). Not verified on Windows yet (QA-2)
+- Automated tests behind one `ctest` test (`spoofiq_tests`, 80 Catch2 test cases): the EXIF writer, the image pipeline end to end (JPEG, PNG, BMP, the bundled fixture, all eight orientations, the ICC carry-over, failed writes), the batch orchestrator (numbering policy, sorted order, corrupt input, cancellation), the async batch pipeline (events, executor shutdown, event inbox, log sink, shared settings), every CLI option with its exit codes and the JSON report, and config loading and saving (`tests/`)
+- Core library API: `io::write_file_atomically()`, `ImageIO::encode_jpeg()`, `Image::apply_exif_orientation()`, `MetadataIO::read_jpeg_metadata()` and `MetadataIO::inject_icc_profile()`, and `ExifData` fields for the orientation, the pixel size and the 35 mm focal length
+- `BatchOrchestrator::collect_image_files()` and `BatchOrchestrator::Options` (start index, `skip_existing`) with a matching `process_batch()` overload, for callers such as the CLI
+- `include/aw/spoofiq/event_bus/batch_event_inbox.hpp`: a thread-safe inbox that hands batch events to the UI thread in publication order
+
+### Changed
+- Build: `aw_cmake_modules` is fetched from `ai-warevo/template_cpp` at tag `v0.6.10` (a local `../template_cpp` checkout is still preferred), and the dependencies that tracked moving branches are pinned: `aw_tpl` v4.2.8, `aw_tobus` v0.5.8 and stb at commit `2186693` (upstream has no tags). After pulling a changed pin, delete `build/` once: an existing `build/<preset>/_deps` checkout is reused as it is
+- Overwrite and numbering policy (GUI and CLI): an existing `IMG_XXXX.jpg` is never overwritten. With "Skip existing" (`--skip-existing`) the image goes to the next free index; without it that input fails with an error naming the file and the batch continues with the next input. A failed input takes no index, so the numbering has no gaps; inputs are processed in sorted name order whatever the file system returns, and hidden (dot-prefixed) files are not inputs
+- The CLI runs through the same batch orchestrator as the GUI, so it follows that policy and its `--start-index` and `--skip-existing` options
+- CLI options take their value as the next argument (`--start-index 100`) or after `=` (`--preset=iphone_16_pro_max`); an option given twice, a missing value and a `--start-index` outside 1 to 9999 are errors
+- EXIF timestamps: files that are not given a timestamp are stamped with the moment of processing in local time, with the UTC offset in the `OffsetTime*` tags, instead of one fixed date for the whole batch; a timestamp in the ISO 8601 spelling (`2024-09-30T14:23:45`) is rewritten to the EXIF form
+- Orientation, ICC profile and JPEG quality of the output are a documented behaviour of the image pipeline (README): the output is upright with Orientation 1, keeps the ICC profile of a JPEG source and is encoded at quality 95, which is a parameter of `ImageProcessor::process()` and `ImageIO::encode_jpeg()`
+- Image files are read through `std::ifstream` and decoded from memory, which keeps file names outside the ANSI code page working on Windows; `ImageIO::save_jpeg()` and `save_png()` write through the same checked temporary-file-and-rename path as the pipeline
+- Batch events carry a `batch_id` and a `sequence` number, because the event bus delivers them concurrently and unordered, and `BatchCancelledEvent` reports how many files were processed
+- Planning moved to a prioritized backlog under `todo/` (exit criteria for v1.0.1, P0–P2 tasks, QA checklists)
+- README, `AGENTS.md` and `docs/ARCHITECTURE.md` describe the code on `main` again: the build state and presets, the CLI options and exit codes, the settings file, the supported formats and the image pipeline, the module list and the threading model; what is planned only is marked, and the known limitations are listed (DOC-2 to DOC-5)
+
+### Fixed
+- The EXIF block of every output image was structurally invalid: it held only Make, Model, Orientation and Software followed by two IFD pointers into nothing, and the lens, exposure, date and GPS data of the preset never reached the file. The APP1 segment now carries a complete TIFF block — IFD0, an Exif IFD (ExifVersion, DateTimeOriginal/Digitized with their UTC offsets, FNumber, ISOSpeedRatings, FocalLength, FocalLengthIn35mmFilm, PixelXDimension/PixelYDimension, LensMake, LensModel) and a GPS IFD (GPSVersionID, latitude and longitude with their references) — with every offset inside the segment and the entries of each directory sorted by tag; values that are not set are left out
+- The EXIF segment was placed in front of the JFIF APP0, and injecting into a JPEG that already had EXIF produced a second EXIF segment; the segment now follows a leading JFIF APP0 and replaces what it describes
+- Portrait photos came out sideways: the EXIF Orientation of a JPEG source (all eight values, mirrored ones included) is now applied to the pixels, so the output is upright and carries Orientation 1
+- The ICC profile of a JPEG source was dropped; it is now carried over into an APP2 segment (kept for RGB JPEGs, nothing is added for sources without one)
+- A failed write was reported as success and left a 0-byte or truncated `IMG_*.jpg` behind (full disk, target not replaceable). Images, the JSON report and the config file are now written through a unique temporary file next to the target, with the write, the flush and the close checked, and renamed over the target only once it is complete; on any failure the temporary file is removed and the error is returned, so a failed file leaves neither a truncated output nor a gap in the numbering
+- GUI batch processing produced no files: the batch read its inputs from the stack of the panel after that had returned. It now owns everything it needs (`proc::BatchRequest`)
+- Batch events never reached the panels, and pool threads wrote panel state and the log buffer while the UI thread read them: subscriptions are kept alive, the events go through a thread-safe inbox (`BatchEventInbox`) that `render()` drains once per frame so ImGui is only touched on the UI thread, the log buffer is guarded by the sink's lock and the logger is created on first use in a thread-safe way
+- The "async" batch was a shell around the synchronous one and published a single progress event; it now processes one file per pool task and publishes `ProgressEvent` and `FileFinishedEvent` per file, then `BatchCompletedEvent` or `BatchCancelledEvent` with the totals
+- Closing the window during a batch killed the worker mid-write: `TaskExecutor::spawn()` tracks its tasks and `shutdown(timeout)` waits for them (and returns `false` on a timeout) after asking running batches to stop after their current file
+- The progress bar was full as soon as processing started (0-100 was passed where ImGui expects 0-1)
+- A file named `IMG_test.jpg` in the output folder crashed the batch (`std::stoi`), and the folder scan of the batch panel threw on unreadable folders while running on every frame; both are non-throwing now and the file count is cached until the folder text changes
+- Changing the theme could roll back a preset edited in another tab, because the three panels held three copies of the settings and each saved its own; one shared settings object (`ui::AppContext`) is owned by the application
+- New and duplicated presets could get the id of an existing one, which made "the selected preset" ambiguous
+- A config file with a field of the wrong type, or invalid JSON, terminated the application on start: the loader never throws now and returns usable settings together with a list of problems — the GUI logs them and uses the default for each broken field, the CLI reports them and exits 1. A first run whose default config cannot be saved is a warning, not an error
+- `--skip-existing` was accepted and ignored, and an existing `IMG_XXXX.jpg` was silently overwritten
+- The CLI was silent until the final summary and announced the report even when it could not be written: it now logs every processed file to stdout and warnings and errors to stderr, and "Report written to" is printed only when the report file was really written (a failed report is an error with exit 1)
+- An unknown option was ignored silently; it is an error with the usage line (exit 1), and a removed option is named as such
+- `--help` and `--version` were an error inside a `--cli` run although the usage line pointed at them: they print to stdout and exit 0 wherever they are on the command line (`-h` and `-v` too)
+- A fresh clone did not configure without a sibling `../template_cpp` checkout: the `aw_cmake_modules` fallback pointed at a repository that does not exist
+- The `OPTIONS` passed to `aw_fetch_dependency()` were silently dropped (it only applies quoted `"VAR value"` strings), so for example `GLFW_BUILD_WAYLAND=OFF` never reached GLFW on Linux and a machine without `wayland-scanner` stopped at configure; every `OPTIONS` block now uses the form the helper applies, with unchanged values
+
+### Removed
+- The options that did nothing: the CLI flags `--randomize-gps`, `--gps-radius`, `--custom-datetime`, `--shift-timestamp` and `--shift-seconds` (a script that still passes one gets an error that says so), the GUI controls for the current time, a custom datetime, the timestamp shift and the GPS embedding/randomization, and their settings fields. They come back in v1.1.0 as real features; a config file that still has their keys loads as before
+- `.tif`/`.tiff` as input formats: the decoder has no TIFF support, so such files were picked up and then failed with "Invalid image data". They are no longer inputs; the CLI reports how many TIFF files it ignored and the GUI shows them as not processed
+- `BatchOrchestrator::process_batch()` without `Options` (the overload that took a plain start index); callers use the `Options` overload
+- Outdated plan files: `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md`, `RELEASE_PLAN.md`
 
 ---
 
@@ -21,69 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - CMakePresets now pass `-DGLFW_BUILD_WAYLAND=OFF` to avoid wayland-scanner dependency on fresh Linux
 
 ### Added
-- Catch2 v3.4.0 test framework with 46 assertions (now builds on debug-gcc, debug-clang)
-
-### Status
-- ✅ Linux GCC build: 0 warnings, all tests pass
-- ✅ Linux Clang build: 0 warnings, all tests pass
-- ✅ Smoke test: 5/5 images processed, IMG_XXXX sequence generated, EXIF injected
-- ✅ Documentation: README updated with build presets, troubleshooting, dev notes
-- 🚧 Windows MSVC: Presets configured; CI validation in progress
-- 📋 Release binaries: Awaiting CI pipeline output
-
----
-
-## [Unreleased]
-
-### Fixed
-- The `OPTIONS` passed to `aw_fetch_dependency()` were silently dropped (it only applies quoted `"VAR value"` strings), so for example `GLFW_BUILD_WAYLAND=OFF` never reached GLFW on Linux; every `OPTIONS` block now uses the form the helper applies, with unchanged values
-- The EXIF block of every output image was structurally invalid: it held only Make, Model, Orientation and Software followed by two IFD pointers into nothing (the segment ended before both of them), and the lens, exposure, date and GPS data of the preset never reached the file. `MetadataIO::build_exif_blob` now writes a complete little-endian TIFF block — IFD0, an Exif IFD (ExifVersion, DateTimeOriginal/Digitized with their UTC offsets, FNumber, ISOSpeedRatings, FocalLength, FocalLengthIn35mmFilm, PixelXDimension/PixelYDimension, LensMake, LensModel) and a GPS IFD (GPSVersionID, latitude and longitude with their references) — with every offset inside the segment and the entries of each directory sorted by tag; values that are not set are left out
-- Portrait photos came out sideways: the pixels were written as stored and the Orientation tag always said 1. The EXIF Orientation of a JPEG source (all eight values, mirrored ones included) is now applied to the pixels, so the output is upright and carries Orientation 1, and the ICC profile of a JPEG source is carried over into an APP2 segment
-- A failed write was reported as success and left a 0-byte or truncated `IMG_*.jpg` behind (full disk, target not replaceable): `ImageProcessor::process` ignored the result of its final write and of `close()`. It now encodes in memory and writes through a unique `<name>.tmp-<pid>-<counter>` file in the output directory, checks the write, the flush and the close, and renames it over the target only once it is complete; on any failure the temporary file is removed and the error is returned. The shared `.temp.jpg` in the output folder is gone. `write_json_report` and `ConfigManager::save` still write unchecked
-- The EXIF APP1 segment was placed in front of the JFIF APP0, and injecting into a JPEG that already had EXIF produced a second EXIF segment instead of replacing the old one; the segment now follows a leading JFIF APP0 and replaces what it describes
-- GUI batch processing produced no files: `AsyncBatchProcessor::process_batch_async` kept references to the stack of `BatchSpooferPanel::start_batch_processing()` after it returned (stack-use-after-return under ASan); the batch now owns everything it needs (`proc::BatchRequest`) (CODE-10)
-- Batch events never reached the panels: the `Subscription` handles returned by `IEventBus::subscribe()` were discarded, which unsubscribes at once; they are members now and the events go through a thread-safe inbox that `render()` drains once per frame, so ImGui state is only touched on the UI thread (CODE-11)
-- `TaskExecutor::spawn` dropped its task and `shutdown()` waited for nothing; spawned tasks are now tracked and `shutdown(timeout)` waits for them (returns `false` on timeout) and asks running batches to stop after their current file, so closing the window during a batch no longer kills the worker mid-write (CODE-12)
-- The "async" batch was a shell around the synchronous one and published a single progress event; it now processes one file per pool task and publishes `ProgressEvent` and `FileFinishedEvent` per file, then `BatchCompletedEvent` or `BatchCancelledEvent` with the totals (CODE-12)
-- A file named `IMG_test.jpg` in the output folder crashed `find_next_index` (`std::stoi`), and the folder scan of the batch panel threw on unreadable folders while running on every frame; both are non-throwing now and the file count is cached until the folder text changes (CODE-14 b/c)
-- A failed file no longer leaves a gap in the `IMG_XXXX` numbering, and a failed write cannot leave a truncated output behind (CODE-15)
-- The progress bar was full as soon as processing started (0-100 passed where ImGui expects 0-1)
-- `ImGuiConsoleSink::get_logs()`/`clear_logs()` read the log buffer without the sink's lock while pool threads wrote to it, and the logger could be initialised twice from two threads; the buffer is locked and the logger is created on first use in a thread-safe way (CODE-17)
-- New and duplicated presets could get the id of an existing one, which made "the selected preset" ambiguous
-- A config file with a field of the wrong type, or invalid JSON, terminated the application on start (`from_json` threw and `ConfigManager::load()` did not catch): the loader never throws now and returns usable settings together with a list of problems — the GUI logs them and uses the default for each broken field, the CLI reports them and exits 1 (CODE-14 a)
-- `ConfigManager::save()` ignored a failed write and wrote straight into the config file, so an interrupted write could destroy the settings: it writes to a temporary file next to the config and renames it over the old file only once the write succeeded, and reports what it could not do; a first run whose default config cannot be saved is a warning, not an error
-- The CLI was silent until the final summary: `--cli` now logs every processed file to stdout and warnings and errors to stderr; "Report written to" is printed only when the report file was really written (a failed report is an error with exit 1; the report is written through a temporary file, so a failed write leaves the previous report as it was), and an unknown option is an error with the usage line instead of being ignored; `--help` and `--version` are not errors: they print and exit 0 wherever they are on the command line (CODE-16)
-- `spoofiq_app.exe --cli`, `--help` and `--version` printed nothing when started from a console on Windows, because the executable is linked with `/SUBSYSTEM:WINDOWS`: the process attaches to the console of its parent and reopens `CONOUT$` for stdout and stderr before the first line of output (CODE-3; not verified on Windows yet, see QA-2)
-
-### Changed
-- EXIF timestamps: `ExifData` no longer defaults to a fixed date (`2024:09:30 14:23:45`). Files that are not given a timestamp are stamped with the moment of processing in local time, and the `OffsetTime*` tags carry the UTC offset; a timestamp given as ISO 8601 (`2024-09-30T14:23:45`) is rewritten to the EXIF form
-- Orientation, ICC and JPEG quality are now a documented behaviour of the image pipeline: the output is always upright with Orientation 1, keeps the ICC profile of a JPEG source, and is encoded at quality 95 (full chroma resolution in stb_image_write) — the quality is a parameter of `ImageProcessor::process` and `ImageIO::encode_jpeg`
-- Image files are read through `std::ifstream` and decoded from memory instead of through `stbi_load(path.string())`, which keeps names outside the ANSI code page working on Windows; `ImageIO::save_jpeg` and `save_png` write through the same checked temporary-file-and-rename path
-- Planning moved to a prioritized backlog under `todo/` (v1.0.0 exit criteria, P0–P2 tasks, QA checklists)
-- Overwrite policy: an existing `IMG_XXXX.jpg` is never overwritten. With "Skip existing" on, the image is written to the next free index and the existing file is left alone; with it off, that input fails with an error naming the file and the batch continues with the next input (CODE-15)
-- Inputs are processed in sorted path order whatever order the file system returns them in, and hidden (dot-prefixed) files are not inputs (CODE-15)
-- Batch events carry a `batch_id` and a `sequence` number, because the event bus delivers them concurrently and unordered; `BatchCancelledEvent` reports how many files were processed (CODE-17)
-- One shared settings object (`ui::AppContext`) is owned by the application and passed to the batch, presets and appearance panels, instead of three copies that overwrote each other's changes on save (CODE-18)
-- The CLI runs through `BatchOrchestrator::collect_image_files()` and the `Options` overload of `BatchOrchestrator::process_batch()`, so `--skip-existing` does what it says and the CLI follows the numbering and overwrite policy of the GUI (sorted inputs, never overwrite, no gaps); the old `process_batch(..., int start_index, ...)` overload is gone
-
-### Added
-- Catch2 tests for the EXIF writer, the image pipeline end to end (JPEG, PNG, BMP, the bundled fixture), all eight orientations, the ICC carry-over and failed writes (`tests/metadata_io_tests.cpp`, `tests/image_processor_tests.cpp`), checked with an independent test-only TIFF/EXIF reader in `tests/exif_test_parser.hpp`
-- Batch tests: `tests/batch_orchestrator_tests.cpp` (numbering policy, sorted order, corrupt input, cancellation) and `tests/batch_pipeline_tests.cpp` (the async batch driven the way the panel drives it, executor shutdown, event inbox, log sink, shared settings); test images are generated in code (TEST-3, TEST-10)
-- `BatchOrchestrator::collect_image_files()` and the `Options` overload of `BatchOrchestrator::process_batch()` (start index and `skip_existing`) for callers such as the CLI
-- CLI tests (`tests/cli_tests.cpp`: every documented option, the error cases and exit codes, the report, the overwrite policy, TIFF, a malformed config) and config loading tests (`tests/config_load_tests.cpp`), driving `cli::run_cli_main()` and `ConfigManager::load()` with throw-away folders (TEST-4, the config part of TEST-9 and the `--report` part of TEST-3)
-- `aw_cmake_modules` fallback now fetches `ai-warevo/template_cpp` (pinned to `v0.6.10`) instead of the non-existent `adembudak/template_cpp`, so a fresh clone configures without a sibling `../template_cpp` checkout; a local checkout is still preferred when present
-- Pinned the FetchContent dependencies that still tracked moving branches: `aw_tpl` → `v4.2.8` and `aw_tobus` → `v0.5.8` (the newest releases still consumable through FetchContent), `stb` → commit `2186693` (upstream has no tags). Delete `build/` once after pulling: `aw_fetch_dependency()` reuses an existing `build/<preset>/_deps/*-src` checkout without updating it
-
-### Removed
-- Outdated plan files: `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md`, `RELEASE_PLAN.md`
-- The options that did nothing (CODE-2): the CLI flags `--randomize-gps`, `--gps-radius`, `--custom-datetime`, `--shift-timestamp`, `--shift-seconds` (a script that still passes one gets a clear error), the GUI controls for the current time, a custom datetime, the timestamp shift and the GPS embedding/randomization, and their settings fields. They come back in v1.1.0 as real features; a config file that still has their keys loads as before
-- `.tif`/`.tiff` as input formats (CODE-1): the decoder has no TIFF support, so such files were picked up and then failed with "Invalid image data". They are no longer inputs; the CLI reports how many TIFF files it ignored and the GUI shows them as not processed
-
-### Planned for v1.1 & Beyond
-- GPS coordinate randomization
-- Timestamp jitter and shifting
-- File browser with native OS dialogs
-- Video processing (MP4/MOV)
+- Catch2 v3.6.0 test framework with 46 assertions (now builds on debug-gcc, debug-clang)
 
 ---
 
@@ -160,8 +149,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-[0.5.0]: https://github.com/yourusername/spoofiq/releases/tag/v0.5.0
-[0.4.0]: https://github.com/yourusername/spoofiq/releases/tag/v0.4.0
-[0.3.0]: https://github.com/yourusername/spoofiq/releases/tag/v0.3.0
-[0.2.0]: https://github.com/yourusername/spoofiq/releases/tag/v0.2.0
-[0.1.0]: https://github.com/yourusername/spoofiq/releases/tag/v0.1.0
+No version before v1.0.1 has a git tag or a GitHub Release; tags are created by CI ([todo/ci-release.md](todo/ci-release.md) → REL-6).
