@@ -1,44 +1,97 @@
 #include <aw/spoofiq/proc/task_executor.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 
+#include <condition_variable>
+#include <cstddef>
+#include <exception>
+#include <mutex>
+#include <stop_token>
+
 namespace aw::spoofiq::proc {
 
-bool TaskExecutor::initialized_(false);
+namespace {
+
+struct ExecutorState {
+    std::mutex mutex;
+    std::condition_variable finished;  // signalled whenever in_flight drops
+    std::size_t in_flight = 0;  // tasks spawned and not finished yet; guarded by mutex
+    std::stop_source stop_source;  // raised by shutdown(); guarded by mutex
+};
+
+/* Constructed on first use. init() touches it before the thread pool exists,
+   so it outlives the pool and with it the last task that reports to it. */
+ExecutorState& state() {
+    static ExecutorState instance;
+    return instance;
+}
+
+} // namespace
 
 void TaskExecutor::init() {
-    if (initialized_) {
-        return;  // Already initialized
+    ExecutorState& s = state();
+    {
+        const std::lock_guard lock(s.mutex);
+        /* A fresh token: the ones handed out before the previous shutdown stay stopped. */
+        if (s.stop_source.stop_requested()) {
+            s.stop_source = std::stop_source{};
+        }
     }
-
-    // Initialize the global thread pool with default thread count
-    // (aw::tpl::ThreadPool::global() uses std::thread::hardware_concurrency)
-    auto& pool = aw::tpl::threading::ThreadPool::global();
-    static_cast<void>(pool);  // Reference the pool to ensure initialization
-
-    initialized_ = true;
-    Logger::info("TaskExecutor initialized (using aw::tpl::ThreadPool::global)");
+    static_cast<void>(get());  // create the pool here, on the calling thread, not inside the first task
 }
 
 bool TaskExecutor::shutdown(std::chrono::milliseconds timeout) {
-    if (!initialized_) {
-        return true;  // Nothing to shut down
+    ExecutorState& s = state();
+    {
+        const std::lock_guard lock(s.mutex);
+        s.stop_source.request_stop();
     }
 
-    // aw::tpl::ThreadPool doesn't have explicit shutdown on the global pool.
-    // Shutdown happens automatically when the process exits or when the
-    // ThreadPool object is destroyed. We log the intent here.
-    Logger::info("TaskExecutor shutdown: waiting for pool to drain (timeout: {}ms)", timeout.count());
+    std::unique_lock lock(s.mutex);
+    const bool drained = s.finished.wait_for(lock, timeout, [&] { return s.in_flight == 0; });
+    if (!drained) {
+        Logger::error("{} background task(s) still running {} ms after shutdown was requested",
+                      s.in_flight, timeout.count());
+    }
+    return drained;
+}
 
-    // Note: In a future version, we could implement explicit task tracking
-    // to verify completion within the timeout. For now, we trust the pool's
-    // destructor to join threads cleanly on program exit.
+std::stop_token TaskExecutor::stop_token() {
+    const std::lock_guard lock(state().mutex);
+    return state().stop_source.get_token();
+}
 
-    initialized_ = false;
-    return true;
+bool TaskExecutor::stop_requested() {
+    const std::lock_guard lock(state().mutex);
+    return state().stop_source.stop_requested();
 }
 
 aw::tpl::threading::ThreadPool& TaskExecutor::get() {
     return aw::tpl::threading::ThreadPool::global();
+}
+
+void TaskExecutor::task_started() {
+    ExecutorState& s = state();
+    const std::lock_guard lock(s.mutex);
+    ++s.in_flight;
+}
+
+void TaskExecutor::task_finished(const std::exception_ptr& error) noexcept {
+    if (error) {
+        try {
+            std::rethrow_exception(error);
+        } catch (const std::exception& e) {
+            Logger::error("Background task failed: {}", e.what());
+        } catch (...) {
+            Logger::error("Background task failed: unknown exception");
+        }
+    }
+
+    ExecutorState& s = state();
+    {
+        const std::lock_guard lock(s.mutex);
+        --s.in_flight;
+    }
+    s.finished.notify_all();
 }
 
 } // namespace aw::spoofiq::proc

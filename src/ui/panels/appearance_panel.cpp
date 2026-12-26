@@ -1,17 +1,12 @@
 #include <aw/spoofiq/ui/panels/appearance_panel.hpp>
 #include <imgui.h>
-#include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
 
 namespace aw::spoofiq::ui {
 
-AppearancePanel::AppearancePanel() {
-    auto result = ConfigManager::load();
-    if (result.has_value()) {
-        settings_ = result.value();
-    }
-}
+AppearancePanel::AppearancePanel(AppContext& context)
+    : context_(context), settings_(context.settings()) {}
 
 void AppearancePanel::apply_theme(const std::string& theme_name) {
     ImGuiStyle& style = ImGui::GetStyle();
@@ -78,11 +73,10 @@ void AppearancePanel::apply_ui_scale() {
     io.FontGlobalScale = settings_.ui_scale;
 }
 
+/* Saves the one settings object every panel shares, so a theme change cannot
+   roll back a preset edited in another tab. AppContext logs a failed write. */
 void AppearancePanel::save_settings() {
-    auto result = ConfigManager::save(settings_);
-    if (!result.has_value()) {
-        Logger::error("Failed to save appearance settings: {}", result.error());
-    }
+    context_.save();
 }
 
 void AppearancePanel::render() {

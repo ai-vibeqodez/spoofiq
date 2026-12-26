@@ -3,18 +3,21 @@
 
 #include <aw/spoofiq/core/types.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/ui/app_context.hpp>
 
 namespace aw::spoofiq::ui {
 
 class AppearancePanel : public IPanel {
 public:
-    AppearancePanel();
+    /* `context` owns the settings all panels share; this panel edits them in place. */
+    explicit AppearancePanel(AppContext& context);
     PanelId id() const override { return PanelId::Appearance; }
     std::string name() const override { return "Appearance"; }
     void render() override;
 
 private:
-    AppSettings settings_;
+    AppContext& context_;
+    AppSettings& settings_;
     
     void apply_theme(const std::string& theme_name);
     void apply_accent_color();

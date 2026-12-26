@@ -1,8 +1,9 @@
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <imgui.h>
-#include <format>
+#include <algorithm>
 #include <cstring>
+#include <format>
 
 namespace aw::spoofiq::ui {
 
@@ -16,22 +17,28 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 #endif
 }
 
-PresetsPanel::PresetsPanel() {
-    if (auto result = ConfigManager::load()) {
-        settings_ = std::move(*result);
-        Logger::info("Presets loaded: {} presets available", settings_.presets.size());
-    } else {
-        Logger::error("Failed to load config: {}", result.error());
-        settings_ = {};
-    }
-    
+PresetsPanel::PresetsPanel(AppContext& context)
+    : context_(context), settings_(context.settings()) {
     if (!settings_.presets.empty()) {
         selected_preset_idx_ = 0;
         edited_preset_ = settings_.presets[0];
     }
+    Logger::info("Presets loaded: {} presets available", settings_.presets.size());
 }
 
 PresetsPanel::~PresetsPanel() = default;
+
+void PresetsPanel::mark_settings_changed() {
+    settings_dirty_ = true;
+}
+
+void PresetsPanel::save_settings_if_changed() {
+    if (!settings_dirty_) {
+        return;
+    }
+    settings_dirty_ = false;
+    context_.save();
+}
 
 void PresetsPanel::render() {
     ImGui::Text("Device Preset Management");
@@ -47,6 +54,9 @@ void PresetsPanel::render() {
     render_preset_editor();
     
     ImGui::Columns(1);
+
+    /* The shared settings object is the only copy: whatever this frame changed in it is saved now. */
+    save_settings_if_changed();
 }
 
 void PresetsPanel::render_preset_list() {
@@ -56,13 +66,14 @@ void PresetsPanel::render_preset_list() {
     ImGui::BeginChild("PresetList", ImVec2(0, -100), true);
     for (int i = 0; i < static_cast<int>(settings_.presets.size()); ++i) {
         bool selected = (i == selected_preset_idx_);
-        if (ImGui::Selectable(settings_.presets[i].name.c_str(), selected)) {
+        const DevicePreset& listed = settings_.presets[static_cast<size_t>(i)];
+        if (ImGui::Selectable(listed.name.c_str(), selected)) {
             if (selected_preset_idx_ != i) {
                 if (unsaved_changes_) {
                     Logger::warn("Discarding unsaved changes to preset");
                 }
                 selected_preset_idx_ = i;
-                edited_preset_ = settings_.presets[i];
+                edited_preset_ = listed;
                 unsaved_changes_ = false;
             }
         }
@@ -197,20 +208,39 @@ void PresetsPanel::render_preset_editor() {
     }
 }
 
+/* `base`, `base_2`, `base_3`, ...: the first one no preset uses. The id is what the
+   batch runs with, so two presets must never share one. */
+std::string PresetsPanel::unique_preset_id(const std::string& base) const {
+    const auto& presets = settings_.presets;
+    const auto taken = [&presets](const std::string& id) {
+        return std::ranges::any_of(presets, [&id](const DevicePreset& preset) { return preset.id == id; });
+    };
+    if (!taken(base)) {
+        return base;
+    }
+    for (int suffix = 2;; ++suffix) {
+        const std::string candidate = std::format("{}_{}", base, suffix);
+        if (!taken(candidate)) {
+            return candidate;
+        }
+    }
+}
+
 void PresetsPanel::create_new_preset() {
-    if (settings_.presets.empty()) {
+    if (selected_preset_idx_ < 0 || selected_preset_idx_ >= static_cast<int>(settings_.presets.size())) {
         Logger::warn("Cannot create preset: no presets available");
         return;
     }
     
-    DevicePreset new_preset = settings_.presets[selected_preset_idx_];
-    new_preset.id = std::format("custom_{}", settings_.presets.size());
+    DevicePreset new_preset = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
+    new_preset.id = unique_preset_id(std::format("custom_{}", settings_.presets.size()));
     new_preset.name = "New Preset";
     
     settings_.presets.push_back(new_preset);
     selected_preset_idx_ = static_cast<int>(settings_.presets.size()) - 1;
     edited_preset_ = new_preset;
     unsaved_changes_ = false;
+    mark_settings_changed();
     
     Logger::info("Created new preset: {}", new_preset.name);
 }
@@ -220,14 +250,15 @@ void PresetsPanel::duplicate_current_preset() {
         return;
     }
     
-    DevicePreset dup = settings_.presets[selected_preset_idx_];
-    dup.id = std::format("copy_of_{}", dup.id);
+    DevicePreset dup = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
+    dup.id = unique_preset_id(std::format("copy_of_{}", dup.id));
     dup.name = std::format("{} (copy)", dup.name);
     
     settings_.presets.push_back(dup);
     selected_preset_idx_ = static_cast<int>(settings_.presets.size()) - 1;
     edited_preset_ = dup;
     unsaved_changes_ = false;
+    mark_settings_changed();
     
     Logger::info("Duplicated preset: {}", dup.name);
 }
@@ -237,7 +268,7 @@ void PresetsPanel::delete_current_preset() {
         return;
     }
     
-    std::string deleted_name = settings_.presets[selected_preset_idx_].name;
+    std::string deleted_name = settings_.presets[static_cast<size_t>(selected_preset_idx_)].name;
     settings_.presets.erase(settings_.presets.begin() + selected_preset_idx_);
     
     if (selected_preset_idx_ >= static_cast<int>(settings_.presets.size()) && !settings_.presets.empty()) {
@@ -245,13 +276,14 @@ void PresetsPanel::delete_current_preset() {
     }
     
     if (!settings_.presets.empty()) {
-        edited_preset_ = settings_.presets[selected_preset_idx_];
+        edited_preset_ = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
     } else {
         edited_preset_ = {};
         selected_preset_idx_ = -1;
     }
     
     unsaved_changes_ = false;
+    mark_settings_changed();
     Logger::info("Deleted preset: {}", deleted_name);
 }
 
@@ -260,8 +292,9 @@ void PresetsPanel::apply_edited_preset() {
         return;
     }
     
-    settings_.presets[selected_preset_idx_] = edited_preset_;
+    settings_.presets[static_cast<size_t>(selected_preset_idx_)] = edited_preset_;
     unsaved_changes_ = false;
+    mark_settings_changed();
     Logger::info("Applied changes to preset: {}", edited_preset_.name);
 }
 
@@ -270,7 +303,7 @@ void PresetsPanel::reset_edited_preset() {
         return;
     }
     
-    edited_preset_ = settings_.presets[selected_preset_idx_];
+    edited_preset_ = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
     unsaved_changes_ = false;
     Logger::info("Reset to saved preset");
 }
@@ -279,11 +312,9 @@ void PresetsPanel::save_to_config() {
     if (unsaved_changes_) {
         apply_edited_preset();
     }
-    
-    if (auto result = ConfigManager::save(settings_)) {
+    settings_dirty_ = false;
+    if (context_.save()) {
         Logger::info("Saved {} presets to config.json", settings_.presets.size());
-    } else {
-        Logger::error("Failed to save config: {}", result.error());
     }
 }
 

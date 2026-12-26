@@ -74,21 +74,26 @@ void UiRoot::render() {
                 ImGui::EndTabItem();
             }
 
-            int console_unread = 0;
+            /* Pump the console before its tab is drawn: events arrive on pool threads and are
+               only turned into log lines here, so the unread count is current even when the tab
+               is not the active one. */
+            ui::ConsolePanel* console = nullptr;
             if (auto console_panel = registry_.get_panel(PanelId::Console)) {
-                if (auto* cp = dynamic_cast<aw::spoofiq::ui::ConsolePanel*>(console_panel.get())) {
-                    console_unread = cp->get_unread_count();
+                console = dynamic_cast<ui::ConsolePanel*>(console_panel.get());
+                if (console) {
+                    console->pump();
                 }
             }
-            
+
+            int console_unread = console ? console->get_unread_count() : 0;
             std::string console_label = console_unread > 0 
                 ? std::format("Console ({})", console_unread)
                 : "Console";
             
             if (ImGui::BeginTabItem(console_label.c_str())) {
                 if (auto console_panel = registry_.get_panel(PanelId::Console)) {
-                    if (auto* cp = dynamic_cast<aw::spoofiq::ui::ConsolePanel*>(console_panel.get())) {
-                        cp->mark_read();
+                    if (console) {
+                        console->mark_read();
                     }
                     console_panel->render();
                 } else {

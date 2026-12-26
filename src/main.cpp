@@ -15,6 +15,9 @@
     #include <GLFW/glfw3native.h>
     #include <windows.h>
     #include <dwmapi.h>
+    #include <fcntl.h>
+    #include <io.h>
+    #include <cstdio>
     #pragma comment(lib, "dwmapi.lib")
 #endif
 
@@ -24,6 +27,7 @@
 
 /* Panel implementations */
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/app_context.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
@@ -32,12 +36,46 @@
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
-#include <aw/spoofiq/config/config_manager.hpp>
 
     namespace {
     void glfw_error_callback(int error, const char* description) {
         std::cerr << "GLFW Error " << error << ": " << description << "\n";
     }
+
+#ifdef _WIN32
+    /* The executable is linked with /SUBSYSTEM:WINDOWS. Started from cmd.exe or
+       PowerShell it has no standard streams there, so --cli would print nothing.
+       Attach to the console of the parent process and point stdout and stderr at
+       it before anything is printed. */
+    void attach_parent_console() {
+        if (!AttachConsole(ATTACH_PARENT_PROCESS)) {
+            return;  // no parent console (started from Explorer): nothing to print to
+        }
+        const HANDLE console = CreateFileW(L"CONOUT$", GENERIC_WRITE | GENERIC_READ,
+                                           FILE_SHARE_WRITE | FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                           FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (console == INVALID_HANDLE_VALUE) {
+            return;
+        }
+
+        /* The C runtime writes stdout and stderr through descriptors 1 and 2: give them the
+           console. std::cout and std::cerr follow, they are synced with the C streams. */
+        const int descriptor = _open_osfhandle(reinterpret_cast<intptr_t>(console), _O_TEXT);
+        if (descriptor == -1) {
+            CloseHandle(console);
+            return;
+        }
+        SetStdHandle(STD_OUTPUT_HANDLE, console);
+        SetStdHandle(STD_ERROR_HANDLE, console);
+        _dup2(descriptor, _fileno(stdout));
+        _dup2(descriptor, _fileno(stderr));
+        _close(descriptor);
+        clearerr(stdout);
+        clearerr(stderr);
+        std::cout.clear();
+        std::cerr.clear();
+    }
+#endif
 
     void set_window_icon(GLFWwindow* window) {
 #ifdef _WIN32
@@ -122,6 +160,14 @@
 } // namespace
 
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+    /* Before the first line of output: --cli, --help and --version all print to
+       the console of whoever started us, and this executable has none of its own. */
+    if (argc > 1) {
+        attach_parent_console();
+    }
+#endif
+
     // Check for --help first
     if (aw::spoofiq::cli::is_help_requested(argc, argv)) {
         aw::spoofiq::cli::print_help(argv[0]);
@@ -137,35 +183,9 @@ int main(int argc, char* argv[]) {
     // Initialize logger early for both CLI and GUI modes
     aw::spoofiq::Logger::init();
 
-    /* Check for CLI mode */
+    /* Check for CLI mode: from parsing to the exit code, it all lives in cli::run_cli_main */
     if (aw::spoofiq::cli::is_cli_mode(argc, argv)) {
-        // Parse CLI arguments
-        auto cli_result = aw::spoofiq::cli::parse_cli_args(argc, argv);
-        if (!cli_result) {
-            std::cerr << "CLI Error: " << cli_result.error() << "\n";
-            aw::spoofiq::Logger::error("CLI Parse Error: {}", cli_result.error());
-            return 1;
-        }
-
-        // Load application settings (for presets)
-        auto settings_result = aw::spoofiq::ConfigManager::load();
-        if (!settings_result) {
-            std::cerr << "Config Error: " << settings_result.error() << "\n";
-            aw::spoofiq::Logger::error("Config Load Error: {}", settings_result.error());
-            return 1;
-        }
-
-        // Initialize event bus and task executor
-        aw::spoofiq::EventBusManager::init();
-        aw::spoofiq::proc::TaskExecutor::init();
-
-        // Run CLI
-        int exit_code = aw::spoofiq::cli::run_cli(*cli_result, *settings_result);
-
-        // Shutdown task executor
-        aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000));
-
-        return exit_code;
+        return aw::spoofiq::cli::run_cli_main(argc, argv);
     }
 
     /* Initialize GLFW */
@@ -211,23 +231,22 @@ int main(int argc, char* argv[]) {
     /* Initialize task executor */
     aw::spoofiq::proc::TaskExecutor::init();
 
-    /* Load application settings */
-    auto settings_result = aw::spoofiq::ConfigManager::load();
+    /* Load application settings: one object, shared by every panel */
+    aw::spoofiq::ui::AppContext app_context;
+    const std::string theme_name = app_context.settings().theme;
     bool dark_mode = true;  // Default to dark
-    std::string theme_name = "Dark";
-    if (settings_result) {
-        dark_mode = (settings_result->theme != "Light");
-        theme_name = settings_result->theme;
+    if (theme_name == "Light") {
+        dark_mode = false;
     }
 
     /* Application registry */
     aw::spoofiq ::PanelRegistry registry;
 
     /* Register panels */
-    registry.register_panel(std::make_shared<aw::spoofiq::ui::BatchSpooferPanel>());
-    registry.register_panel(std::make_shared<aw::spoofiq::ui::PresetsPanel>());
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::BatchSpooferPanel>(app_context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::PresetsPanel>(app_context));
     registry.register_panel(std::make_shared<aw::spoofiq::ui::ConsolePanel>());
-    registry.register_panel(std::make_shared<aw::spoofiq::ui::AppearancePanel>());
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::AppearancePanel>(app_context));
 
     /* UI root */
     aw::spoofiq ::UiRoot ui_root(registry);
@@ -294,8 +313,10 @@ int main(int argc, char* argv[]) {
         glfwSwapBuffers(window);
     }
 
-    /* Graceful shutdown: wait for pending tasks (5s timeout) */
-    aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000));
+    /* Graceful shutdown: a running batch stops after its current file; wait for it (5s timeout) */
+    if (!aw::spoofiq::proc::TaskExecutor::shutdown(std::chrono::milliseconds(5000))) {
+        std::cerr << "Warning: a background task did not finish within 5 seconds\n";
+    }
 
     /* Cleanup */
     ImGui_ImplOpenGL3_Shutdown();

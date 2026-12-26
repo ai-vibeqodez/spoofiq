@@ -3,17 +3,21 @@
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/base_sink.h>
+#include <atomic>
+#include <deque>
 #include <memory>
-#include <vector>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace aw::spoofiq {
 
+/// Keeps the last log lines for the UI. Every method may be called from any thread.
 class ImGuiConsoleSink : public spdlog::sinks::base_sink<std::mutex> {
 public:
     ImGuiConsoleSink();
-    std::vector<std::string> get_logs() const;
+    /// Copy of the buffered lines, oldest first. Returns a copy on purpose: the buffer is written from pool threads.
+    std::vector<std::string> get_logs();
     void clear_logs();
 
 protected:
@@ -22,14 +26,34 @@ protected:
 
 private:
     static constexpr size_t MAX_LOGS = 1000;
-    std::vector<std::string> logs_;
+    std::deque<std::string> logs_;  // guarded by the base sink's mutex, like every sink_it_ call
+};
+
+/// Mirrors the log lines onto stdout (info) or stderr (warnings and errors)
+/// while it is enabled. It is off by default; `--cli` enables it, because
+/// without a window this is the only output. Every method may be called from any thread.
+class ConsoleLogSink : public spdlog::sinks::base_sink<std::mutex> {
+public:
+    void enable(bool on) noexcept { enabled_.store(on, std::memory_order_relaxed); }
+
+protected:
+    void sink_it_(const spdlog::details::log_msg& msg) override;
+    void flush_() override;
+
+private:
+    std::atomic<bool> enabled_{false};
 };
 
 class Logger {
 public:
+    /// Creates the logger if it does not exist yet. Optional: any other call creates it too, from any thread.
     static void init();
     static std::shared_ptr<spdlog::logger> get();
     static std::shared_ptr<ImGuiConsoleSink> console_sink();
+
+    /// Also prints every log line on stdout (info) or stderr (warnings and
+    /// errors). Off by default; the CLI mode turns it on. Safe at any time.
+    static void enable_console_output(bool on = true) noexcept;
     
     // Convenience functions
     template <typename... Args>
@@ -59,10 +83,6 @@ public:
             logger->debug(fmt, std::forward<Args>(args)...);
         }
     }
-
-private:
-    static std::shared_ptr<spdlog::logger> logger_;
-    static std::shared_ptr<ImGuiConsoleSink> console_sink_;
 };
 
 } // namespace aw::spoofiq
