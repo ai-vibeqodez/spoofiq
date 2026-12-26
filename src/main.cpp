@@ -11,14 +11,14 @@
 #include <vector>
 
 #ifdef _WIN32
-    #define GLFW_EXPOSE_NATIVE_WIN32
-    #include <GLFW/glfw3native.h>
-    #include <windows.h>
-    #include <dwmapi.h>
-    #include <fcntl.h>
-    #include <io.h>
-    #include <cstdio>
-    #pragma comment(lib, "dwmapi.lib")
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#include <windows.h>
+#include <dwmapi.h>
+#include <fcntl.h>
+#include <io.h>
+#include <cstdio>
+#pragma comment(lib, "dwmapi.lib")
 #endif
 
 /* CLI mode */
@@ -38,126 +38,125 @@
 #include <aw/spoofiq/core/events.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
 
-    namespace {
-    void glfw_error_callback(int error, const char* description) {
-        std::cerr << "GLFW Error " << error << ": " << description << "\n";
-    }
+namespace {
+void glfw_error_callback(int error, const char* description) {
+    std::cerr << "GLFW Error " << error << ": " << description << "\n";
+}
 
 #ifdef _WIN32
-    /* The executable is linked with /SUBSYSTEM:WINDOWS. Started from cmd.exe or
+/* The executable is linked with /SUBSYSTEM:WINDOWS. Started from cmd.exe or
        PowerShell it has no standard streams there, so --cli would print nothing.
        Attach to the console of the parent process and point stdout and stderr at
        it before anything is printed. */
-    void attach_parent_console() {
-        if (!AttachConsole(ATTACH_PARENT_PROCESS)) {
-            return;  // no parent console (started from Explorer): nothing to print to
-        }
-        const HANDLE console = CreateFileW(L"CONOUT$", GENERIC_WRITE | GENERIC_READ,
-                                           FILE_SHARE_WRITE | FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                           FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (console == INVALID_HANDLE_VALUE) {
-            return;
-        }
+void attach_parent_console() {
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) {
+        return; // no parent console (started from Explorer): nothing to print to
+    }
+    const HANDLE console = CreateFileW(L"CONOUT$", GENERIC_WRITE | GENERIC_READ, FILE_SHARE_WRITE | FILE_SHARE_READ,
+                                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (console == INVALID_HANDLE_VALUE) {
+        return;
+    }
 
-        /* The C runtime writes stdout and stderr through descriptors 1 and 2: give them the
+    /* The C runtime writes stdout and stderr through descriptors 1 and 2: give them the
            console. std::cout and std::cerr follow, they are synced with the C streams. */
-        const int descriptor = _open_osfhandle(reinterpret_cast<intptr_t>(console), _O_TEXT);
-        if (descriptor == -1) {
-            CloseHandle(console);
-            return;
-        }
-        SetStdHandle(STD_OUTPUT_HANDLE, console);
-        SetStdHandle(STD_ERROR_HANDLE, console);
-        _dup2(descriptor, _fileno(stdout));
-        _dup2(descriptor, _fileno(stderr));
-        _close(descriptor);
-        clearerr(stdout);
-        clearerr(stderr);
-        std::cout.clear();
-        std::cerr.clear();
+    const int descriptor = _open_osfhandle(reinterpret_cast<intptr_t>(console), _O_TEXT);
+    if (descriptor == -1) {
+        CloseHandle(console);
+        return;
     }
+    SetStdHandle(STD_OUTPUT_HANDLE, console);
+    SetStdHandle(STD_ERROR_HANDLE, console);
+    _dup2(descriptor, _fileno(stdout));
+    _dup2(descriptor, _fileno(stderr));
+    _close(descriptor);
+    clearerr(stdout);
+    clearerr(stderr);
+    std::cout.clear();
+    std::cerr.clear();
+}
 #endif
 
-    void set_window_icon(GLFWwindow* window) {
+void set_window_icon(GLFWwindow* window) {
 #ifdef _WIN32
-        /* On Windows, retrieve the application icon from the executable
+    /* On Windows, retrieve the application icon from the executable
            and assign it to the window for title bar and taskbar display. */
-        HWND hwnd = glfwGetWin32Window(window);
-        if (hwnd) {
-            HICON icon = LoadIconW(GetModuleHandleW(nullptr), L"IDI_ICON1");
-            if (icon) {
-                SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
-                SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon));
-            }
+    HWND hwnd = glfwGetWin32Window(window);
+    if (hwnd) {
+        HICON icon = LoadIconW(GetModuleHandleW(nullptr), L"IDI_ICON1");
+        if (icon) {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon));
         }
+    }
 #else
-        /* On other platforms, icon handling is platform-specific or not critical.
+    /* On other platforms, icon handling is platform-specific or not critical.
            GLFW will use platform defaults. */
-        (void)window;
+    (void)window;
 #endif
-    }
+}
 
-    void update_titlebar_theme(GLFWwindow* window, const std::string& theme_name) {
+void update_titlebar_theme(GLFWwindow* window, const std::string& theme_name) {
 #ifdef _WIN32
-        HWND hwnd = glfwGetWin32Window(window);
-        if (!hwnd) return;
+    HWND hwnd = glfwGetWin32Window(window);
+    if (!hwnd) return;
 
-        /* Determine if theme is dark mode */
-        BOOL dark_mode = (theme_name != "Light");
+    /* Determine if theme is dark mode */
+    BOOL dark_mode = (theme_name != "Light");
 
-        /* The size parameters are DWORDs and sizeof is a size_t: without the cast /W4 reports
+    /* The size parameters are DWORDs and sizeof is a size_t: without the cast /W4 reports
            the narrowing, which is an error now that warnings are (CODE-19). */
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, static_cast<DWORD>(sizeof(dark_mode)));
+    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, static_cast<DWORD>(sizeof(dark_mode)));
 
-        /* Set caption color based on theme */
-        COLORREF caption_color;
-        if (theme_name == "Dark") {
-            caption_color = RGB(0x0A, 0x0D, 0x12);  // #0A0D12
-        } else if (theme_name == "Midnight") {
-            caption_color = RGB(0x05, 0x07, 0x0C);  // #05070C
-        } else { /* Light */
-            caption_color = RGB(0xFF, 0xFF, 0xFF);  // #FFFFFF
-        }
+    /* Set caption color based on theme */
+    COLORREF caption_color;
+    if (theme_name == "Dark") {
+        caption_color = RGB(0x0A, 0x0D, 0x12); // #0A0D12
+    } else if (theme_name == "Midnight") {
+        caption_color = RGB(0x05, 0x07, 0x0C); // #05070C
+    } else {                                   /* Light */
+        caption_color = RGB(0xFF, 0xFF, 0xFF); // #FFFFFF
+    }
 
-        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, static_cast<DWORD>(sizeof(caption_color)));
+    DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, static_cast<DWORD>(sizeof(caption_color)));
 #else
-        (void)window;
-        (void)theme_name;
+    (void)window;
+    (void)theme_name;
 #endif
+}
+
+void setup_imgui_style(bool dark_mode) {
+    if (dark_mode) {
+        ImGui::StyleColorsDark();
+    } else {
+        ImGui::StyleColorsLight();
     }
 
-    void setup_imgui_style(bool dark_mode) {
-        if (dark_mode) {
-            ImGui::StyleColorsDark();
-        } else {
-            ImGui::StyleColorsLight();
-        }
+    /* Apply design_sense: dark tonal palette with rounded geometry */
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding = 8.0f;
+    style.FrameRounding = 999.0f; // Pill-shaped buttons
+    style.ScrollbarRounding = 999.0f;
+    style.GrabRounding = 999.0f;
+    style.TabRounding = 4.0f;
 
-        /* Apply design_sense: dark tonal palette with rounded geometry */
-        ImGuiStyle& style = ImGui::GetStyle();
-        style.WindowRounding = 8.0f;
-        style.FrameRounding = 999.0f; // Pill-shaped buttons
-        style.ScrollbarRounding = 999.0f;
-        style.GrabRounding = 999.0f;
-        style.TabRounding = 4.0f;
-
-        if (dark_mode) {
-            ImVec4* colors = style.Colors;
-            colors[ImGuiCol_WindowBg] = ImVec4(0.04f, 0.05f, 0.07f, 1.00f);       // #0A0D12
-            colors[ImGuiCol_ChildBg] = ImVec4(0.06f, 0.08f, 0.11f, 1.00f);        // #0F131C
-            colors[ImGuiCol_FrameBg] = ImVec4(0.09f, 0.11f, 0.17f, 1.00f);        // #161D2B
-            colors[ImGuiCol_FrameBgHovered] = ImVec4(0.12f, 0.16f, 0.21f, 1.00f); // #1E2636
-            colors[ImGuiCol_FrameBgActive] = ImVec4(0.22f, 0.74f, 0.97f, 0.30f);  // Accent #38BDF8
-            colors[ImGuiCol_TitleBg] = ImVec4(0.02f, 0.03f, 0.05f, 1.00f);        // #05070C
-            colors[ImGuiCol_TitleBgActive] = ImVec4(0.04f, 0.05f, 0.07f, 1.00f);  // #0A0D12
-            colors[ImGuiCol_Button] = ImVec4(0.22f, 0.74f, 0.97f, 0.40f);         // Accent
-            colors[ImGuiCol_ButtonHovered] = ImVec4(0.22f, 0.74f, 0.97f, 0.60f);
-            colors[ImGuiCol_ButtonActive] = ImVec4(0.22f, 0.74f, 0.97f, 0.80f);
-            colors[ImGuiCol_Header] = ImVec4(0.22f, 0.74f, 0.97f, 0.30f);
-            colors[ImGuiCol_HeaderHovered] = ImVec4(0.22f, 0.74f, 0.97f, 0.50f);
-            colors[ImGuiCol_HeaderActive] = ImVec4(0.22f, 0.74f, 0.97f, 0.70f);
-        }
+    if (dark_mode) {
+        ImVec4* colors = style.Colors;
+        colors[ImGuiCol_WindowBg] = ImVec4(0.04f, 0.05f, 0.07f, 1.00f);       // #0A0D12
+        colors[ImGuiCol_ChildBg] = ImVec4(0.06f, 0.08f, 0.11f, 1.00f);        // #0F131C
+        colors[ImGuiCol_FrameBg] = ImVec4(0.09f, 0.11f, 0.17f, 1.00f);        // #161D2B
+        colors[ImGuiCol_FrameBgHovered] = ImVec4(0.12f, 0.16f, 0.21f, 1.00f); // #1E2636
+        colors[ImGuiCol_FrameBgActive] = ImVec4(0.22f, 0.74f, 0.97f, 0.30f);  // Accent #38BDF8
+        colors[ImGuiCol_TitleBg] = ImVec4(0.02f, 0.03f, 0.05f, 1.00f);        // #05070C
+        colors[ImGuiCol_TitleBgActive] = ImVec4(0.04f, 0.05f, 0.07f, 1.00f);  // #0A0D12
+        colors[ImGuiCol_Button] = ImVec4(0.22f, 0.74f, 0.97f, 0.40f);         // Accent
+        colors[ImGuiCol_ButtonHovered] = ImVec4(0.22f, 0.74f, 0.97f, 0.60f);
+        colors[ImGuiCol_ButtonActive] = ImVec4(0.22f, 0.74f, 0.97f, 0.80f);
+        colors[ImGuiCol_Header] = ImVec4(0.22f, 0.74f, 0.97f, 0.30f);
+        colors[ImGuiCol_HeaderHovered] = ImVec4(0.22f, 0.74f, 0.97f, 0.50f);
+        colors[ImGuiCol_HeaderActive] = ImVec4(0.22f, 0.74f, 0.97f, 0.70f);
     }
+}
 
 } // namespace
 
@@ -236,7 +235,7 @@ int main(int argc, char* argv[]) {
     /* Load application settings: one object, shared by every panel */
     aw::spoofiq::ui::AppContext app_context;
     const std::string theme_name = app_context.settings().theme;
-    bool dark_mode = true;  // Default to dark
+    bool dark_mode = true; // Default to dark
     if (theme_name == "Light") {
         dark_mode = false;
     }
@@ -265,7 +264,6 @@ int main(int argc, char* argv[]) {
             update_titlebar_theme(window, event.theme_name);
             co_return;
         });
-
 
 #ifndef NDEBUG
     bool show_style_editor = false;

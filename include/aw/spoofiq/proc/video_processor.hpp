@@ -18,12 +18,10 @@ public:
      * Process a single video: inject metadata → save as MP4/MOV.
      * (Stub - implementation in Alpha 3 when TagLib is integrated)
      */
-    static std::expected<std::filesystem::path, std::string> 
-    process(
-        const std::filesystem::path& input_path,
-        const std::filesystem::path& output_dir,
-        const core::VideoMetadata& metadata,
-        int output_index);
+    static std::expected<std::filesystem::path, std::string> process(const std::filesystem::path& input_path,
+                                                                     const std::filesystem::path& output_dir,
+                                                                     const core::VideoMetadata& metadata,
+                                                                     int output_index);
 };
 
 } // namespace aw::spoofiq::proc

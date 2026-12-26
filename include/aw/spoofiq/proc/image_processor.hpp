@@ -14,12 +14,9 @@ public:
         is upright and says Orientation 1; a JPEG source keeps its ICC profile.
         `jpeg_quality` is the encoder quality (1-100, clamped). The file is written through
         a temporary file, so a failed write leaves no partial JPEG behind. */
-    static std::expected<void, std::string> process(
-        const std::filesystem::path& input,
-        const std::filesystem::path& output,
-        const core::ExifData& exif_data,
-        int jpeg_quality = 95
-    );
+    static std::expected<void, std::string> process(const std::filesystem::path& input,
+                                                    const std::filesystem::path& output,
+                                                    const core::ExifData& exif_data, int jpeg_quality = 95);
 };
 
 } // namespace aw::spoofiq::proc

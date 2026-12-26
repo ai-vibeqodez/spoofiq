@@ -43,9 +43,7 @@ public:
         REQUIRE(out.good());
     }
 
-    [[nodiscard]] aw::spoofiq::ConfigLoadResult load() const {
-        return ConfigManager::load();
-    }
+    [[nodiscard]] aw::spoofiq::ConfigLoadResult load() const { return ConfigManager::load(); }
 
 private:
     TempDir dir_{"config"};
@@ -155,7 +153,8 @@ TEST_CASE("A bad preset field is reported and the rest of the preset is kept", "
 
 TEST_CASE("Presets that are not objects, or have no id, are skipped and reported", "[config][load]") {
     ConfigFile config;
-    config.write(R"({ "presets": [ 1, "text", null, { "name": "No id" }, { "id": "", "name": "Empty id" }, { "id": "keep", "name": "Kept" } ] })");
+    config.write(
+        R"({ "presets": [ 1, "text", null, { "name": "No id" }, { "id": "", "name": "Empty id" }, { "id": "keep", "name": "Kept" } ] })");
 
     const auto result = config.load();
     const AppSettings& settings = result.settings;
@@ -220,8 +219,8 @@ TEST_CASE("The keys of the removed options in an old config are ignored", "[conf
     /* And they are not written back by a save. */
     REQUIRE(ConfigManager::save(settings));
     const auto json = aw::spoofiq::tests::support::read_json(config.path());
-    for (const char* const key : {"use_current_time", "custom_datetime", "shift_timestamp_per_file",
-                                  "shift_seconds", "embed_gps", "randomize_gps", "gps_radius_meters"}) {
+    for (const char* const key : {"use_current_time", "custom_datetime", "shift_timestamp_per_file", "shift_seconds",
+                                  "embed_gps", "randomize_gps", "gps_radius_meters"}) {
         CHECK_FALSE(json.contains(key));
     }
     CHECK(json.contains("theme"));
@@ -251,7 +250,7 @@ TEST_CASE("from_json never throws on malformed input", "[config][load]") {
     const AppSettings settings = settings_json.get<AppSettings>();
     CHECK(settings.manual_start_index == 1);
     CHECK(settings.ui_scale == 1.0f);
-    CHECK(settings.presets.size() == 4);  // not an array: the built-in ones
+    CHECK(settings.presets.size() == 4); // not an array: the built-in ones
 
     const json preset_json = json::parse(R"({ "id": "x", "iso": "fifty", "model": false })");
     REQUIRE_NOTHROW(preset_json.get<DevicePreset>());
@@ -282,17 +281,16 @@ TEST_CASE("save replaces the file and leaves no temporary file", "[config][save]
    it does not cost the settings that are already there. */
 TEST_CASE("save reports a failed write and never destroys the previous config", "[config][save]") {
     ConfigFile config;
-    AppSettings settings = config.load().settings;  // the first run wrote the defaults
+    AppSettings settings = config.load().settings; // the first run wrote the defaults
     REQUIRE(config.exists());
-    const auto size_before = fs::file_size(config.path());
-    settings.theme = "Light";  // what a panel saves
+    settings.theme = "Light"; // what a panel saves
 
     SECTION("The temporary file cannot be opened") {
         fs::create_directory(config.temp_path());
         const auto saved = ConfigManager::save(settings);
         REQUIRE_FALSE(saved);
         CHECK(saved.error().contains("Failed to open"));
-        CHECK(fs::is_directory(config.temp_path()));  // not ours: left alone
+        CHECK(fs::is_directory(config.temp_path())); // not ours: left alone
     }
 
     SECTION("The config file cannot be replaced") {
@@ -302,12 +300,13 @@ TEST_CASE("save reports a failed write and never destroys the previous config", 
         REQUIRE_FALSE(saved);
         CHECK(saved.error().contains("Could not replace the config file"));
         CHECK(fs::is_directory(config.path()));
-        CHECK_FALSE(fs::exists(config.temp_path()));  // what this call wrote is removed again
+        CHECK_FALSE(fs::exists(config.temp_path())); // what this call wrote is removed again
     }
 
 #if !defined(_WIN32)
     SECTION("The disk is full: a write the file system refuses is an error, not a short file") {
-        const aw::spoofiq::tests::support::FileSizeLimit limit(200);  // the file is a few kilobytes
+        const auto size_before = fs::file_size(config.path());
+        const aw::spoofiq::tests::support::FileSizeLimit limit(200); // the file is a few kilobytes
         const auto saved = ConfigManager::save(settings);
         REQUIRE_FALSE(saved);
         CHECK(saved.error().contains("Could not write the config file"));

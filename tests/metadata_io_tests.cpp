@@ -25,9 +25,18 @@ namespace {
    ExifData the way BatchOrchestrator::process_file does. */
 ExifData default_preset_exif() {
     const aw::spoofiq::DevicePreset preset{
-        "iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max",
-        "iOS 18.1", "Main: \xC6\x92/1.78 mm; Ultra Wide: \xC6\x92/2.2 mm; Telephoto: \xC6\x92/2.8 mm",
-        6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090};
+        "iphone_16_pro_max",
+        "iPhone 16 Pro Max",
+        "Apple",
+        "iPhone 16 Pro Max",
+        "iOS 18.1",
+        "Main: \xC6\x92/1.78 mm; Ultra Wide: \xC6\x92/2.2 mm; Telephoto: \xC6\x92/2.8 mm",
+        6.77f,
+        24.0f,
+        1.78f,
+        50,
+        37.3349,
+        -122.0090};
     ExifData exif;
     exif.make = preset.make;
     exif.model = preset.model;
@@ -465,8 +474,8 @@ std::vector<std::uint8_t> skeleton(std::uint8_t components, bool with_jfif = tru
         jpeg.insert(jpeg.end(), bytes.begin(), bytes.end());
     };
     if (with_jfif) {
-        append({0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x02, 0x00,
-                0x00, 0x01, 0x00, 0x01, 0x00, 0x00});
+        append(
+            {0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x02, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00});
     }
     append({0xFF, 0xC0, 0x00, static_cast<std::uint8_t>(8 + 3 * components), 0x08, 0x00, 0x01, 0x00, 0x01, components});
     for (std::uint8_t component = 1; component <= components; ++component) {
@@ -482,8 +491,8 @@ std::vector<std::uint8_t> skeleton(std::uint8_t components, bool with_jfif = tru
 
 constexpr std::size_t APP0_END = 20; /* first byte behind the JFIF segment */
 const std::vector<std::uint8_t> JFIF_JPEG = skeleton(1);
-const std::vector<std::uint8_t> JFIF_SEGMENT(
-    JFIF_JPEG.begin() + 2, JFIF_JPEG.begin() + static_cast<std::ptrdiff_t>(APP0_END));
+const std::vector<std::uint8_t> JFIF_SEGMENT(JFIF_JPEG.begin() + 2,
+                                             JFIF_JPEG.begin() + static_cast<std::ptrdiff_t>(APP0_END));
 
 /* SOI and everything behind the JFIF segment. */
 std::vector<std::uint8_t> without_jfif(const std::vector<std::uint8_t>& jpeg) {
@@ -590,14 +599,14 @@ TEST_CASE("An ICC profile goes into APP2 segments behind JFIF and EXIF and comes
             CHECK(payload[12] == sequence);
             CHECK(payload[13] == segments.size() - 3); /* the chunks announce their own number */
         }
-        CHECK(index > 2); /* at least one chunk */
+        CHECK(index > 2);                      /* at least one chunk */
         CHECK(segments[index].marker == 0xC0); /* then the image itself */
         return index - 2;
     };
 
     SECTION("EXIF first, then the profile") {
-        const std::vector<std::uint8_t> jpeg = MetadataIO::inject_icc_profile(
-            MetadataIO::inject_exif_into_jpeg(skeleton(3), blob), profile);
+        const std::vector<std::uint8_t> jpeg =
+            MetadataIO::inject_icc_profile(MetadataIO::inject_exif_into_jpeg(skeleton(3), blob), profile);
         CHECK(check_layout(jpeg) == 2);
         const JpegMetadata metadata = MetadataIO::read_jpeg_metadata(jpeg);
         CHECK(metadata.icc_profile == profile);
@@ -605,15 +614,15 @@ TEST_CASE("An ICC profile goes into APP2 segments behind JFIF and EXIF and comes
     }
 
     SECTION("the other way round gives the same layout") {
-        const std::vector<std::uint8_t> jpeg = MetadataIO::inject_exif_into_jpeg(
-            MetadataIO::inject_icc_profile(skeleton(3), profile), blob);
+        const std::vector<std::uint8_t> jpeg =
+            MetadataIO::inject_exif_into_jpeg(MetadataIO::inject_icc_profile(skeleton(3), profile), blob);
         CHECK(check_layout(jpeg) == 2);
         CHECK(MetadataIO::read_jpeg_metadata(jpeg).icc_profile == profile);
     }
 
     SECTION("a profile that is already there is replaced, not appended") {
-        const std::vector<std::uint8_t> first = MetadataIO::inject_icc_profile(
-            MetadataIO::inject_exif_into_jpeg(skeleton(3), blob), profile);
+        const std::vector<std::uint8_t> first =
+            MetadataIO::inject_icc_profile(MetadataIO::inject_exif_into_jpeg(skeleton(3), blob), profile);
         const std::vector<std::uint8_t> other(500, 0xAB);
         const std::vector<std::uint8_t> second = MetadataIO::inject_icc_profile(first, other);
         CHECK(check_layout(second) == 1);
@@ -644,12 +653,12 @@ TEST_CASE("read_jpeg_metadata finds the orientation and the profile and survives
         CHECK(MetadataIO::read_jpeg_metadata(with_orientation(skeleton(3), 5, false)).exif_orientation ==
               Orientation(5));
         CHECK(MetadataIO::read_jpeg_metadata(skeleton(3)).exif_orientation == std::nullopt);
-        CHECK(MetadataIO::read_jpeg_metadata(with_ifd0_entry(skeleton(3), TAG_MAKE, TIFF_SHORT, 1, 1))
-                  .exif_orientation == std::nullopt);
+        CHECK(
+            MetadataIO::read_jpeg_metadata(with_ifd0_entry(skeleton(3), TAG_MAKE, TIFF_SHORT, 1, 1)).exif_orientation ==
+            std::nullopt);
         /* a directory that points beyond the block */
         const std::vector<std::uint8_t> far_away = with_segment_after_soi(
-            skeleton(3), 0xE1,
-            {'E', 'x', 'i', 'f', 0, 0, 'I', 'I', 42, 0, 0xFF, 0xFF, 0xFF, 0xFF});
+            skeleton(3), 0xE1, {'E', 'x', 'i', 'f', 0, 0, 'I', 'I', 42, 0, 0xFF, 0xFF, 0xFF, 0xFF});
         CHECK(MetadataIO::read_jpeg_metadata(far_away).exif_orientation == std::nullopt);
         CHECK(MetadataIO::read_jpeg_metadata({}).exif_orientation == std::nullopt);
     }
@@ -693,8 +702,7 @@ TEST_CASE("read_jpeg_metadata finds the orientation and the profile and survives
     }
 
     SECTION("truncated and mutated headers never crash") {
-        const std::vector<std::uint8_t> full =
-            with_icc_profile(with_orientation(skeleton(3), 6), profile, 400);
+        const std::vector<std::uint8_t> full = with_icc_profile(with_orientation(skeleton(3), 6), profile, 400);
         /* every prefix */
         for (std::size_t length = 0; length <= full.size(); ++length) {
             const std::vector<std::uint8_t> prefix(full.begin(), full.begin() + static_cast<std::ptrdiff_t>(length));

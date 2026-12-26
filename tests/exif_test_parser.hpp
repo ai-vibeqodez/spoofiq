@@ -189,7 +189,8 @@ public:
     }
 
 private:
-    explicit ExifReader(std::span<const std::uint8_t> tiff) : tiff_(tiff) {
+    explicit ExifReader(std::span<const std::uint8_t> tiff)
+        : tiff_(tiff) {
         if (tiff_.size() < 8 || !((tiff_[0] == 'I' && tiff_[1] == 'I') || (tiff_[0] == 'M' && tiff_[1] == 'M'))) {
             throw std::runtime_error("not a TIFF block");
         }
@@ -259,11 +260,9 @@ inline bool has_prefix(std::span<const std::uint8_t> payload, const char* prefix
 }
 
 /* Payloads of every APPn segment that starts with `prefix`, in file order. */
-inline std::vector<std::span<const std::uint8_t>> app_payloads(
-    std::span<const std::uint8_t> jpeg,
-    std::uint8_t app_marker,
-    const char* prefix,
-    std::size_t prefix_length) {
+inline std::vector<std::span<const std::uint8_t>> app_payloads(std::span<const std::uint8_t> jpeg,
+                                                               std::uint8_t app_marker, const char* prefix,
+                                                               std::size_t prefix_length) {
     std::vector<std::span<const std::uint8_t>> payloads;
     for (const Segment& segment : jpeg_segments(jpeg)) {
         if (segment.marker == app_marker && has_prefix(segment.payload, prefix, prefix_length)) {
@@ -294,10 +293,8 @@ inline void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value, bool
 }
 
 /* The same JPEG with one more marker segment right after SOI. */
-inline std::vector<std::uint8_t> with_segment_after_soi(
-    const std::vector<std::uint8_t>& jpeg,
-    std::uint8_t marker,
-    const std::vector<std::uint8_t>& payload) {
+inline std::vector<std::uint8_t> with_segment_after_soi(const std::vector<std::uint8_t>& jpeg, std::uint8_t marker,
+                                                        const std::vector<std::uint8_t>& payload) {
     std::vector<std::uint8_t> out(jpeg.begin(), jpeg.begin() + 2);
     out.push_back(0xFF);
     out.push_back(marker);
@@ -308,13 +305,9 @@ inline std::vector<std::uint8_t> with_segment_after_soi(
 }
 
 /* A JPEG whose only EXIF is an IFD0 with one entry of the given shape. */
-inline std::vector<std::uint8_t> with_ifd0_entry(
-    const std::vector<std::uint8_t>& jpeg,
-    std::uint16_t tag,
-    std::uint16_t type,
-    std::uint32_t count,
-    std::uint32_t value,
-    bool little_endian = true) {
+inline std::vector<std::uint8_t> with_ifd0_entry(const std::vector<std::uint8_t>& jpeg, std::uint16_t tag,
+                                                 std::uint16_t type, std::uint32_t count, std::uint32_t value,
+                                                 bool little_endian = true) {
     const std::uint8_t byte_order = static_cast<std::uint8_t>(little_endian ? 'I' : 'M');
     std::vector<std::uint8_t> blob{'E', 'x', 'i', 'f', 0, 0, byte_order, byte_order};
     append_u16(blob, 42, little_endian);
@@ -334,29 +327,22 @@ inline std::vector<std::uint8_t> with_ifd0_entry(
 }
 
 /* A JPEG whose only EXIF is an IFD0 holding nothing but an Orientation tag. */
-inline std::vector<std::uint8_t> with_orientation(
-    const std::vector<std::uint8_t>& jpeg,
-    std::uint16_t orientation,
-    bool little_endian = true) {
+inline std::vector<std::uint8_t> with_orientation(const std::vector<std::uint8_t>& jpeg, std::uint16_t orientation,
+                                                  bool little_endian = true) {
     return with_ifd0_entry(jpeg, TAG_ORIENTATION, TIFF_SHORT, 1, orientation, little_endian);
 }
 
 /* One APP2 "ICC_PROFILE" chunk, right after SOI. */
-inline std::vector<std::uint8_t> with_icc_chunk(
-    const std::vector<std::uint8_t>& jpeg,
-    std::uint8_t sequence,
-    std::uint8_t total,
-    std::span<const std::uint8_t> data) {
+inline std::vector<std::uint8_t> with_icc_chunk(const std::vector<std::uint8_t>& jpeg, std::uint8_t sequence,
+                                                std::uint8_t total, std::span<const std::uint8_t> data) {
     std::vector<std::uint8_t> payload{'I', 'C', 'C', '_', 'P', 'R', 'O', 'F', 'I', 'L', 'E', 0, sequence, total};
     payload.insert(payload.end(), data.begin(), data.end());
     return with_segment_after_soi(jpeg, 0xE2, payload);
 }
 
 /* The same JPEG with `profile` in APP2 "ICC_PROFILE" chunks of at most `chunk_size` bytes. */
-inline std::vector<std::uint8_t> with_icc_profile(
-    const std::vector<std::uint8_t>& jpeg,
-    const std::vector<std::uint8_t>& profile,
-    std::size_t chunk_size) {
+inline std::vector<std::uint8_t> with_icc_profile(const std::vector<std::uint8_t>& jpeg,
+                                                  const std::vector<std::uint8_t>& profile, std::size_t chunk_size) {
     const std::size_t chunks = (profile.size() + chunk_size - 1) / chunk_size;
     std::vector<std::uint8_t> out = jpeg;
     /* Every chunk goes in behind SOI, so add them from the last to the first. */

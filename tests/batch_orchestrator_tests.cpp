@@ -65,7 +65,9 @@ TEST_CASE("Batch numbers its outputs IMG_0001.. in sorted input order", "[batch]
     aw::spoofiq::tests::support::write_image(in / "a.png", 0, Format::png);
     aw::spoofiq::tests::support::write_image(in / "b.bmp", 1, Format::bmp);
     aw::spoofiq::tests::support::write_image(in / "d.jpeg", 3);
-    { std::ofstream(in / "notes.txt") << "not an image"; }
+    {
+        std::ofstream(in / "notes.txt") << "not an image";
+    }
     aw::spoofiq::tests::support::write_image(in / ".hidden.jpg", 9);
     fs::create_directories(in / "sub");
     aw::spoofiq::tests::support::write_image(in / "sub" / "nested.png", 8, Format::png);
@@ -91,20 +93,21 @@ TEST_CASE("Batch numbers its outputs IMG_0001.. in sorted input order", "[batch]
 
     /* Width 20 + tag (see write_image) tells which input each output came from. */
     for (int index = 1; index <= 4; ++index) {
-        const auto size = aw::spoofiq::tests::support::image_size(out / aw::spoofiq::tests::support::output_name(index));
+        const auto size =
+            aw::spoofiq::tests::support::image_size(out / aw::spoofiq::tests::support::output_name(index));
         REQUIRE(size.has_value());
         CHECK(size->first == 20 + (index - 1));
         CHECK(size->second == 24);
     }
     const std::vector<std::string> expected{"IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg", "IMG_0004.jpg"};
-    CHECK(aw::spoofiq::tests::support::list_files(out) == expected);  // no temp file left behind
+    CHECK(aw::spoofiq::tests::support::list_files(out) == expected); // no temp file left behind
     CHECK(BatchOrchestrator::find_next_index(out) == 5);
 }
 
 TEST_CASE("Batch honours the start index", "[batch][orchestrator]") {
     TempDir dir("start_index");
     const fs::path in = dir.path() / "in";
-    const fs::path out = dir.path() / "out";  // the caller creates the output folder (CLI and panel do)
+    const fs::path out = dir.path() / "out"; // the caller creates the output folder (CLI and panel do)
     fs::create_directories(in);
     fs::create_directories(out);
     const auto inputs = make_inputs(in, 3);
@@ -144,7 +147,9 @@ TEST_CASE("A corrupt file fails with an error and leaves no numbering gap", "[ba
     aw::spoofiq::tests::support::write_corrupt_image(in / "broken.jpg");
     aw::spoofiq::tests::support::write_image(in / "c.jpg", 2);
     aw::spoofiq::tests::support::write_image(in / "d.jpg", 3);
-    { std::ofstream(in / "empty.png", std::ios::binary); }  // zero bytes
+    {
+        std::ofstream(in / "empty.png", std::ios::binary);
+    } // zero bytes
 
     const auto inputs = BatchOrchestrator::collect_image_files(in);
     REQUIRE(inputs);
@@ -182,9 +187,9 @@ TEST_CASE("skip_existing leaves an existing IMG_XXXX file alone and writes to th
     write_sentinel(out / "IMG_0003.jpg");
 
     Run run;
-    const auto result = BatchOrchestrator::process_batch(inputs, out, aw::spoofiq::tests::support::test_preset(),
-                                                         Options{.start_index = 1, .skip_existing = true},
-                                                         run.cancel, run.processed);
+    const auto result =
+        BatchOrchestrator::process_batch(inputs, out, aw::spoofiq::tests::support::test_preset(),
+                                         Options{.start_index = 1, .skip_existing = true}, run.cancel, run.processed);
     REQUIRE(result);
     CHECK(result->success_count == 3);
     CHECK(result->error_count == 0);
@@ -211,9 +216,9 @@ TEST_CASE("Without skip_existing an existing IMG_XXXX file is never overwritten"
     write_sentinel(out / "IMG_0002.jpg");
 
     Run run;
-    const auto result = BatchOrchestrator::process_batch(inputs, out, aw::spoofiq::tests::support::test_preset(),
-                                                         Options{.start_index = 1, .skip_existing = false},
-                                                         run.cancel, run.processed);
+    const auto result =
+        BatchOrchestrator::process_batch(inputs, out, aw::spoofiq::tests::support::test_preset(),
+                                         Options{.start_index = 1, .skip_existing = false}, run.cancel, run.processed);
     REQUIRE(result);
     CHECK(result->success_count == 2);
     CHECK(result->error_count == 1);
@@ -235,9 +240,11 @@ TEST_CASE("find_next_index ignores everything that is not exactly IMG_ + four di
     fs::create_directories(out);
     for (const char* name : {"IMG_test.jpg", "IMG_12.jpg", "IMG_0007.jpg", "IMG_0100.JPG", "IMG_00000012.jpg",
                              "IMG_0050.jpg.bak", "XIMG_0099.jpg", "img_0200.jpg", "IMG_-004.jpg", "IMG_000a.jpg"}) {
-        { std::ofstream(out / name) << "x"; }
+        {
+            std::ofstream(out / name) << "x";
+        }
     }
-    fs::create_directories(out / "IMG_0300.jpg");  // a folder with such a name is not an output
+    fs::create_directories(out / "IMG_0300.jpg"); // a folder with such a name is not an output
 
     REQUIRE_NOTHROW(BatchOrchestrator::find_next_index(out));
     CHECK(BatchOrchestrator::find_next_index(out) == 101);
@@ -290,7 +297,8 @@ TEST_CASE("Cancelling mid-batch leaves a valid partial output", "[batch][orchest
     /* IMG_0001 .. IMG_processed, each a complete file in input order, and nothing else. */
     CHECK(aw::spoofiq::tests::support::is_contiguous_output(out, processed));
     for (int index = 1; index <= processed; ++index) {
-        const auto size = aw::spoofiq::tests::support::image_size(out / aw::spoofiq::tests::support::output_name(index));
+        const auto size =
+            aw::spoofiq::tests::support::image_size(out / aw::spoofiq::tests::support::output_name(index));
         REQUIRE(size.has_value());
         CHECK(size->first == 20 + (index - 1));
         CHECK(size->second == 128);
@@ -322,12 +330,12 @@ TEST_CASE("collect_image_files reports a folder it cannot read instead of throwi
     CHECK(message.contains("Cannot read folder"));
 
     aw::spoofiq::tests::support::write_image(dir.path() / "file.jpg", 0);
-    CHECK_FALSE(BatchOrchestrator::collect_image_files(dir.path() / "file.jpg").has_value());  // a file, not a folder
+    CHECK_FALSE(BatchOrchestrator::collect_image_files(dir.path() / "file.jpg").has_value()); // a file, not a folder
     CHECK(BatchOrchestrator::collect_image_files(dir.path() / "file.jpg").error().contains("Cannot read folder"));
 
     /* Extensions match regardless of case; anything else is not an input. */
     CHECK(BatchOrchestrator::is_supported_image("photo.JPG"));
-    CHECK_FALSE(BatchOrchestrator::is_supported_image("photo.TIFF"));  // TIFF cannot be decoded
+    CHECK_FALSE(BatchOrchestrator::is_supported_image("photo.TIFF")); // TIFF cannot be decoded
     CHECK_FALSE(BatchOrchestrator::is_supported_image("photo.gif"));
     CHECK_FALSE(BatchOrchestrator::is_supported_image("photo"));
     CHECK_FALSE(BatchOrchestrator::is_supported_image("archive.zip"));
@@ -343,11 +351,16 @@ TEST_CASE("TIFF files are not inputs, but are reported as unsupported", "[batch]
     fs::create_directories(out);
     aw::spoofiq::tests::support::write_image(in / "a.jpg", 0);
     aw::spoofiq::tests::support::write_image(in / "b.png", 1, Format::png);
-    { std::ofstream(in / "scan.tif", std::ios::binary) << "not really a tiff"; }
-    { std::ofstream(in / "photo.TIFF", std::ios::binary) << "not really a tiff either"; }
+    {
+        std::ofstream(in / "scan.tif", std::ios::binary) << "not really a tiff";
+    }
+    {
+        std::ofstream(in / "photo.TIFF", std::ios::binary) << "not really a tiff either";
+    }
 
     /* The decoder has no TIFF support, so a TIFF is never collected, whatever its content. */
-    CHECK(std::ranges::find(BatchOrchestrator::supported_extensions(), ".tif") == BatchOrchestrator::supported_extensions().end());
+    CHECK(std::ranges::find(BatchOrchestrator::supported_extensions(), ".tif") ==
+          BatchOrchestrator::supported_extensions().end());
     CHECK(BatchOrchestrator::supported_extensions() == std::vector<std::string>{".jpg", ".jpeg", ".png", ".bmp"});
 
     std::vector<fs::path> unsupported;
@@ -357,7 +370,7 @@ TEST_CASE("TIFF files are not inputs, but are reported as unsupported", "[batch]
     CHECK((*inputs)[0].filename() == "a.jpg");
     CHECK((*inputs)[1].filename() == "b.png");
     REQUIRE(unsupported.size() == 2);
-    CHECK(unsupported[0].filename() == "photo.TIFF");  // sorted
+    CHECK(unsupported[0].filename() == "photo.TIFF"); // sorted
     CHECK(unsupported[1].filename() == "scan.tif");
 
     /* Without the out-parameter nothing changes for the caller. */

@@ -15,7 +15,7 @@ public:
     /* `context` owns the settings all panels share; this panel edits them in place. */
     explicit PresetsPanel(AppContext& context);
     ~PresetsPanel() override;
-    
+
     void render() override;
     PanelId id() const override { return PanelId::PresetsDevices; }
     std::string name() const override { return "Presets & Devices"; }
@@ -23,16 +23,16 @@ public:
 private:
     AppContext& context_;
     AppSettings& settings_;
-    
+
     int selected_preset_idx_ = 0;
-    bool unsaved_changes_ = false;  // edits in the editor that are not applied yet
+    bool unsaved_changes_ = false; // edits in the editor that are not applied yet
     bool settings_dirty_ = false;  // the shared settings changed and need saving
-    
+
     DevicePreset edited_preset_{};
-    
+
     void render_preset_list();
     void render_preset_editor();
-    
+
     void create_new_preset();
     void duplicate_current_preset();
     void delete_current_preset();

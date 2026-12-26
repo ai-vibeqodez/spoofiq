@@ -24,7 +24,7 @@
 #include <vector>
 
 #ifndef _WIN32
-    #include <unistd.h>  // geteuid(): root is not stopped by a read-only folder
+#include <unistd.h> // geteuid(): root is not stopped by a read-only folder
 #endif
 
 namespace {
@@ -93,8 +93,12 @@ public:
     /* `spoofiq --cli --path-to-folder <in> --out-dir <out> --preset=iphone_16_pro_max`, before options are appended. */
     [[nodiscard]] Arguments command() const {
         Arguments arguments("spoofiq");
-        arguments.add("--cli").add("--path-to-folder").add(in_.string()).add("--out-dir").add(out_.string()).add(
-            "--preset=iphone_16_pro_max");
+        arguments.add("--cli")
+            .add("--path-to-folder")
+            .add(in_.string())
+            .add("--out-dir")
+            .add(out_.string())
+            .add("--preset=iphone_16_pro_max");
         return arguments;
     }
 
@@ -142,8 +146,8 @@ TEST_CASE("Every documented option parses, and the help lists only options the p
         CHECK(cli::is_known_option(name));
     }
 
-    const std::vector<std::string> documented{"--cli",      "--path-to-folder", "--out-dir", "--preset",
-                                              "--start-index", "--skip-existing", "--report"};
+    const std::vector<std::string> documented{"--cli",         "--path-to-folder", "--out-dir", "--preset",
+                                              "--start-index", "--skip-existing",  "--report"};
     for (const auto& name : documented) {
         INFO(name);
         CHECK(cli::is_known_option(name));
@@ -151,8 +155,8 @@ TEST_CASE("Every documented option parses, and the help lists only options the p
     }
 
     /* The options that did nothing are gone from the parser and from the help. */
-    for (const char* const name : {"--randomize-gps", "--gps-radius", "--custom-datetime", "--shift-timestamp",
-                                   "--shift-seconds"}) {
+    for (const char* const name :
+         {"--randomize-gps", "--gps-radius", "--custom-datetime", "--shift-timestamp", "--shift-seconds"}) {
         INFO(name);
         CHECK_FALSE(cli::is_known_option(name));
         CHECK_FALSE(text.contains(name));
@@ -288,34 +292,50 @@ TEST_CASE("An unknown, repeated, incomplete or invalid option is an error", "[cl
         {"stray argument", {"--cli", "images"}, "Unexpected argument 'images'"},
         {"nothing", {"--cli"}, "Missing required argument: --path-to-folder <path>"},
         {"no output dir", {"--cli", "--path-to-folder", in.string()}, "Missing required argument: --out-dir <path>"},
-        {"no preset", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string()},
+        {"no preset",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string()},
          "Missing required argument: --preset=<preset_id>"},
-        {"given twice", {"--cli", "--path-to-folder", in.string(), "--path-to-folder", in.string(), "--out-dir", out.string(),
-                         "--preset=abc"}, "Option --path-to-folder is given twice"},
-        {"value missing", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--report"},
+        {"given twice",
+         {"--cli", "--path-to-folder", in.string(), "--path-to-folder", in.string(), "--out-dir", out.string(),
+          "--preset=abc"},
+         "Option --path-to-folder is given twice"},
+        {"value missing",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--report"},
          "Missing value for --report"},
-        {"value empty", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset="},
+        {"value empty",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset="},
          "Missing value for --preset"},
-        {"value looks like an option", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                                        "--report", "--skip-existing"}, "Missing value for --report"},
-        {"flag with a value", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                               "--skip-existing=yes"}, "Option --skip-existing does not take a value"},
-        {"input folder missing", {"--cli", "--path-to-folder", (dir.path() / "missing").string(), "--out-dir", out.string(),
-                                  "--preset=abc"}, "Input folder does not exist"},
-        {"input folder is a file", {"--cli", "--path-to-folder", file.string(), "--out-dir", out.string(), "--preset=abc"},
+        {"value looks like an option",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--report",
+          "--skip-existing"},
+         "Missing value for --report"},
+        {"flag with a value",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--skip-existing=yes"},
+         "Option --skip-existing does not take a value"},
+        {"input folder missing",
+         {"--cli", "--path-to-folder", (dir.path() / "missing").string(), "--out-dir", out.string(), "--preset=abc"},
+         "Input folder does not exist"},
+        {"input folder is a file",
+         {"--cli", "--path-to-folder", file.string(), "--out-dir", out.string(), "--preset=abc"},
          "Input path is not a directory"},
-        {"output path is a file", {"--cli", "--path-to-folder", in.string(), "--out-dir", file.string(), "--preset=abc"},
+        {"output path is a file",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", file.string(), "--preset=abc"},
          "Output path is not a directory"},
-        {"start index zero", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                              "--start-index=0"}, "Invalid start index 0"},
-        {"start index too large", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                                   "--start-index=10000"}, "Invalid start index 10000"},
-        {"start index text", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                              "--start-index=abc"}, "Invalid start index abc"},
-        {"start index negative", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                                  "--start-index=-3"}, "Invalid start index -3"},
-        {"start index trailing junk", {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc",
-                                       "--start-index=5x"}, "Invalid start index 5x"},
+        {"start index zero",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--start-index=0"},
+         "Invalid start index 0"},
+        {"start index too large",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--start-index=10000"},
+         "Invalid start index 10000"},
+        {"start index text",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--start-index=abc"},
+         "Invalid start index abc"},
+        {"start index negative",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--start-index=-3"},
+         "Invalid start index -3"},
+        {"start index trailing junk",
+         {"--cli", "--path-to-folder", in.string(), "--out-dir", out.string(), "--preset=abc", "--start-index=5x"},
+         "Invalid start index 5x"},
     };
 
     for (const auto& test : cases) {
@@ -369,7 +389,7 @@ TEST_CASE("A successful run exits 0 and shows the per-file log on stdout", "[cli
     CHECK(run.out.contains("  Successful: 3"));
     CHECK(run.out.contains("  Failed: 0"));
     CHECK(run.err.empty());
-    CHECK_FALSE(run.out.contains("Report written to"));  // no --report given
+    CHECK_FALSE(run.out.contains("Report written to")); // no --report given
 }
 
 TEST_CASE("An unknown preset, a missing folder or an empty folder exits 1 with a message", "[cli][run]") {
@@ -378,18 +398,26 @@ TEST_CASE("An unknown preset, a missing folder or an empty folder exits 1 with a
 
     {
         Arguments arguments("spoofiq");
-        arguments.add("--cli").add("--path-to-folder").add(scenario.in().string()).add("--out-dir").add(
-            scenario.out().string()).add("--preset=no_such_preset");
+        arguments.add("--cli")
+            .add("--path-to-folder")
+            .add(scenario.in().string())
+            .add("--out-dir")
+            .add(scenario.out().string())
+            .add("--preset=no_such_preset");
         const Run run = run_command(arguments);
         CHECK(run.exit_code == 1);
         CHECK(run.err.contains("Unknown preset: no_such_preset"));
-        CHECK(run.err.contains("iphone_16_pro_max"));  // what is available
+        CHECK(run.err.contains("iphone_16_pro_max")); // what is available
         CHECK(aw::spoofiq::tests::support::list_files(scenario.out()).empty());
     }
     {
         Arguments arguments("spoofiq");
-        arguments.add("--cli").add("--path-to-folder").add("/no/such/folder").add("--out-dir").add(
-            scenario.out().string()).add("--preset=iphone_16_pro_max");
+        arguments.add("--cli")
+            .add("--path-to-folder")
+            .add("/no/such/folder")
+            .add("--out-dir")
+            .add(scenario.out().string())
+            .add("--preset=iphone_16_pro_max");
         const Run run = run_command(arguments);
         CHECK(run.exit_code == 1);
         CHECK(run.err.contains("Input folder does not exist"));
@@ -399,8 +427,12 @@ TEST_CASE("An unknown preset, a missing folder or an empty folder exits 1 with a
         const fs::path empty = scenario.in().parent_path() / "empty";
         fs::create_directories(empty);
         Arguments arguments("spoofiq");
-        arguments.add("--cli").add("--path-to-folder").add(empty.string()).add("--out-dir").add(
-            scenario.out().string()).add("--preset=iphone_16_pro_max");
+        arguments.add("--cli")
+            .add("--path-to-folder")
+            .add(empty.string())
+            .add("--out-dir")
+            .add(scenario.out().string())
+            .add("--preset=iphone_16_pro_max");
         const Run run = run_command(arguments);
         CHECK(run.exit_code == 1);
         CHECK(run.err.contains("No supported image files found"));
@@ -416,7 +448,7 @@ TEST_CASE("A file that fails makes the run exit 1 and is listed on stderr", "[cl
     const Run run = run_command(scenario.command());
 
     CHECK(run.exit_code == 1);
-    CHECK(aw::spoofiq::tests::support::is_contiguous_output(scenario.out(), 2));  // the two good ones, no gap
+    CHECK(aw::spoofiq::tests::support::is_contiguous_output(scenario.out(), 2)); // the two good ones, no gap
     CHECK(run.out.contains("  Successful: 2"));
     CHECK(run.out.contains("  Failed: 1"));
     CHECK(run.err.contains("[error] Failed: broken.jpg"));
@@ -434,7 +466,7 @@ TEST_CASE("--report writes the documented JSON and is only announced when it was
     arguments.add("--report").add(report.string());
     const Run run = run_command(arguments);
 
-    CHECK(run.exit_code == 1);  // one file failed
+    CHECK(run.exit_code == 1); // one file failed
     CHECK(run.out.contains("Report written to"));
 
     const auto json = aw::spoofiq::tests::support::read_json(report);
@@ -476,8 +508,7 @@ TEST_CASE("A report that cannot be written is reported and makes the run exit 1"
     }
 }
 
-TEST_CASE("A report that opens fine but cannot be written is reported, and the file is left alone",
-          "[cli][report]") {
+TEST_CASE("A report that opens fine but cannot be written is reported, and the file is left alone", "[cli][report]") {
     Scenario scenario;
     scenario.make_images(2);
 
@@ -496,7 +527,7 @@ TEST_CASE("A report that opens fine but cannot be written is reported, and the f
     CHECK(run.exit_code == 1);
     CHECK(run.err.contains("Could not write the report to /dev/full"));
     CHECK_FALSE(run.out.contains("Report written to"));
-    CHECK(aw::spoofiq::tests::support::is_contiguous_output(scenario.out(), 2));  // the images were processed
+    CHECK(aw::spoofiq::tests::support::is_contiguous_output(scenario.out(), 2)); // the images were processed
 
     /* It was there before the run, so the failed attempt does not remove it. */
     CHECK(fs::exists(full_disk, ec));
@@ -506,8 +537,7 @@ TEST_CASE("A report that opens fine but cannot be written is reported, and the f
 #if !defined(_WIN32)
 /* CODE-13, the report half: written through a temporary file, so a write that fails halfway
    neither truncates the previous report nor leaves half of a new one. */
-TEST_CASE("A report that cannot be written in full leaves the previous report and no partial file",
-          "[cli][report]") {
+TEST_CASE("A report that cannot be written in full leaves the previous report and no partial file", "[cli][report]") {
     Scenario scenario;
     /* Inputs that fail: their messages make the report a few hundred bytes long, and nothing
        else in the run writes a file. */
@@ -519,7 +549,7 @@ TEST_CASE("A report that cannot be written in full leaves the previous report an
     arguments.add("--report").add(report.string());
 
     const Run first = run_command(arguments);
-    REQUIRE(first.exit_code == 1);  // the inputs fail, the report is still written
+    REQUIRE(first.exit_code == 1); // the inputs fail, the report is still written
     REQUIRE(first.out.contains("Report written to"));
     const std::string before = file_text(report);
     REQUIRE(before.contains("\"error_count\": 3"));
@@ -542,8 +572,7 @@ TEST_CASE("A report that cannot be written in full leaves the previous report an
 }
 #endif
 
-TEST_CASE("--skip-existing leaves an existing IMG_XXXX file alone; without it that file is an error",
-          "[cli][policy]") {
+TEST_CASE("--skip-existing leaves an existing IMG_XXXX file alone; without it that file is an error", "[cli][policy]") {
     using aw::spoofiq::tests::support::list_files;
     using aw::spoofiq::tests::support::output_name;
     Scenario scenario;
@@ -558,9 +587,9 @@ TEST_CASE("--skip-existing leaves an existing IMG_XXXX file alone; without it th
     CHECK(run.exit_code == 0);
     const std::vector<std::string> expected{"IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg", "IMG_0004.jpg"};
     CHECK(list_files(scenario.out()) == expected);
-    CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / output_name(1)) == 20);  // photo_00
-    CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / output_name(3)) == 21);  // photo_01 went past IMG_0002
-    CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / output_name(4)) == 22);  // photo_02
+    CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / output_name(1)) == 20); // photo_00
+    CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / output_name(3)) == 21); // photo_01 went past IMG_0002
+    CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / output_name(4)) == 22); // photo_02
     std::ifstream sentinel_file(scenario.out() / output_name(2), std::ios::binary);
     const std::string kept{std::istreambuf_iterator<char>(sentinel_file), std::istreambuf_iterator<char>()};
     CHECK(kept == sentinel);
@@ -578,8 +607,12 @@ TEST_CASE("--skip-existing leaves an existing IMG_XXXX file alone; without it th
     write_file(out2 / output_name(2), sentinel);
 
     Arguments strict("spoofiq");
-    strict.add("--cli").add("--path-to-folder").add(in2.string()).add("--out-dir").add(out2.string()).add(
-        "--preset=iphone_16_pro_max");
+    strict.add("--cli")
+        .add("--path-to-folder")
+        .add(in2.string())
+        .add("--out-dir")
+        .add(out2.string())
+        .add("--preset=iphone_16_pro_max");
     const Run failed = run_command(strict);
 
     CHECK(failed.exit_code == 1);
@@ -587,7 +620,7 @@ TEST_CASE("--skip-existing leaves an existing IMG_XXXX file alone; without it th
     const std::vector<std::string> strict_expected{"IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg"};
     CHECK(list_files(out2) == strict_expected);
     CHECK(aw::spoofiq::tests::support::width_of(out2 / output_name(1)) == 20);
-    CHECK(aw::spoofiq::tests::support::width_of(out2 / output_name(3)) == 22);  // photo_02, the failed one took no index
+    CHECK(aw::spoofiq::tests::support::width_of(out2 / output_name(3)) == 22); // photo_02, the failed one took no index
     std::ifstream sentinel_file2(out2 / output_name(2), std::ios::binary);
     const std::string kept2{std::istreambuf_iterator<char>(sentinel_file2), std::istreambuf_iterator<char>()};
     CHECK(kept2 == sentinel);
@@ -626,8 +659,12 @@ TEST_CASE("TIFF files are not processed: they are reported and skipped", "[cli][
     fs::create_directories(only_tiff);
     write_file(only_tiff / "a.tif", "tiff");
     Arguments arguments("spoofiq");
-    arguments.add("--cli").add("--path-to-folder").add(only_tiff.string()).add("--out-dir").add(
-        scenario.out().string()).add("--preset=iphone_16_pro_max");
+    arguments.add("--cli")
+        .add("--path-to-folder")
+        .add(only_tiff.string())
+        .add("--out-dir")
+        .add(scenario.out().string())
+        .add("--preset=iphone_16_pro_max");
     const Run nothing = run_command(arguments);
     CHECK(nothing.exit_code == 1);
     CHECK(nothing.err.contains("No supported image files found"));
@@ -757,10 +794,11 @@ TEST_CASE("A malformed config ends in a clear error and exit 1, never in a crash
         CHECK(run.err.contains("Error: the config file could not be read properly:"));
         CHECK(run.err.contains("manual_start_index: expected an integer, found a string"));
         CHECK(run.err.contains("Fix or delete the file, then run again."));
-        CHECK_FALSE(fs::exists(scenario.out()));  // nothing was started
+        CHECK_FALSE(fs::exists(scenario.out())); // nothing was started
     }
     {
-        const Run run = run_with_config(R"({ "presets": [ { "id": "iphone_16_pro_max", "name": "Half broken", "iso": "fifty" } ] })");
+        const Run run = run_with_config(
+            R"({ "presets": [ { "id": "iphone_16_pro_max", "name": "Half broken", "iso": "fifty" } ] })");
         CHECK(run.exit_code == 1);
         CHECK(run.err.contains("presets[0].iso: expected an integer, found a string"));
         CHECK(run.err.contains("Could not write") == false);
@@ -802,20 +840,24 @@ TEST_CASE("A default config that cannot be created is a warning, not an error", 
     const fs::path readonly_home = keeper.path() / "home";
     fs::create_directories(readonly_home);
     const auto env = ScopedEnv::config_home(readonly_home);
-    const bool was_root = ::geteuid() == 0;  // root ignores the permission bits
+    const bool was_root = ::geteuid() == 0; // root ignores the permission bits
     if (!was_root) {
         fs::permissions(readonly_home, fs::perms::owner_read | fs::perms::owner_exec);
     }
 
     Arguments arguments("spoofiq");
-    arguments.add("--cli").add("--path-to-folder").add(in.string()).add("--out-dir").add(out.string()).add(
-        "--preset=iphone_16_pro_max");
+    arguments.add("--cli")
+        .add("--path-to-folder")
+        .add(in.string())
+        .add("--out-dir")
+        .add(out.string())
+        .add("--preset=iphone_16_pro_max");
     const Run run = run_command(arguments);
 
     CHECK(run.exit_code == 0);
     CHECK(aw::spoofiq::tests::support::is_contiguous_output(out, 1));
     if (was_root) {
-        CHECK(fs::exists(readonly_home / ".spoofiq" / "config.json"));  // root could write after all
+        CHECK(fs::exists(readonly_home / ".spoofiq" / "config.json")); // root could write after all
     } else {
         CHECK(run.out.contains("could not create"));
         CHECK_FALSE(fs::exists(readonly_home / ".spoofiq"));
@@ -837,12 +879,16 @@ TEST_CASE("An odd file in the output folder or an unreadable input ends in an er
     CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / "IMG_0001.jpg") == 20);
     CHECK(aw::spoofiq::tests::support::width_of(scenario.out() / "IMG_0002.jpg") == 21);
     const std::vector<std::string> expected{"IMG_0001.jpg", "IMG_0002.jpg", "IMG_12.jpg", "IMG_test.jpg"};
-    CHECK(aw::spoofiq::tests::support::list_files(scenario.out()) == expected);  // the odd files are untouched
+    CHECK(aw::spoofiq::tests::support::list_files(scenario.out()) == expected); // the odd files are untouched
 
     /* The input path is a file. */
     Arguments arguments("spoofiq");
-    arguments.add("--cli").add("--path-to-folder").add((scenario.in() / "photo_00.jpg").string()).add("--out-dir").add(
-        scenario.out().string()).add("--preset=iphone_16_pro_max");
+    arguments.add("--cli")
+        .add("--path-to-folder")
+        .add((scenario.in() / "photo_00.jpg").string())
+        .add("--out-dir")
+        .add(scenario.out().string())
+        .add("--preset=iphone_16_pro_max");
     const Run not_a_folder = run_command(arguments);
     CHECK(not_a_folder.exit_code == 1);
     CHECK(not_a_folder.err.contains("not a directory"));
@@ -856,17 +902,21 @@ TEST_CASE("Paths with spaces, non-ASCII names and trailing slashes work", "[cli]
     aw::spoofiq::tests::support::write_image(in / "holiday photo 1.jpg", 0);
 #ifndef _WIN32
     /* Windows argv is the ANSI code page today (CODE-20); only the narrow form is checked there. */
-    aw::spoofiq::tests::support::write_image(in / " zdjęcię.jpg", 1);   // Polish
-    aw::spoofiq::tests::support::write_image(in / "写真.jpg", 2);       // CJK
-    aw::spoofiq::tests::support::write_image(in / "снимок.jpg", 3);     // Cyrillic
+    aw::spoofiq::tests::support::write_image(in / " zdjęcię.jpg", 1); // Polish
+    aw::spoofiq::tests::support::write_image(in / "写真.jpg", 2);     // CJK
+    aw::spoofiq::tests::support::write_image(in / "снимок.jpg", 3);   // Cyrillic
 #endif
     const auto env = ScopedEnv::config_home(keeper.path());
     const std::size_t expected = aw::spoofiq::tests::support::list_files(in).size();
 
     const std::string in_with_slash = in.string() + "/";
     Arguments arguments("spoofiq");
-    arguments.add("--cli").add("--path-to-folder").add(in_with_slash).add("--out-dir").add(out.string() + "/").add(
-        "--preset=iphone_16_pro_max");
+    arguments.add("--cli")
+        .add("--path-to-folder")
+        .add(in_with_slash)
+        .add("--out-dir")
+        .add(out.string() + "/")
+        .add("--preset=iphone_16_pro_max");
     const Run run = run_command(arguments);
 
     CHECK(run.exit_code == 0);

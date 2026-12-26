@@ -8,7 +8,7 @@
 
 namespace aw::spoofiq {
 
-    UiRoot::UiRoot(PanelRegistry& registry)
+UiRoot::UiRoot(PanelRegistry& registry)
     : registry_(registry) {}
 
 void UiRoot::render() {
@@ -17,12 +17,9 @@ void UiRoot::render() {
     ImGui::SetNextWindowSize(viewport->WorkSize);
     ImGui::SetNextWindowViewport(viewport->ID);
 
-    ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDecoration |
-                                    ImGuiWindowFlags_NoMove |
-                                    ImGuiWindowFlags_NoResize |
-                                    ImGuiWindowFlags_NoSavedSettings |
-                                    ImGuiWindowFlags_NoBringToFrontOnFocus |
-                                    ImGuiWindowFlags_NoNavFocus;
+    ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                    ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+                                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -86,10 +83,8 @@ void UiRoot::render() {
             }
 
             int console_unread = console ? console->get_unread_count() : 0;
-            std::string console_label = console_unread > 0 
-                ? std::format("Console ({})", console_unread)
-                : "Console";
-            
+            std::string console_label = console_unread > 0 ? std::format("Console ({})", console_unread) : "Console";
+
             if (ImGui::BeginTabItem(console_label.c_str())) {
                 if (auto console_panel = registry_.get_panel(PanelId::Console)) {
                     if (console) {
@@ -110,7 +105,7 @@ void UiRoot::render() {
         ImGui::PopStyleVar(3);
     }
     ImGui::End();
-    
+
     ui::ErrorDialog::render();
 }
 

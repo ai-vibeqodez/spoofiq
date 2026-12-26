@@ -6,7 +6,8 @@ namespace {
 
 class MockPanel : public aw::spoofiq::IPanel {
 public:
-    explicit MockPanel(aw::spoofiq::PanelId id) : id_(id) {}
+    explicit MockPanel(aw::spoofiq::PanelId id)
+        : id_(id) {}
 
     aw::spoofiq::PanelId id() const override { return id_; }
     std::string name() const override { return "MockPanel"; }

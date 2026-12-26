@@ -13,9 +13,9 @@ namespace {
 
 struct ExecutorState {
     std::mutex mutex;
-    std::condition_variable finished;  // signalled whenever in_flight drops
-    std::size_t in_flight = 0;  // tasks spawned and not finished yet; guarded by mutex
-    std::stop_source stop_source;  // raised by shutdown(); guarded by mutex
+    std::condition_variable finished; // signalled whenever in_flight drops
+    std::size_t in_flight = 0;        // tasks spawned and not finished yet; guarded by mutex
+    std::stop_source stop_source;     // raised by shutdown(); guarded by mutex
 };
 
 /* Constructed on first use. init() touches it before the thread pool exists,
@@ -36,7 +36,7 @@ void TaskExecutor::init() {
             s.stop_source = std::stop_source{};
         }
     }
-    static_cast<void>(get());  // create the pool here, on the calling thread, not inside the first task
+    static_cast<void>(get()); // create the pool here, on the calling thread, not inside the first task
 }
 
 bool TaskExecutor::shutdown(std::chrono::milliseconds timeout) {
@@ -49,8 +49,8 @@ bool TaskExecutor::shutdown(std::chrono::milliseconds timeout) {
     std::unique_lock lock(s.mutex);
     const bool drained = s.finished.wait_for(lock, timeout, [&] { return s.in_flight == 0; });
     if (!drained) {
-        Logger::error("{} background task(s) still running {} ms after shutdown was requested",
-                      s.in_flight, timeout.count());
+        Logger::error("{} background task(s) still running {} ms after shutdown was requested", s.in_flight,
+                      timeout.count());
     }
     return drained;
 }

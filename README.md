@@ -8,13 +8,14 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 **Platforms**: Windows and Linux. macOS is not supported in 1.0.x (no preset, no CI job, never run there).
 
-**What is verified, and where** (state of 2026-12-26, `main`):
+**What is verified, and where** (state of 2026-12-26, the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), on `ubuntu-26.04` containers and `windows-latest`):
 
-- ✅ Linux, GCC 15, without a window system (OpenGL and GLFW replaced by stand-ins on that machine): `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests build with 0 warnings and `ctest --preset debug-gcc` passes (1 test executable: 85 test cases, 9041 assertions)
-- 🚧 `spoofiq_app` (the GUI executable) needs OpenGL, X11 and a display and has not been built or run for the current code; the batch panel, progress bar, console tab and window close are covered by tests at the API level only
-- 🚧 Clang: `debug-clang` does not build today — the pinned spdlog 1.14.1 does not compile with Clang 22 ([todo/code-quality.md](todo/code-quality.md) → CODE-7)
-- 🚧 Windows MSVC: presets exist, nothing has been built or run on Windows for the current code
-- ❌ CI: every workflow fails before any job starts, so there are no checks, badges or binaries until [todo/ci-release.md](todo/ci-release.md) → CI-1 is done
+- ✅ Linux, GCC 15 and Clang 22 (with libstdc++ and with libc++), Debug and Release: every target, `spoofiq_app` included, builds from a fresh clone with 0 warnings (warnings are errors)
+- ✅ Tests: 85 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC
+- ✅ Windows MSVC (Visual Studio 2026), Debug and Release: `spoofiq_app.exe` builds with `/W4 /WX`, `spoofiq_tests.exe` passes in Debug
+- ✅ ASan + UBSan: the test suite runs clean in the `gcc-15-asan` preset (checked on one Linux machine; the weekly CI job has not run yet)
+- 🚧 `spoofiq_app` has never been **run** for the current code: CI only builds and links it, and no machine that built it has a display. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
+- 🚧 Never run: the weekly sanitizer job in CI (TSan included), the release workflow, and the Windows binaries by hand
 
 ---
 
@@ -56,49 +57,66 @@ Press **ESC** to quit. A batch that is running when the window is closed stops a
 ## Build
 
 **Requirements:**
-- C++23 compiler — verified with GCC 15 on Linux (Clang: see [Known limitations](#known-limitations))
-- CMake 3.25 or newer (`cmake_minimum_required` says 3.23, but the build uses keywords that need 3.25) — verified with 4.5
+- C++23 compiler: GCC 15 or Clang 22 on Linux, and the MSVC of Visual Studio 2026 on Windows (what CI uses) — verified with GCC 15.2 and Clang 22.1
+- CMake 3.25 or newer (`cmake_minimum_required` says 3.23, but the build uses keywords that need 3.25) — verified with 4.5; Ninja on Linux
 - Linux: OpenGL headers and the X11 development headers; GLFW itself is fetched and built by CMake
+- Everything else is fetched by CMake and pinned (see [Architecture](#architecture))
 
-**Linux (GCC):**
+**Presets** (`CMakePresets.json`; the build directory is `build/<preset>`):
+
+| Preset | Compiler | Config | Tests |
+|--------|----------|--------|-------|
+| `gcc-15-debug` | GCC 15 | Debug | yes |
+| `gcc-15-release` | GCC 15 | Release | no |
+| `clang-22-libstdcxx-debug`, `clang-22-libstdcxx-release` | Clang 22, libstdc++ | Debug, Release | yes, no |
+| `clang-22-libcxx-debug`, `clang-22-libcxx-release` | Clang 22, libc++ | Debug, Release | yes, no |
+| `msvc-debug`, `msvc-release` | MSVC (Visual Studio 18 2026 generator), Windows only | Debug, Release | yes, no |
+| `dev`, `debug`, `release` | whatever `cc`/`c++` are on the system (`build/Debug`, `build/Release`) | Debug, Release | yes, no |
+| `gcc-15-coverage`, `gcc-15-asan`, `gcc-15-tsan` | GCC 15 with `--coverage`, ASan + UBSan or TSan (`make coverage`, `make asan`, `make tsan`) | Debug | yes |
+
+The `gcc-15-*` and `clang-22-*` presets need the compilers under exactly those names (`gcc-15`/`g++-15`, `clang-22`/`clang++-22`); the `msvc-*` presets exist on Windows only.
+
+**Linux (GCC 15):**
 ```bash
-# Install dependencies (Debian/Ubuntu)
 sudo apt install libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+# (or: make deps)
 
-# Configure (choose one preset)
-cmake --preset debug-gcc                    # GCC Debug (with tests)
-# or
-cmake --preset release-gcc                  # GCC Release (optimized, no tests)
+make build PRESET=gcc-15-debug              # cmake --preset + cmake --build --preset
+./build/gcc-15-debug/spoofiq_app            # Run the app
 
-# Build
-cmake --build build/Debug-gcc -j$(nproc)    # or build/Release-gcc
-./build/Debug-gcc/spoofiq_app               # Run the app
+# The same by hand:
+cmake --preset gcc-15-debug
+cmake --build build/gcc-15-debug
 ```
 
-GLFW is built with its X11 backend only on Linux. The `debug-clang` preset does not build at the moment, and the `*-clang-libcxx` and `clang18-libcxx` presets are known to be broken (see [Troubleshooting](#troubleshooting)).
+GLFW is built with its X11 backend only on Linux.
 
-**Windows (MSVC 2026+):**
+**Windows (MSVC, Visual Studio 2026):**
 ```cmd
-# Configure
-cmake --preset debug-msvc                   # Requires Visual Studio 18 2026
-# or
-cmake --preset release-msvc
-
-# Build
-cmake --build build/Debug-msvc --config Debug
-.\build\Debug-msvc\Debug\spoofiq_app.exe
+cmake --preset msvc-debug
+cmake --build build/msvc-debug --config Debug
+.\build\msvc-debug\Debug\spoofiq_app.exe
 ```
 
-Neither Windows preset has been built for the current code; both build no tests (`SPOOFIQ_BUILD_TESTS=OFF`).
+The executable is not code-signed unless the build is configured with `-DSPOOFIQ_CODE_SIGNING=ON` and the certificate "AI-Warevo Code Signing" is in the certificate store.
 
 **Tests (Linux):**
 ```bash
-cmake --preset debug-gcc
-cmake --build build/Debug-gcc
-ctest --preset debug-gcc --output-on-failure
+make test PRESET=gcc-15-debug               # ctest --preset
+./build/gcc-15-debug/tests/spoofiq_tests    # the same tests, with the assertion count
 ```
 
-One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON, the default of a top-level build; the `release-*` presets and both MSVC presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`) and the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
+One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON: in the `*-debug`, `gcc-15-coverage`, `gcc-15-asan`, `gcc-15-tsan` and `msvc-debug` presets and in a plain top-level build; the `*-release` presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`) and the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
+
+## Continuous integration
+
+`.github/workflows/` calls the reusable workflows of `ai-warevo/.github`:
+
+- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, and a coverage report (no threshold yet, nothing deployed)
+- Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage. Not run yet
+- By hand on `main` only (`on_wfd__release.yml`), **not ready yet**: resolves the version, stops unless it is the one typed at dispatch, builds every preset with artifacts, runs the sanitizers, then commits `VERSION` and the CHANGELOG, creates the tag `vX.Y.Z` and publishes the GitHub Release with the binaries and `SHA256SUMS.txt`. Not run yet. The org's resolver takes the version and the notes from the commit subjects since the last tag, not from this CHANGELOG, so the owner has to decide how the two go together before the first run ([todo/ci-release.md](todo/ci-release.md) → REL-1)
+
+The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
 
 ---
 
@@ -109,7 +127,7 @@ One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.
 - **Dependencies (FetchContent, pinned in `CMakeLists.txt`)**:
   - **UI**: imgui (v1.91.8-docking), GLFW (3.4)
   - **Config**: nlohmann/json (v3.11.3)
-  - **Logging**: spdlog (v1.14.1)
+  - **Logging**: spdlog (v1.17.0; v1.14.1 did not compile with Clang 22)
   - **ai-warevo libraries**: aw_tpl v4.2.8 (thread pool and tasks), aw_tobus v0.5.8 (event bus)
   - **Images**: stb_image + stb_image_write (commit `2186693`; upstream has no tags)
   - **Tests**: Catch2 (v3.6.0)
@@ -209,9 +227,11 @@ spoofiq_app --cli \
 | `cmake: command not found` | CMake not installed | `sudo apt install cmake` (Linux) or download from cmake.org (Windows) |
 | `Could NOT find OpenGL` (missing: OPENGL_opengl_LIBRARY OPENGL_glx_LIBRARY OPENGL_INCLUDE_DIR) | GL headers missing | `sudo apt install libgl1-mesa-dev` |
 | `Could NOT find X11`, or `RandR headers not found` from glfw | X11 development headers missing: GLFW is built with its X11 backend | `sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev` |
-| `ctest`: `No tests were found!!!` | the `release-*` presets and both MSVC presets build no tests (`SPOOFIQ_BUILD_TESTS=OFF`) | use a `debug-gcc` build, or configure with `-DSPOOFIQ_BUILD_TESTS=ON` |
-| Configure stops in a `*-clang-libcxx` preset (`clang++-18 ... was not found in the PATH`, or `The selected C++ toolchain lacks the C++23 standard library features`) | the libc++ presets are known to be broken; `clang18-libcxx` also needs a `clang++-18` binary | use `debug-gcc` until [todo/code-quality.md](todo/code-quality.md) → CODE-5 is done |
-| `error: call to consteval function ... is not a constant expression` inside `_deps/spdlog-src` | `debug-clang` with a recent Clang: the pinned spdlog 1.14.1 does not compile | use `debug-gcc` until the pin is upgraded (CODE-7) |
+| `ctest`: `No tests were found!!!` | the `*-release` presets build no tests (`SPOOFIQ_BUILD_TESTS=OFF`) | use a `*-debug` preset, or configure with `-DSPOOFIQ_BUILD_TESTS=ON` |
+| `make test` prints "builds no tests (SPOOFIQ_BUILD_TESTS=OFF)" | the same | use a `*-debug` preset |
+| `CMAKE_C_COMPILER not found` / `g++-15: not found` / `clang++-22: not found` in a `gcc-15-*` or `clang-22-*` preset | the compiler is not installed under that name (Ubuntu 26.04: `gcc-15 g++-15`, or `clang-22 libc++-22-dev libc++abi-22-dev`, the packages of the org's CI images) | install it, or use the `debug`, `release` or `dev` presets, which take whatever `cc`/`c++` are |
+| `Could NOT find OpenGL` in CI or `make deps` changes nothing | the org's `ci-cpp23` images have no OpenGL/X11 headers | the Linux jobs run `make deps` first; a GUI image exists only for `gcc-15` (`ci-cpp23-gui`) |
+| `make lint` reports formatting differences | the tree is formatted with clang-format 22, which CI uses; other versions differ on a few constructs | `make format` with clang-format 22 (`CLANG_FORMAT=<path>` picks another binary) |
 | Home directory read-only | the settings cannot be saved to `~/.spoofiq/` | the app still runs on the defaults and says so in the log; start it with a writable `HOME`, e.g. `HOME=/tmp ./spoofiq_app` |
 
 ---
@@ -219,21 +239,24 @@ spoofiq_app --cli \
 ## Development
 
 **Compiler warnings:**
-- Every target of the project, the tests included, compiles with `-Wall -Wextra -Wpedantic`, and warnings are errors: `SPOOFIQ_WARNINGS_AS_ERRORS` is ON by default, adding `-Wshadow -Wconversion -Werror` (`/W4` with `/WX` on MSVC) to the object libraries behind `spoofiq_core`, `spoofiq_ui`, `spoofiq_app`, `spoofiq_overlay` and `spoofiq_tests`. `-DSPOOFIQ_WARNINGS_AS_ERRORS=OFF` is the opt-out. GCC 15 builds `spoofiq_core`, `spoofiq_ui`, `spoofiq_overlay` and the tests with 0 warnings in Debug, Release and RelWithDebInfo. A build tree configured before this keeps the `OFF` of its cache: pass `-DSPOOFIQ_WARNINGS_AS_ERRORS=ON` once or delete `build/`
-- Windows MSVC validation pending
+- Every target of the project, the tests included, compiles with `-Wall -Wextra -Wpedantic`, and warnings are errors: `SPOOFIQ_WARNINGS_AS_ERRORS` is ON by default, adding `-Wshadow -Wconversion -Werror` (`/W4` with `/WX` on MSVC) to the object libraries behind `spoofiq_core`, `spoofiq_ui`, `spoofiq_app`, `spoofiq_overlay` and `spoofiq_tests`. `-DSPOOFIQ_WARNINGS_AS_ERRORS=OFF` is the opt-out. GCC 15, Clang 22 (libstdc++ and libc++) and MSVC build everything with 0 warnings in CI, in Debug and Release. A build tree configured before #11 keeps the `OFF` in its cache: pass `-DSPOOFIQ_WARNINGS_AS_ERRORS=ON` once or delete `build/`
+- clang-tidy is not run: `.clang-tidy` enables every check and the code has not been made clean under it ([todo/code-quality.md](todo/code-quality.md) → CODE-26)
 
 **Code style:**
+- The code is formatted with clang-format 22 (`.clang-format`): `make lint` checks it, `make format` applies it, `make format-staged` the staged files
 - C++23 strict (std::expected, std::format, std::filesystem — no exceptions)
 - Modular OBJECT libraries for incremental builds
 - Event-driven via aw::tobus; async tasks via aw::tpl
 
 **Dependencies:**
-- All dependencies are pinned in `CMakeLists.txt`. After changing a pin, delete the `build/` directory once: an existing `build/<preset>/_deps` checkout is reused as-is and is not moved to the new revision
+- All dependencies are pinned in `CMakeLists.txt`. After changing a pin, delete `build/` once: an existing `build/<preset>/_deps` checkout is reused as-is and is not moved to the new revision
 - `OPTIONS` passed to `aw_fetch_dependency()` must be one quoted `"VAR value"` string per entry; an unquoted pair is silently dropped
+- spdlog is pinned to v1.17.0 because v1.14.1 (bundled fmt 10.2.1) does not compile with Clang 22
 
 **Testing:**
 - Catch2 v3.6.0 with 85 test cases / 9041 assertions, run as one `ctest` test
-- Run via `ctest --preset debug-gcc` or `./build/Debug-gcc/tests/spoofiq_tests`
+- Run via `make test PRESET=gcc-15-debug`, `ctest --preset gcc-15-debug` or `./build/gcc-15-debug/tests/spoofiq_tests`
+- `make asan` and `make tsan` build and run the same tests under ASan + UBSan and under TSan, `make coverage` measures them (needs `gcovr` and `gcov-15`; report in `build/coverage/`)
 
 ---
 
@@ -312,11 +335,10 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 
 ## Known limitations
 
-- **No CI yet**: every workflow fails before any job starts, so nothing is built, tested or released automatically and no tags are created ([todo/ci-release.md](todo/ci-release.md) → CI-1)
-- **The GUI was not run for the current code**: the START/CANCEL buttons, the progress bar, closing the window during a batch and the console tab are covered by tests at the API level only (QA-1, QA-3 in [todo/testing-qa.md](todo/testing-qa.md))
-- **Windows is unverified**: nothing has been built or run there; in particular `spoofiq_app.exe --cli`, `--help` and `--version` printing to the console that started them is untested (QA-2)
-- **Clang does not build**: `debug-clang` fails inside the pinned spdlog 1.14.1, and the libc++ presets are broken (CODE-7, CODE-5)
-- **Tests are not built** by the `release-*` presets or on Windows (TEST-7)
+- **No coverage badge and no Pages report**: CI measures coverage on every PR and push but publishes nothing, and there is no minimum ([todo/ci-release.md](todo/ci-release.md) → CI-7, [todo/docs.md](todo/docs.md) → DOC-6). The weekly sanitizer job and the release workflow exist but have not run (TEST-8, REL-1)
+- **The GUI was not run for the current code**: it is built by CI, but the START/CANCEL buttons, the progress bar, closing the window during a batch and the console tab are covered by tests at the API level only (QA-1, QA-3 in [todo/testing-qa.md](todo/testing-qa.md))
+- **Nothing was run on Windows by hand**: the MSVC build and the tests pass in CI, but `spoofiq_app.exe --cli`, `--help` and `--version` printing to the console that started them is untested (QA-2)
+- **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned (CODE-4)
 - **No localization until v1.1.0**: the interface is English-only ([todo/i18n.md](todo/i18n.md))
 - **The saved appearance at startup is tested without a window only**: the theme, accent color and UI scale of the config file are applied before the first frame, but that was not seen in a running GUI (CODE-24)

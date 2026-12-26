@@ -15,8 +15,8 @@
 namespace aw::spoofiq {
 
 /// Any event a batch publishes.
-using BatchEvent = std::variant<core::ProgressEvent, core::FileFinishedEvent, core::BatchCompletedEvent,
-                                core::BatchCancelledEvent>;
+using BatchEvent =
+    std::variant<core::ProgressEvent, core::FileFinishedEvent, core::BatchCompletedEvent, core::BatchCancelledEvent>;
 
 /// The batch an event belongs to.
 [[nodiscard]] inline std::uint64_t batch_id_of(const BatchEvent& event) {
@@ -46,15 +46,14 @@ public:
         const std::lock_guard lock(mutex_);
         std::vector<BatchEvent> taken;
         taken.swap(pending_);
-        std::stable_sort(taken.begin(), taken.end(), [](const BatchEvent& a, const BatchEvent& b) {
-            return sequence_of(a) < sequence_of(b);
-        });
+        std::stable_sort(taken.begin(), taken.end(),
+                         [](const BatchEvent& a, const BatchEvent& b) { return sequence_of(a) < sequence_of(b); });
         return taken;
     }
 
 private:
     std::mutex mutex_;
-    std::vector<BatchEvent> pending_;  // guarded by mutex_
+    std::vector<BatchEvent> pending_; // guarded by mutex_
 };
 
 /// Subscribes an inbox to every batch event and keeps those subscriptions
@@ -90,8 +89,8 @@ private:
     }
 
     template <typename Event>
-    [[nodiscard]] static aw::tobus::Subscription subscribe_inbox(
-        const std::shared_ptr<aw::tobus::IEventBus>& bus, const std::weak_ptr<BatchEventInbox>& inbox) {
+    [[nodiscard]] static aw::tobus::Subscription subscribe_inbox(const std::shared_ptr<aw::tobus::IEventBus>& bus,
+                                                                 const std::weak_ptr<BatchEventInbox>& inbox) {
         if (!bus) {
             return {};
         }

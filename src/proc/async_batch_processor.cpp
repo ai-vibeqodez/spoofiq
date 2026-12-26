@@ -45,9 +45,8 @@ std::uint64_t AsyncBatchProcessor::new_batch_id() noexcept {
     return next_batch_id.fetch_add(1);
 }
 
-aw::tpl::threading::tasks::Task<BatchOrchestrator::BatchResult> AsyncBatchProcessor::process_batch_async(
-    BatchRequest request,
-    std::shared_ptr<aw::tobus::IEventBus> event_bus) {
+aw::tpl::threading::tasks::Task<BatchOrchestrator::BatchResult>
+AsyncBatchProcessor::process_batch_async(BatchRequest request, std::shared_ptr<aw::tobus::IEventBus> event_bus) {
     using Task = aw::tpl::threading::tasks::Task<>;
     using BatchResult = BatchOrchestrator::BatchResult;
     using FileOutcome = BatchOrchestrator::FileOutcome;
@@ -68,8 +67,7 @@ aw::tpl::threading::tasks::Task<BatchOrchestrator::BatchResult> AsyncBatchProces
 
     BatchResult result;
     int next_index = request.options.start_index;
-    Logger::info("Batch started: {} files, preset: {}, start index: {}", total, request.device_preset.name,
-                 next_index);
+    Logger::info("Batch started: {} files, preset: {}, start index: {}", total, request.device_preset.name, next_index);
 
     const std::string first_file = total > 0 ? BatchOrchestrator::file_name(request.input_files.front()) : "";
     publish(event_bus, core::ProgressEvent{
@@ -101,9 +99,8 @@ aw::tpl::threading::tasks::Task<BatchOrchestrator::BatchResult> AsyncBatchProces
         outcome.input_filename = BatchOrchestrator::file_name(input);
         outcome.next_index = next_index;
         try {
-            outcome = co_await Task::run([input, output_dir = request.output_dir,
-                                          device_preset = request.device_preset, options = request.options,
-                                          next_index] {
+            outcome = co_await Task::run([input, output_dir = request.output_dir, device_preset = request.device_preset,
+                                          options = request.options, next_index] {
                 return BatchOrchestrator::process_one(input, output_dir, device_preset, options, next_index);
             });
         } catch (const std::exception& e) {

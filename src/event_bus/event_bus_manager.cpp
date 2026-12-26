@@ -7,7 +7,7 @@ std::shared_ptr<aw::tobus::IEventBus> EventBusManager::instance_;
 
 void EventBusManager::init() {
     if (instance_) return;
-    
+
     instance_ = aw::tobus::EventBusFactory::create();
 }
 

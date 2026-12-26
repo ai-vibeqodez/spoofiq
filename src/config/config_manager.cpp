@@ -30,28 +30,14 @@ std::string path_text(const std::filesystem::path& path) noexcept {
 }
 
 std::vector<DevicePreset> default_presets() {
-    return {
-        {
-            "iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max",
-            "iOS 18.1", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
-            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-        },
-        {
-            "iphone_15_pro", "iPhone 15 Pro", "Apple", "iPhone 15 Pro",
-            "iOS 17.4", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
-            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-        },
-        {
-            "iphone_14_pro", "iPhone 14 Pro", "Apple", "iPhone 14 Pro",
-            "iOS 16.6", "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm",
-            6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-        },
-        {
-            "iphone_13_pro", "iPhone 13 Pro", "Apple", "iPhone 13 Pro",
-            "iOS 15.7", "Main: ƒ/1.5 mm; Ultra Wide: ƒ/2.4 mm; Telephoto: ƒ/2.8 mm",
-            6.0f, 24.0f, 1.5f, 50, 37.3349, -122.0090
-        }
-    };
+    return {{"iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max", "iOS 18.1",
+             "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
+            {"iphone_15_pro", "iPhone 15 Pro", "Apple", "iPhone 15 Pro", "iOS 17.4",
+             "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
+            {"iphone_14_pro", "iPhone 14 Pro", "Apple", "iPhone 14 Pro", "iOS 16.6",
+             "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
+            {"iphone_13_pro", "iPhone 13 Pro", "Apple", "iPhone 13 Pro", "iOS 15.7",
+             "Main: ƒ/1.5 mm; Ultra Wide: ƒ/2.4 mm; Telephoto: ƒ/2.8 mm", 6.0f, 24.0f, 1.5f, 50, 37.3349, -122.0090}};
 }
 
 AppSettings default_settings() {
@@ -64,7 +50,7 @@ AppSettings default_settings() {
     settings.manual_start_index = 1;
     settings.selected_preset_id = "iphone_16_pro_max";
     settings.theme = "Dark";
-    settings.accent_color[0] = 0.22f;  // Default cyan (#38BDF8)
+    settings.accent_color[0] = 0.22f; // Default cyan (#38BDF8)
     settings.accent_color[1] = 0.74f;
     settings.accent_color[2] = 0.97f;
     settings.ui_scale = 1.0f;
@@ -179,10 +165,10 @@ void read_settings(const nlohmann::json& j, AppSettings& settings, std::vector<s
     const auto presets = j.find("presets");
     if (presets == j.end() || !presets->is_array()) {
         if (presets != j.end()) {
-            problems.push_back(std::format("presets: expected an array, found {}; using the built-in presets",
-                                           describe(*presets)));
+            problems.push_back(
+                std::format("presets: expected an array, found {}; using the built-in presets", describe(*presets)));
         }
-        return;  // settings already holds the built-in presets
+        return; // settings already holds the built-in presets
     }
 
     settings.presets.clear();
@@ -205,20 +191,18 @@ void read_settings(const nlohmann::json& j, AppSettings& settings, std::vector<s
 } // namespace
 
 void to_json(nlohmann::json& j, const DevicePreset& p) {
-    j = nlohmann::json{
-        {"id", p.id},
-        {"name", p.name},
-        {"make", p.make},
-        {"model", p.model},
-        {"software", p.software},
-        {"lens_model", p.lens_model},
-        {"focal_length", p.focal_length},
-        {"focal_length_35mm", p.focal_length_35mm},
-        {"f_number", p.f_number},
-        {"iso", p.iso},
-        {"base_latitude", p.base_latitude},
-        {"base_longitude", p.base_longitude}
-    };
+    j = nlohmann::json{{"id", p.id},
+                       {"name", p.name},
+                       {"make", p.make},
+                       {"model", p.model},
+                       {"software", p.software},
+                       {"lens_model", p.lens_model},
+                       {"focal_length", p.focal_length},
+                       {"focal_length_35mm", p.focal_length_35mm},
+                       {"f_number", p.f_number},
+                       {"iso", p.iso},
+                       {"base_latitude", p.base_latitude},
+                       {"base_longitude", p.base_longitude}};
 }
 
 void from_json(const nlohmann::json& j, DevicePreset& p) {
@@ -238,8 +222,7 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
         {"theme", s.theme},
         {"accent_color", nlohmann::json::array({s.accent_color[0], s.accent_color[1], s.accent_color[2]})},
         {"ui_scale", s.ui_scale},
-        {"presets", s.presets}
-    };
+        {"presets", s.presets}};
 }
 
 void from_json(const nlohmann::json& j, AppSettings& s) {
@@ -256,14 +239,14 @@ std::filesystem::path ConfigManager::get_config_dir() {
         free(appdata);
         return result;
     }
-    
+
     char* userprofile = nullptr;
     if (_dupenv_s(&userprofile, &len, "USERPROFILE") == 0 && userprofile != nullptr) {
         std::filesystem::path result = std::filesystem::path(userprofile) / "AppData" / "Roaming";
         free(userprofile);
         return result;
     }
-    
+
     return std::filesystem::path(".") / "AppData" / "Roaming";
 #else
     const char* home = std::getenv("HOME");
@@ -321,8 +304,8 @@ std::expected<void, std::string> ConfigManager::save(const AppSettings& settings
     if (!config_dir.empty() && !std::filesystem::exists(config_dir, ec)) {
         std::filesystem::create_directories(config_dir, ec);
         if (ec) {
-            return std::unexpected(std::format("Failed to create config directory {}: {}", path_text(config_dir),
-                                               ec.message()));
+            return std::unexpected(
+                std::format("Failed to create config directory {}: {}", path_text(config_dir), ec.message()));
         }
     }
 
@@ -350,8 +333,8 @@ std::expected<void, std::string> ConfigManager::save(const AppSettings& settings
     std::filesystem::rename(temp_path, config_path, ec);
     if (ec) {
         std::filesystem::remove(temp_path, ec);
-        return std::unexpected(std::format("Could not replace the config file {}: {}", path_text(config_path),
-                                           ec.message()));
+        return std::unexpected(
+            std::format("Could not replace the config file {}: {}", path_text(config_path), ec.message()));
     }
     return {};
 }

@@ -5,12 +5,9 @@
 
 namespace aw::spoofiq::proc {
 
-std::expected<void, std::string> ImageProcessor::process(
-    const std::filesystem::path& input,
-    const std::filesystem::path& output,
-    const core::ExifData& exif_data,
-    int jpeg_quality
-) {
+std::expected<void, std::string> ImageProcessor::process(const std::filesystem::path& input,
+                                                         const std::filesystem::path& output,
+                                                         const core::ExifData& exif_data, int jpeg_quality) {
     Logger::info("Processing: {}", input.string());
 
     auto loaded = io::ImageIO::load(input);

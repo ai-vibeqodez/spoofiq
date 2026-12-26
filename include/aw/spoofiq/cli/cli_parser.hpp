@@ -20,7 +20,7 @@ struct CliConfig {
     /// Never overwrite an existing IMG_XXXX.jpg: the image goes to the next
     /// free index. Without it such a file is an error for that image.
     bool skip_existing_files = false;
-    std::optional<std::filesystem::path> report_path;  // JSON report output
+    std::optional<std::filesystem::path> report_path; // JSON report output
 };
 
 /// Parses the options of a `--cli` run. Every argument has to be one of the

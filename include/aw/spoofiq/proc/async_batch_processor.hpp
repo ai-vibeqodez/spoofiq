@@ -16,7 +16,7 @@ namespace aw::spoofiq::proc {
 
 /// Everything one batch needs, owned by value so that the batch never refers to the caller's stack.
 struct BatchRequest {
-    std::vector<std::filesystem::path> input_files;  // processed in sorted path order
+    std::vector<std::filesystem::path> input_files; // processed in sorted path order
     std::filesystem::path output_dir;
     DevicePreset device_preset;
     BatchOrchestrator::Options options;
@@ -54,9 +54,8 @@ public:
     /// - BatchCompletedEvent at the end, with the error summary
     /// - BatchCancelledEvent instead when a stop signal was set; the file
     ///   being processed is finished first
-    [[nodiscard]] static aw::tpl::threading::tasks::Task<BatchOrchestrator::BatchResult> process_batch_async(
-        BatchRequest request,
-        std::shared_ptr<aw::tobus::IEventBus> event_bus);
+    [[nodiscard]] static aw::tpl::threading::tasks::Task<BatchOrchestrator::BatchResult>
+    process_batch_async(BatchRequest request, std::shared_ptr<aw::tobus::IEventBus> event_bus);
 };
 
 } // namespace aw::spoofiq::proc

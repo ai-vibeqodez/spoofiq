@@ -111,8 +111,8 @@ Decoded decode(std::vector<std::uint8_t> bytes) {
     int width = 0;
     int height = 0;
     int channels = 0;
-    unsigned char* data = stbi_load_from_memory(decoded.bytes.data(), static_cast<int>(decoded.bytes.size()),
-                                                 &width, &height, &channels, 3);
+    unsigned char* data = stbi_load_from_memory(decoded.bytes.data(), static_cast<int>(decoded.bytes.size()), &width,
+                                                &height, &channels, 3);
     if (!data) {
         FAIL(std::format("output does not decode: {}", stbi_failure_reason()));
     }
@@ -158,7 +158,10 @@ Image gradient(int width, int height) {
    right, blue bottom left, yellow bottom right. */
 Image quadrants(int width, int height) {
     const std::array<const std::array<std::uint8_t, 3>, 4> colours{{
-        {220, 30, 30}, {30, 200, 30}, {30, 30, 220}, {220, 210, 30},
+        {220, 30, 30},
+        {30, 200, 30},
+        {30, 30, 220},
+        {220, 210, 30},
     }};
     Image image;
     image.width = width;
@@ -315,9 +318,15 @@ TEST_CASE("ImageProcessor::process turns JPEG, PNG and BMP into a JPEG of the sa
         CHECK(dir.entries() == std::vector<std::string>{std::string("IMG_0001.jpg"), input_name}); /* sorted */
     };
 
-    SECTION("JPEG input") { check_conversion("jpg", stb_jpeg); }
-    SECTION("PNG input") { check_conversion("png", stb_png); }
-    SECTION("BMP input") { check_conversion("bmp", stb_bmp); }
+    SECTION("JPEG input") {
+        check_conversion("jpg", stb_jpeg);
+    }
+    SECTION("PNG input") {
+        check_conversion("png", stb_png);
+    }
+    SECTION("BMP input") {
+        check_conversion("bmp", stb_bmp);
+    }
 }
 
 TEST_CASE("The bundled fixture keeps its size and gains EXIF", "[image_processor]") {
@@ -342,12 +351,12 @@ TEST_CASE("The bundled fixture keeps its size and gains EXIF", "[image_processor
 TEST_CASE("Corrupt input is an error, never a crash, and leaves no file behind", "[image_processor]") {
     TempDir dir("corrupt");
     const std::vector<std::string> garbage = {
-        "",                                   /* empty */
-        std::string("\x00\x01\x02", 3),       /* bytes that are no format */
+        "",                             /* empty */
+        std::string("\x00\x01\x02", 3), /* bytes that are no format */
         "this is not an image",
-        "\xFF\xD8\xFF\xD9",                   /* SOI and EOI, nothing between */
-        "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00",   /* header only, cut off inside the APP0 segment */
-        "\x89PNG\r\n\x1a\n",                  /* PNG signature without chunks */
+        "\xFF\xD8\xFF\xD9",                 /* SOI and EOI, nothing between */
+        "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00", /* header only, cut off inside the APP0 segment */
+        "\x89PNG\r\n\x1a\n",                /* PNG signature without chunks */
     };
 
     for (std::size_t index = 0; index < garbage.size(); ++index) {
@@ -373,7 +382,7 @@ TEST_CASE("A JPEG with an EXIF orientation comes out upright", "[image_processor
     struct Expectation {
         std::uint16_t orientation;
         const char* meaning;
-        int width;  /* of the upright picture */
+        int width; /* of the upright picture */
         int height;
         std::array<std::string, 4> quadrants; /* clockwise from the top left */
     };
@@ -445,7 +454,7 @@ TEST_CASE("A write that fails is reported and leaves nothing behind", "[image_pr
         const auto result = ImageProcessor::process(input, output, ExifData{});
         INFO(describe(result));
         CHECK_FALSE(result.has_value());
-        CHECK_FALSE(std::filesystem::exists(output));           /* no truncated JPEG */
+        CHECK_FALSE(std::filesystem::exists(output));                  /* no truncated JPEG */
         CHECK(dir.entries() == std::vector<std::string>{"photo.jpg"}); /* no temporary file */
     }
 #endif
@@ -674,9 +683,9 @@ TEST_CASE("jpeg_quality sets the encoder quality and is clamped to 1 to 100", "[
     CHECK(at_20 < at_50);
     CHECK(at_50 < at_95);
     CHECK(at_95 <= at_100);
-    CHECK(size_at(0, "q0.jpg") == size_at(1, "q1.jpg"));         /* below the range: 1 */
-    CHECK(size_at(1000, "q1000.jpg") == at_100);                 /* above the range: 100 */
-    CHECK(dir.entries().size() == 8);                            /* no temporary files */
+    CHECK(size_at(0, "q0.jpg") == size_at(1, "q1.jpg")); /* below the range: 1 */
+    CHECK(size_at(1000, "q1000.jpg") == at_100);         /* above the range: 100 */
+    CHECK(dir.entries().size() == 8);                    /* no temporary files */
 }
 
 TEST_CASE("An existing output is replaced only by a complete file", "[image_processor][disk]") {

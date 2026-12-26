@@ -41,11 +41,11 @@ struct AppSettings {
 
     std::string selected_preset_id = "iphone_16_pro_max";
 
-    std::string theme = "Dark";         // "Dark", "Light", "Midnight"
-    float accent_color[3] = {0.22f, 0.74f, 0.97f};     // RGB 0.0-1.0
-    float ui_scale = 1.0f;            // 0.8-1.5
+    std::string theme = "Dark";                    // "Dark", "Light", "Midnight"
+    float accent_color[3] = {0.22f, 0.74f, 0.97f}; // RGB 0.0-1.0
+    float ui_scale = 1.0f;                         // 0.8-1.5
 
-    std::vector<DevicePreset> presets;  // ConfigManager::load() fills in the built-in presets
+    std::vector<DevicePreset> presets; // ConfigManager::load() fills in the built-in presets
 };
 
 void to_json(nlohmann::json& j, const AppSettings& s);

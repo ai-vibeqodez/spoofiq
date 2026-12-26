@@ -44,7 +44,7 @@ private:
     bool show_error_ = true;
     ImGuiTextFilter search_filter_;
     std::vector<LogEntry> log_buffer_;
-    std::vector<int> visible_;  // entries passing the filters; rebuilt every frame
+    std::vector<int> visible_; // entries passing the filters; rebuilt every frame
     int unread_count_ = 0;
 
     /* Batch events arrive on pool threads: the handlers only push them into

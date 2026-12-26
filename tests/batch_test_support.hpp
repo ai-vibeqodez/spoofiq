@@ -26,7 +26,7 @@
 #include <atomic>
 #include <chrono>
 #if !defined(_WIN32)
-    #include <csignal>
+#include <csignal>
 #endif
 #include <cstdint>
 #include <cstdlib>
@@ -43,7 +43,7 @@
 #include <vector>
 
 #if !defined(_WIN32)
-    #include <sys/resource.h>
+#include <sys/resource.h>
 #endif
 
 #include <nlohmann/json.hpp>
@@ -59,8 +59,7 @@ public:
     explicit TempDir(std::string_view tag) {
         static std::atomic<unsigned> counter{0};
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        path_ = fs::temp_directory_path() /
-                std::format("spoofiq_tests_{}_{}_{}", tag, stamp, counter.fetch_add(1));
+        path_ = fs::temp_directory_path() / std::format("spoofiq_tests_{}_{}_{}", tag, stamp, counter.fetch_add(1));
         fs::create_directories(path_);
     }
 
@@ -94,15 +93,15 @@ inline void write_image(const fs::path& path, int tag, Format format = Format::j
     const std::string file = path.string();
     int written = 0;
     switch (format) {
-        case Format::jpeg:
-            written = stbi_write_jpg(file.c_str(), width, height, 3, pixels.data(), 90);
-            break;
-        case Format::png:
-            written = stbi_write_png(file.c_str(), width, height, 3, pixels.data(), width * 3);
-            break;
-        case Format::bmp:
-            written = stbi_write_bmp(file.c_str(), width, height, 3, pixels.data());
-            break;
+    case Format::jpeg:
+        written = stbi_write_jpg(file.c_str(), width, height, 3, pixels.data(), 90);
+        break;
+    case Format::png:
+        written = stbi_write_png(file.c_str(), width, height, 3, pixels.data(), width * 3);
+        break;
+    case Format::bmp:
+        written = stbi_write_bmp(file.c_str(), width, height, 3, pixels.data());
+        break;
     }
     REQUIRE(written != 0);
 }
@@ -137,8 +136,12 @@ inline int width_of(const fs::path& path) {
 }
 
 inline DevicePreset test_preset() {
-    return DevicePreset{"test_iphone", "Test iPhone", "Apple", "iPhone 16 Pro Max", "iOS 18.1",
-                        "iPhone 16 Pro Max back camera", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090};
+    return DevicePreset{"test_iphone", "Test iPhone",
+                        "Apple",       "iPhone 16 Pro Max",
+                        "iOS 18.1",    "iPhone 16 Pro Max back camera",
+                        6.77f,         24.0f,
+                        1.78f,         50,
+                        37.3349,       -122.0090};
 }
 
 /// Names of the regular files directly inside `folder`, sorted.
@@ -243,7 +246,8 @@ private:
 class CapturedOutput {
 public:
     CapturedOutput()
-        : cout_(std::cout.rdbuf(out_.rdbuf())), cerr_(std::cerr.rdbuf(err_.rdbuf())) {}
+        : cout_(std::cout.rdbuf(out_.rdbuf())),
+          cerr_(std::cerr.rdbuf(err_.rdbuf())) {}
 
     ~CapturedOutput() {
         std::cout.rdbuf(cout_);
@@ -266,9 +270,7 @@ private:
 /* A `char* argv[]` for the CLI, built from strings that live in the builder. */
 class Arguments {
 public:
-    explicit Arguments(std::string program) {
-        storage_.push_back(std::move(program));
-    }
+    explicit Arguments(std::string program) { storage_.push_back(std::move(program)); }
 
     Arguments& add(std::string argument) {
         storage_.push_back(std::move(argument));
