@@ -41,7 +41,8 @@ jobs:
     name: Coverage
     uses: ai-warevo/.github/.github/workflows/reusable__common__coverage_cpp23.yml@main
     with:
-      min_coverage: 0
+      # 80 % of the lines (todo/ci-release.md, CI-7); see on_pr__main.yml.
+      min_coverage: 80
       deploy_pages: false
       deploy_badge: false
       coverage_cmd: 'make deps coverage'
