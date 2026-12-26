@@ -190,6 +190,22 @@ struct Timestamp {
     std::string utc_offset; /* "+07:00" */
 };
 
+#ifdef _MSC_VER
+/* MSVC deprecates std::localtime and std::gmtime (C4996, an error under /WX) in favour of the _s
+   forms, which write into the caller's std::tm and need no lock. A time_t out of range leaves the
+   zeroed std::tm, as the nullptr result does below. */
+std::tm local_time(std::time_t time) {
+    std::tm result{};
+    static_cast<void>(::localtime_s(&result, &time));
+    return result;
+}
+
+std::tm utc_time(std::time_t time) {
+    std::tm result{};
+    static_cast<void>(::gmtime_s(&result, &time));
+    return result;
+}
+#else
 /* std::localtime() and std::gmtime() hand out a shared static buffer; batches run on a thread pool. */
 template <std::tm* (*Convert)(const std::time_t*)>
 std::tm broken_down_time(std::time_t time) {
@@ -206,6 +222,7 @@ std::tm local_time(std::time_t time) {
 std::tm utc_time(std::time_t time) {
     return broken_down_time<std::gmtime>(time);
 }
+#endif
 
 /* Seconds east of Greenwich for a moment, without the non-portable tm_gmtoff: the UTC
    wall clock of `time`, read as local time, differs from `time` by exactly the offset. */
