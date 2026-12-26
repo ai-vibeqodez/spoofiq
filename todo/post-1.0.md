@@ -5,8 +5,8 @@ Nothing here blocks v1.0.1; do not let it slip into the v1.0.1 scope.
 ## v1.1.0
 
 - [ ] **F-0** Localization — merge PR #5 after the v1.0.1 core fixes; see [i18n.md](i18n.md).
-- [ ] **F-1** GPS coordinate randomization (`--randomize-gps`, `--gps-radius`) — already parsed by the CLI and shown in the UI, but not implemented ([code-quality.md](code-quality.md) → CODE-2).
-- [ ] **F-2** Timestamp jitter and shifting (`--custom-datetime`, `--shift-timestamp`, `--shift-seconds`) — same state as F-1.
+- [ ] **F-1** GPS coordinate randomization (`--randomize-gps`, `--gps-radius`) — were parsed by the CLI and shown in the UI but did nothing, until #8 removed them as no-ops ([code-quality.md](code-quality.md) → CODE-2); bring them back as a real feature.
+- [ ] **F-2** Timestamp jitter and shifting (`--custom-datetime`, `--shift-timestamp`, `--shift-seconds`) — same state as F-1: removed in #8, to come back as a real feature.
 - [ ] **F-3** Real-time progress events pushed to the UI instead of per-file polling.
 
 ## v1.2.0
