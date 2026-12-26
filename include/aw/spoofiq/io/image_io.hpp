@@ -14,7 +14,7 @@ namespace aw::spoofiq::io {
 struct Image {
     int width = 0;
     int height = 0;
-    int channels = 0;  // 1=gray, 3=RGB
+    int channels = 0; // 1=gray, 3=RGB
     std::vector<uint8_t> data;
 
     /* Read from the source file by ImageIO::load. */
@@ -41,29 +41,22 @@ public:
 
     /** Encode as JPEG in memory. `quality` is clamped to 1–100. Note that stb_image_write
         keeps full chroma resolution above 90 and subsamples 2:1 at 90 and below. */
-    static std::expected<std::vector<uint8_t>, std::string> encode_jpeg(
-        const Image& image,
-        int quality = 95);
+    static std::expected<std::vector<uint8_t>, std::string> encode_jpeg(const Image& image, int quality = 95);
 
     /// Save image as JPEG with specified quality (1-100).
-    static std::expected<void, std::string> save_jpeg(
-        const Image& image,
-        const std::filesystem::path& output_path,
-        int quality = 95);
+    static std::expected<void, std::string> save_jpeg(const Image& image, const std::filesystem::path& output_path,
+                                                      int quality = 95);
 
     /// Save image as PNG.
-    static std::expected<void, std::string> save_png(
-        const Image& image,
-        const std::filesystem::path& output_path);
+    static std::expected<void, std::string> save_png(const Image& image, const std::filesystem::path& output_path);
 };
 
 /** Write `data` to `target` so that nobody ever sees it half-written: the bytes go to a
     unique `<name>.tmp-<pid>-<counter>` file next to it, every write is checked, and only a
     complete file is renamed over `target`. On any failure the temporary file is removed and
     an error is returned; `target` keeps whatever it had before. */
-std::expected<void, std::string> write_file_atomically(
-    const std::filesystem::path& target,
-    std::span<const uint8_t> data);
+std::expected<void, std::string> write_file_atomically(const std::filesystem::path& target,
+                                                       std::span<const uint8_t> data);
 
 } // namespace aw::spoofiq::io
 

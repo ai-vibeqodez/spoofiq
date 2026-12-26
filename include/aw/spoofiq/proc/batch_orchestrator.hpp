@@ -33,17 +33,17 @@ public:
     struct FileOutcome {
         FileStatus status = FileStatus::failed;
         std::string input_filename;  // name of the input, for reports and events
-        std::string output_filename;  // e.g. IMG_0012.jpg; empty unless written
-        int index = 0;  // index of the written file; 0 unless written
-        std::string error;  // empty unless failed
-        int next_index = 1;  // index the following file should try
+        std::string output_filename; // e.g. IMG_0012.jpg; empty unless written
+        int index = 0;               // index of the written file; 0 unless written
+        std::string error;           // empty unless failed
+        int next_index = 1;          // index the following file should try
     };
 
     /// Result of batch processing.
     struct BatchResult {
         int success_count = 0;
         int error_count = 0;
-        int processed_count = 0;  // files attempted, written or failed
+        int processed_count = 0; // files attempted, written or failed
         bool cancelled = false;
         std::vector<std::string> error_messages;
 
@@ -53,8 +53,8 @@ public:
 
     /// Numbering policy of one batch.
     struct Options {
-        int start_index = 1;  // first IMG_XXXX index to try (1..max_index)
-        bool skip_existing = false;  // see the overwrite policy above
+        int start_index = 1;        // first IMG_XXXX index to try (1..max_index)
+        bool skip_existing = false; // see the overwrite policy above
     };
 
     /// The file extensions the pipeline accepts as input, lowercase with the
@@ -79,9 +79,8 @@ public:
     /// file is never an input, and TIFFs, which cannot be decoded (they are
     /// put in `*unsupported` when it is given, so that a caller can tell the
     /// user). Never throws.
-    [[nodiscard]] static std::expected<std::vector<std::filesystem::path>, std::string> collect_image_files(
-        const std::filesystem::path& folder,
-        std::vector<std::filesystem::path>* unsupported = nullptr);
+    [[nodiscard]] static std::expected<std::vector<std::filesystem::path>, std::string>
+    collect_image_files(const std::filesystem::path& folder, std::vector<std::filesystem::path>* unsupported = nullptr);
 
     /// Smallest index above the highest IMG_XXXX file in `output_dir` (1 when
     /// there is none or the folder cannot be read). Never throws: names such as
@@ -90,24 +89,19 @@ public:
 
     /// Processes `input` at the first free index at or after `next_index`,
     /// following the overwrite policy. Never throws.
-    [[nodiscard]] static FileOutcome process_one(
-        const std::filesystem::path& input,
-        const std::filesystem::path& output_dir,
-        const DevicePreset& device_preset,
-        const Options& options,
-        int next_index) noexcept;
+    [[nodiscard]] static FileOutcome process_one(const std::filesystem::path& input,
+                                                 const std::filesystem::path& output_dir,
+                                                 const DevicePreset& device_preset, const Options& options,
+                                                 int next_index) noexcept;
 
     /// Process a batch of files synchronously, in sorted path order whatever
     /// order the caller passes. Stops before the next file once `cancel_flag`
     /// is set. `processed_count` receives the number of files attempted so far.
     /// Returns BatchResult with counts and error messages.
-    [[nodiscard]] static std::expected<BatchResult, std::string> process_batch(
-        const std::vector<std::filesystem::path>& input_files,
-        const std::filesystem::path& output_dir,
-        const DevicePreset& device_preset,
-        const Options& options,
-        std::atomic<bool>& cancel_flag,
-        std::atomic<int>& processed_count);
+    [[nodiscard]] static std::expected<BatchResult, std::string>
+    process_batch(const std::vector<std::filesystem::path>& input_files, const std::filesystem::path& output_dir,
+                  const DevicePreset& device_preset, const Options& options, std::atomic<bool>& cancel_flag,
+                  std::atomic<int>& processed_count);
 };
 
 } // namespace aw::spoofiq::proc

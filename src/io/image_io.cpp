@@ -91,8 +91,8 @@ std::string next_temporary_suffix() {
 
 bool Image::is_valid() const {
     return width > 0 && height > 0 && channels > 0 &&
-           data.size() == static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
-                              static_cast<std::size_t>(channels);
+           data.size() ==
+               static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * static_cast<std::size_t>(channels);
 }
 
 void Image::apply_exif_orientation(std::uint16_t orientation) {
@@ -122,15 +122,15 @@ void Image::apply_exif_orientation(std::uint16_t orientation) {
         int by;
     };
     constexpr Coefficients COEFFICIENTS[9] = {
-        {0, 0, 0, 0},    /* 0: not an orientation */
-        {1, 0, 0, 1},    /* 1: as stored */
-        {-1, 0, 0, 1},   /* 2: mirror horizontal */
-        {-1, 0, 0, -1},  /* 3: rotate 180 */
-        {1, 0, 0, -1},   /* 4: mirror vertical */
-        {0, 1, 1, 0},    /* 5: mirror horizontal, rotate 270 CW */
-        {0, -1, 1, 0},   /* 6: rotate 90 CW */
-        {0, -1, -1, 0},  /* 7: mirror horizontal, rotate 90 CW */
-        {0, 1, -1, 0},   /* 8: rotate 270 CW */
+        {0, 0, 0, 0},   /* 0: not an orientation */
+        {1, 0, 0, 1},   /* 1: as stored */
+        {-1, 0, 0, 1},  /* 2: mirror horizontal */
+        {-1, 0, 0, -1}, /* 3: rotate 180 */
+        {1, 0, 0, -1},  /* 4: mirror vertical */
+        {0, 1, 1, 0},   /* 5: mirror horizontal, rotate 270 CW */
+        {0, -1, 1, 0},  /* 6: rotate 90 CW */
+        {0, -1, -1, 0}, /* 7: mirror horizontal, rotate 90 CW */
+        {0, 1, -1, 0},  /* 8: rotate 270 CW */
     };
     const Coefficients& coefficients = COEFFICIENTS[orientation];
     const int offset_x = (coefficients.ax < 0 ? stored_width - 1 : 0) + (coefficients.ay < 0 ? stored_height - 1 : 0);
@@ -168,8 +168,8 @@ std::expected<Image, std::string> ImageIO::load(const std::filesystem::path& pat
     int width = 0;
     int height = 0;
     int source_channels = 0;
-    unsigned char* decoded = stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()),
-                                                   &width, &height, &source_channels, 3);
+    unsigned char* decoded =
+        stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &width, &height, &source_channels, 3);
     if (!decoded) {
         return std::unexpected(std::format("Failed to load image: {}", stbi_failure_reason()));
     }
@@ -208,10 +208,8 @@ std::expected<std::vector<uint8_t>, std::string> ImageIO::encode_jpeg(const Imag
     return bytes;
 }
 
-std::expected<void, std::string> ImageIO::save_jpeg(
-    const Image& image,
-    const std::filesystem::path& output_path,
-    int quality) {
+std::expected<void, std::string> ImageIO::save_jpeg(const Image& image, const std::filesystem::path& output_path,
+                                                    int quality) {
     auto bytes = encode_jpeg(image, quality);
     if (!bytes) {
         return std::unexpected(bytes.error());
@@ -219,9 +217,7 @@ std::expected<void, std::string> ImageIO::save_jpeg(
     return write_file_atomically(output_path, *bytes);
 }
 
-std::expected<void, std::string> ImageIO::save_png(
-    const Image& image,
-    const std::filesystem::path& output_path) {
+std::expected<void, std::string> ImageIO::save_png(const Image& image, const std::filesystem::path& output_path) {
     auto bytes = encode_png(image);
     if (!bytes) {
         return std::unexpected(bytes.error());
@@ -229,9 +225,8 @@ std::expected<void, std::string> ImageIO::save_png(
     return write_file_atomically(output_path, *bytes);
 }
 
-std::expected<void, std::string> write_file_atomically(
-    const std::filesystem::path& target,
-    std::span<const uint8_t> data) {
+std::expected<void, std::string> write_file_atomically(const std::filesystem::path& target,
+                                                       std::span<const uint8_t> data) {
     /* The temporary file lives in the target's directory, so the final rename stays on one file system. */
     std::filesystem::path temporary;
     for (int attempt = 0; attempt < 100 && temporary.empty(); ++attempt) {
@@ -252,8 +247,8 @@ std::expected<void, std::string> write_file_atomically(
         file.close(); /* Windows refuses to delete an open file */
         std::error_code ignored;
         std::filesystem::remove(temporary, ignored);
-        return std::expected<void, std::string>(std::unexpected(std::format(
-            "Failed to write {} ({}): {}", target.string(), step, std::generic_category().message(error))));
+        return std::expected<void, std::string>(std::unexpected(
+            std::format("Failed to write {} ({}): {}", target.string(), step, std::generic_category().message(error))));
     };
     if (!file.is_open()) {
         return fail("cannot create temporary file", errno);
@@ -273,8 +268,8 @@ std::expected<void, std::string> write_file_atomically(
     if (error) {
         std::error_code ignored;
         std::filesystem::remove(temporary, ignored);
-        return std::unexpected(std::format("Failed to move {} to {}: {}", temporary.string(), target.string(),
-                                           error.message()));
+        return std::unexpected(
+            std::format("Failed to move {} to {}: {}", temporary.string(), target.string(), error.message()));
     }
     return {};
 }

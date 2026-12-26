@@ -6,17 +6,14 @@ using json = nlohmann::json;
 using namespace aw::spoofiq;
 
 TEST_CASE("DevicePreset JSON serialization", "[config]") {
-    DevicePreset preset{
-        "test_id", "Test Device", "TestMake", "TestModel",
-        "TestOS", "TestLens", 50.0f, 100.0f, 2.0f, 100,
-        37.0, -122.0
-    };
-    
+    DevicePreset preset{"test_id", "Test Device", "TestMake", "TestModel", "TestOS", "TestLens",
+                        50.0f,     100.0f,        2.0f,       100,         37.0,     -122.0};
+
     json j = preset;
     REQUIRE(j["id"] == "test_id");
     REQUIRE(j["make"] == "TestMake");
     REQUIRE(j["focal_length"] == 50.0f);
-    
+
     DevicePreset loaded = j.get<DevicePreset>();
     REQUIRE(loaded.id == "test_id");
     REQUIRE(loaded.model == "TestModel");
@@ -29,15 +26,13 @@ TEST_CASE("AppSettings JSON serialization", "[config]") {
     settings.export_to_subfolder = true;
     settings.subfolder_name = "out";
     settings.manual_start_index = 42;
-    settings.presets = {
-        {"id1", "Name1", "Make1", "Model1", "OS1", "Lens1", 1.0f, 2.0f, 3.0f, 50, 37.0, -122.0}
-    };
-    
+    settings.presets = {{"id1", "Name1", "Make1", "Model1", "OS1", "Lens1", 1.0f, 2.0f, 3.0f, 50, 37.0, -122.0}};
+
     json j = settings;
     REQUIRE(j["manual_start_index"] == 42);
     REQUIRE(j["export_to_subfolder"] == true);
     REQUIRE(j["presets"].size() == 1);
-    
+
     AppSettings loaded = j.get<AppSettings>();
     REQUIRE(loaded.manual_start_index == 42);
     REQUIRE(loaded.subfolder_name == "out");
@@ -52,11 +47,19 @@ TEST_CASE("ConfigManager::get_config_path returns valid", "[config]") {
 
 TEST_CASE("iPhone 16 Pro Max preset defaults", "[config]") {
     // Test that the defaults structure is correct
-    DevicePreset iphone16{
-        "iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max",
-        "iOS 18.1", "Main: ƒ/1.78 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090
-    };
-    
+    DevicePreset iphone16{"iphone_16_pro_max",
+                          "iPhone 16 Pro Max",
+                          "Apple",
+                          "iPhone 16 Pro Max",
+                          "iOS 18.1",
+                          "Main: ƒ/1.78 mm",
+                          6.77f,
+                          24.0f,
+                          1.78f,
+                          50,
+                          37.3349,
+                          -122.0090};
+
     REQUIRE(iphone16.name == "iPhone 16 Pro Max");
     REQUIRE(iphone16.make == "Apple");
     REQUIRE(iphone16.f_number == 1.78f);

@@ -90,10 +90,9 @@ std::optional<int> img_index(PathStringView stem) {
     return value;
 }
 
-std::expected<void, std::string> process_file(
-    const std::filesystem::path& input_path,
-    const std::filesystem::path& output_path,
-    const DevicePreset& device_preset) {
+std::expected<void, std::string> process_file(const std::filesystem::path& input_path,
+                                              const std::filesystem::path& output_path,
+                                              const DevicePreset& device_preset) {
     /* Build metadata from preset */
     core::ExifData exif;
     exif.make = device_preset.make;
@@ -114,12 +113,10 @@ std::expected<void, std::string> process_file(
     return {};
 }
 
-BatchOrchestrator::FileOutcome process_one_impl(
-    const std::filesystem::path& input,
-    const std::filesystem::path& output_dir,
-    const DevicePreset& device_preset,
-    const BatchOrchestrator::Options& options,
-    int next_index) {
+BatchOrchestrator::FileOutcome process_one_impl(const std::filesystem::path& input,
+                                                const std::filesystem::path& output_dir,
+                                                const DevicePreset& device_preset,
+                                                const BatchOrchestrator::Options& options, int next_index) {
     constexpr int max_index = BatchOrchestrator::max_index;
 
     BatchOrchestrator::FileOutcome outcome;
@@ -151,9 +148,8 @@ BatchOrchestrator::FileOutcome process_one_impl(
         }
         if (exists) {
             if (!options.skip_existing) {
-                outcome.error = std::format(
-                    "{} already exists; enable \"Skip existing\" or choose another start index",
-                    output_filename);
+                outcome.error = std::format("{} already exists; enable \"Skip existing\" or choose another start index",
+                                            output_filename);
                 outcome.next_index = index + 1;
                 return outcome;
             }
@@ -207,9 +203,9 @@ std::string BatchOrchestrator::display_path(const std::filesystem::path& path) n
     return to_display(path);
 }
 
-std::expected<std::vector<std::filesystem::path>, std::string> BatchOrchestrator::collect_image_files(
-    const std::filesystem::path& folder,
-    std::vector<std::filesystem::path>* unsupported) {
+std::expected<std::vector<std::filesystem::path>, std::string>
+BatchOrchestrator::collect_image_files(const std::filesystem::path& folder,
+                                       std::vector<std::filesystem::path>* unsupported) {
     std::error_code ec;
     std::filesystem::directory_iterator it(folder, ec);
     if (ec) {
@@ -270,12 +266,10 @@ void BatchOrchestrator::BatchResult::add(const FileOutcome& outcome) {
     error_messages.push_back(std::format("Failed: {} | {}", outcome.input_filename, outcome.error));
 }
 
-BatchOrchestrator::FileOutcome BatchOrchestrator::process_one(
-    const std::filesystem::path& input,
-    const std::filesystem::path& output_dir,
-    const DevicePreset& device_preset,
-    const Options& options,
-    int next_index) noexcept {
+BatchOrchestrator::FileOutcome BatchOrchestrator::process_one(const std::filesystem::path& input,
+                                                              const std::filesystem::path& output_dir,
+                                                              const DevicePreset& device_preset, const Options& options,
+                                                              int next_index) noexcept {
     try {
         FileOutcome outcome = process_one_impl(input, output_dir, device_preset, options, next_index);
         if (outcome.status == FileStatus::written) {
@@ -299,21 +293,19 @@ BatchOrchestrator::FileOutcome BatchOrchestrator::process_one(
     }
 }
 
-std::expected<BatchOrchestrator::BatchResult, std::string> BatchOrchestrator::process_batch(
-    const std::vector<std::filesystem::path>& input_files,
-    const std::filesystem::path& output_dir,
-    const DevicePreset& device_preset,
-    const Options& options,
-    std::atomic<bool>& cancel_flag,
-    std::atomic<int>& processed_count) {
+std::expected<BatchOrchestrator::BatchResult, std::string>
+BatchOrchestrator::process_batch(const std::vector<std::filesystem::path>& input_files,
+                                 const std::filesystem::path& output_dir, const DevicePreset& device_preset,
+                                 const Options& options, std::atomic<bool>& cancel_flag,
+                                 std::atomic<int>& processed_count) {
     /* Directory order depends on the file system; the output must not. */
     std::vector<std::filesystem::path> inputs = input_files;
     std::ranges::sort(inputs);
 
     BatchResult result;
     int next_index = options.start_index;
-    Logger::info("Batch started: {} files, preset: {}, start index: {}", inputs.size(),
-                 device_preset.name, options.start_index);
+    Logger::info("Batch started: {} files, preset: {}, start index: {}", inputs.size(), device_preset.name,
+                 options.start_index);
 
     for (const auto& input : inputs) {
         if (cancel_flag.load()) {

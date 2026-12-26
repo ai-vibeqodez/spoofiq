@@ -65,7 +65,7 @@ private:
         } catch (...) {
             error = std::current_exception();
         }
-        task = {};  // the result is nobody's to read: release the handle before reporting
+        task = {}; // the result is nobody's to read: release the handle before reporting
         task_finished(error);
     }
 

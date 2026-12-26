@@ -216,7 +216,7 @@ Folders make_long_batch(const fs::path& root, int count) {
     fs::create_directories(in);
     fs::create_directories(out);
     const fs::path first = in / "photo_000.jpg";
-    constexpr int megapixel = 1000;  // write_image(): width 20 + tag, here 1020 x 1024
+    constexpr int megapixel = 1000; // write_image(): width 20 + tag, here 1020 x 1024
     aw::spoofiq::tests::support::write_image(first, megapixel, Format::jpeg, 1024);
     for (int i = 1; i < count; ++i) {
         fs::copy_file(first, in / std::format("photo_{:03d}.jpg", i));
@@ -257,9 +257,8 @@ TEST_CASE("A batch started the way the panel does completes and reports every fi
     /* The bus delivers every event on its own pool task, so the completed event can arrive
        before the last per-file events: wait for the whole stream, not only for its end. */
     constexpr std::size_t expected_events = 2 * static_cast<std::size_t>(total) + 3;
-    const bool completed = panel.wait_until([&] {
-        return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == expected_events;
-    });
+    const bool completed = panel.wait_until(
+        [&] { return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == expected_events; });
     REQUIRE(completed);
 
     /* Every file written */
@@ -347,9 +346,8 @@ TEST_CASE("A new batch can be started right after one ended", "[batch][async]") 
     /* The START button is back: start again. A late event of the first batch
        must not be taken for one of the second. */
     panel.active_batch_id = start_batch_like_panel(second.in, second.out, fresh_cancel(), bus);
-    REQUIRE(panel.wait_until([&] {
-        return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == 2 * 3 + 3;
-    }));
+    REQUIRE(panel.wait_until(
+        [&] { return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == 2 * 3 + 3; }));
     const BatchCompletedEvent* done = panel.last<BatchCompletedEvent>();
     REQUIRE(done != nullptr);
     CHECK(done->batch_id == panel.active_batch_id);
@@ -421,9 +419,9 @@ TEST_CASE("shutdown() ends a running batch after its current file and returns on
     PanelLike panel(bus);
 
     /* The panel hands the executor's stop token to the batch, so that quitting the application ends it. */
-    panel.active_batch_id = start_batch_like_panel(folders.in, folders.out, fresh_cancel(), bus,
-                                                   TaskExecutor::stop_token());
-    REQUIRE(panel.wait_until([&] { return panel.last<FileFinishedEvent>() != nullptr; }));  // it is running
+    panel.active_batch_id =
+        start_batch_like_panel(folders.in, folders.out, fresh_cancel(), bus, TaskExecutor::stop_token());
+    REQUIRE(panel.wait_until([&] { return panel.last<FileFinishedEvent>() != nullptr; })); // it is running
 
     const auto started = std::chrono::steady_clock::now();
     const bool drained = TaskExecutor::shutdown(5s);
@@ -448,11 +446,10 @@ TEST_CASE("shutdown() ends a running batch after its current file and returns on
     TaskExecutor::init();
     CHECK_FALSE(TaskExecutor::stop_requested());
     const Folders again = make_batch(dir.path() / "again", 3);
-    panel.active_batch_id = start_batch_like_panel(again.in, again.out, fresh_cancel(), bus,
-                                                   TaskExecutor::stop_token());
-    REQUIRE(panel.wait_until([&] {
-        return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == 2 * 3 + 3;
-    }));
+    panel.active_batch_id =
+        start_batch_like_panel(again.in, again.out, fresh_cancel(), bus, TaskExecutor::stop_token());
+    REQUIRE(panel.wait_until(
+        [&] { return panel.last<BatchCompletedEvent>() != nullptr && panel.active().size() == 2 * 3 + 3; }));
     const BatchCompletedEvent* done = panel.last<BatchCompletedEvent>();
     REQUIRE(done != nullptr);
     CHECK(done->batch_id == panel.active_batch_id);
@@ -460,8 +457,7 @@ TEST_CASE("shutdown() ends a running batch after its current file and returns on
     CHECK(aw::spoofiq::tests::support::is_contiguous_output(again.out, 3));
 }
 
-TEST_CASE("shutdown() returns false while a task outlives the timeout and true once it ended",
-          "[batch][executor]") {
+TEST_CASE("shutdown() returns false while a task outlives the timeout and true once it ended", "[batch][executor]") {
     ExecutorScope executor;
     std::atomic<bool> finished{false};
     TaskExecutor::spawn(PlainTask::run([&finished] {
@@ -476,7 +472,7 @@ TEST_CASE("shutdown() returns false while a task outlives the timeout and true o
 
     CHECK(TaskExecutor::shutdown(5s));
     CHECK(finished.load());
-    CHECK(TaskExecutor::shutdown(0ms));  // nothing in flight: returns at once
+    CHECK(TaskExecutor::shutdown(0ms)); // nothing in flight: returns at once
 }
 
 TEST_CASE("An exception escaping a spawned task is logged instead of terminating", "[batch][executor]") {
@@ -486,8 +482,7 @@ TEST_CASE("An exception escaping a spawned task is logged instead of terminating
     CHECK(TaskExecutor::shutdown(5s));
 }
 
-TEST_CASE("The inbox hands events back in publication order and drops those of another batch",
-          "[batch][inbox]") {
+TEST_CASE("The inbox hands events back in publication order and drops those of another batch", "[batch][inbox]") {
     BatchEventInbox inbox;
     for (std::uint64_t n = 300; n >= 1; --n) {
         inbox.push(progress_event(7, n, 300));

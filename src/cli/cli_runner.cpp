@@ -82,8 +82,8 @@ std::expected<OutputFolder, std::string> ensure_output_dir(const std::filesystem
         return OutputFolder{};
     }
     if (std::filesystem::exists(output_dir, ec)) {
-        return std::unexpected(std::format("Output path is not a directory: {}",
-                                           proc::BatchOrchestrator::display_path(output_dir)));
+        return std::unexpected(
+            std::format("Output path is not a directory: {}", proc::BatchOrchestrator::display_path(output_dir)));
     }
 
     OutputFolder folder;
@@ -97,16 +97,15 @@ std::expected<OutputFolder, std::string> ensure_output_dir(const std::filesystem
 
     std::filesystem::create_directories(output_dir, ec);
     if (ec) {
-        remove_created(folder);  // a path that could only be made in part is not a result either
+        remove_created(folder); // a path that could only be made in part is not a result either
         return std::unexpected(std::format("Failed to create output directory {}: {}",
                                            proc::BatchOrchestrator::display_path(output_dir), ec.message()));
     }
     return folder;
 }
 
-std::expected<void, std::string> write_json_report(
-    const std::filesystem::path& report_path,
-    const proc::BatchOrchestrator::BatchResult& result) {
+std::expected<void, std::string> write_json_report(const std::filesystem::path& report_path,
+                                                   const proc::BatchOrchestrator::BatchResult& result) {
     const nlohmann::json report{
         {"total_files", result.processed_count},
         {"success_count", result.success_count},
@@ -130,8 +129,8 @@ std::expected<void, std::string> write_json_report(
        complete version to rename into place (a device such as /dev/full, a pipe, a link). */
     std::ofstream file(report_path, std::ios::binary | std::ios::trunc);
     if (!file.is_open()) {
-        return std::unexpected(std::format("cannot open {} for writing",
-                                           proc::BatchOrchestrator::display_path(report_path)));
+        return std::unexpected(
+            std::format("cannot open {} for writing", proc::BatchOrchestrator::display_path(report_path)));
     }
     file << text;
     file.flush();
@@ -239,8 +238,8 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
     std::atomic<bool> cancel_flag{false};
     std::atomic<int> processed_count{0};
 
-    auto result = proc::BatchOrchestrator::process_batch(*input_files, config.output_dir, *preset, options,
-                                                         cancel_flag, processed_count);
+    auto result = proc::BatchOrchestrator::process_batch(*input_files, config.output_dir, *preset, options, cancel_flag,
+                                                         processed_count);
     if (!result) {
         Logger::error("Batch processing failed: {}", result.error());
         remove_created(*output_folder);

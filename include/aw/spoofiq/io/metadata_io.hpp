@@ -45,16 +45,14 @@ public:
     /** Write `exif_blob` (the result of build_exif_blob) into a JPEG as its APP1 segment.
         An EXIF APP1 that is already there is replaced; the new segment goes right after SOI,
         behind a leading JFIF APP0. Anything that is not a JPEG is returned unchanged. */
-    static std::vector<uint8_t> inject_exif_into_jpeg(
-        const std::vector<uint8_t>& jpeg_data,
-        const std::vector<uint8_t>& exif_blob);
+    static std::vector<uint8_t> inject_exif_into_jpeg(const std::vector<uint8_t>& jpeg_data,
+                                                      const std::vector<uint8_t>& exif_blob);
 
     /** Write an ICC profile into a JPEG as APP2 "ICC_PROFILE" segments, replacing any that
         are already there. They follow a leading JFIF APP0 and a leading EXIF APP1.
         A JPEG is returned unchanged when `icc_profile` is empty or larger than 255 segments. */
-    static std::vector<uint8_t> inject_icc_profile(
-        const std::vector<uint8_t>& jpeg_data,
-        std::span<const std::uint8_t> icc_profile);
+    static std::vector<uint8_t> inject_icc_profile(const std::vector<uint8_t>& jpeg_data,
+                                                   std::span<const std::uint8_t> icc_profile);
 
     /** Marker segments of a JPEG up to the start of the scan, in file order. Empty for
         anything that does not start with SOI; stops early when the structure is malformed. */

@@ -44,7 +44,7 @@ constexpr std::uint16_t TYPE_RATIONAL = 5;
 constexpr std::uint16_t TYPE_UNDEFINED = 7;
 
 constexpr std::size_t TIFF_HEADER_SIZE = 8; /* byte order, magic 42, offset of IFD0 */
-constexpr std::size_t IFD_ENTRY_SIZE = 12; /* tag, type, count, value or offset */
+constexpr std::size_t IFD_ENTRY_SIZE = 12;  /* tag, type, count, value or offset */
 
 /* IFD0 tags */
 constexpr std::uint16_t TAG_MAKE = 0x010F;
@@ -174,10 +174,9 @@ std::optional<DegreesMinutesSeconds> to_degrees_minutes_seconds(double value) {
         return std::nullopt;
     }
     const auto ticks = static_cast<unsigned long long>(std::llround(std::fabs(value) * 3600.0 * ARCSECOND_DENOMINATOR));
-    return DegreesMinutesSeconds{
-        static_cast<std::uint32_t>(ticks / TICKS_PER_DEGREE),
-        static_cast<std::uint32_t>((ticks % TICKS_PER_DEGREE) / TICKS_PER_MINUTE),
-        static_cast<std::uint32_t>(ticks % TICKS_PER_MINUTE)};
+    return DegreesMinutesSeconds{static_cast<std::uint32_t>(ticks / TICKS_PER_DEGREE),
+                                 static_cast<std::uint32_t>((ticks % TICKS_PER_DEGREE) / TICKS_PER_MINUTE),
+                                 static_cast<std::uint32_t>(ticks % TICKS_PER_MINUTE)};
 }
 
 Fraction over_one(std::uint32_t value) {
@@ -222,13 +221,8 @@ long utc_offset_seconds(std::time_t time) {
 }
 
 std::string format_local(std::tm local) {
-    return std::format("{:04}:{:02}:{:02} {:02}:{:02}:{:02}",
-                       static_cast<long>(local.tm_year) + 1900,
-                       local.tm_mon + 1,
-                       local.tm_mday,
-                       local.tm_hour,
-                       local.tm_min,
-                       local.tm_sec);
+    return std::format("{:04}:{:02}:{:02} {:02}:{:02}:{:02}", static_cast<long>(local.tm_year) + 1900, local.tm_mon + 1,
+                       local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec);
 }
 
 std::string format_offset(long seconds) {
@@ -284,7 +278,7 @@ std::optional<std::time_t> parse_local_datetime(std::string_view text) {
         int* target;
     };
     std::tm parts{};
-    const Field fields[] = {{0, 4, &parts.tm_year},   {5, 2, &parts.tm_mon},  {8, 2, &parts.tm_mday},
+    const Field fields[] = {{0, 4, &parts.tm_year},  {5, 2, &parts.tm_mon},  {8, 2, &parts.tm_mday},
                             {11, 2, &parts.tm_hour}, {14, 2, &parts.tm_min}, {17, 2, &parts.tm_sec}};
     for (const Field& field : fields) {
         int value = 0;
@@ -377,11 +371,10 @@ std::vector<Entry> build_exif_ifd(const core::ExifData& exif, const DateTimes& t
     if (exif.iso_speed > 0) {
         ifd.push_back(short_entry(TAG_ISO_SPEED_RATINGS, exif.iso_speed));
     }
-    ifd.push_back(bytes_entry(TAG_EXIF_VERSION, TYPE_UNDEFINED,
-                              {static_cast<uint8_t>(exif.exif_version >> 24),
-                               static_cast<uint8_t>(exif.exif_version >> 16),
-                               static_cast<uint8_t>(exif.exif_version >> 8),
-                               static_cast<uint8_t>(exif.exif_version)}));
+    ifd.push_back(
+        bytes_entry(TAG_EXIF_VERSION, TYPE_UNDEFINED,
+                    {static_cast<uint8_t>(exif.exif_version >> 24), static_cast<uint8_t>(exif.exif_version >> 16),
+                     static_cast<uint8_t>(exif.exif_version >> 8), static_cast<uint8_t>(exif.exif_version)}));
     ifd.push_back(ascii_entry(TAG_DATETIME_ORIGINAL, times.original));
     ifd.push_back(ascii_entry(TAG_DATETIME_DIGITIZED, times.digitized));
     ifd.push_back(ascii_entry(TAG_OFFSET_TIME, times.taken_offset));
@@ -420,13 +413,11 @@ std::vector<Entry> build_gps_ifd(const core::ExifData& exif) {
     }
     return {bytes_entry(TAG_GPS_VERSION_ID, TYPE_BYTE, {2, 3, 0, 0}),
             ascii_entry(TAG_GPS_LATITUDE_REF, exif.latitude < 0 ? "S" : "N"),
-            rational_entry(TAG_GPS_LATITUDE,
-                           {over_one(latitude->degrees), over_one(latitude->minutes),
-                            Fraction(latitude->seconds, ARCSECOND_DENOMINATOR)}),
+            rational_entry(TAG_GPS_LATITUDE, {over_one(latitude->degrees), over_one(latitude->minutes),
+                                              Fraction(latitude->seconds, ARCSECOND_DENOMINATOR)}),
             ascii_entry(TAG_GPS_LONGITUDE_REF, exif.longitude < 0 ? "W" : "E"),
-            rational_entry(TAG_GPS_LONGITUDE,
-                           {over_one(longitude->degrees), over_one(longitude->minutes),
-                            Fraction(longitude->seconds, ARCSECOND_DENOMINATOR)})};
+            rational_entry(TAG_GPS_LONGITUDE, {over_one(longitude->degrees), over_one(longitude->minutes),
+                                               Fraction(longitude->seconds, ARCSECOND_DENOMINATOR)})};
 }
 
 /* ---------- JPEG container ---------- */
@@ -436,8 +427,7 @@ bool is_jpeg(std::span<const uint8_t> bytes) {
 }
 
 bool has_signature(std::span<const uint8_t> payload, std::string_view signature) {
-    return payload.size() >= signature.size() &&
-           std::memcmp(payload.data(), signature.data(), signature.size()) == 0;
+    return payload.size() >= signature.size() && std::memcmp(payload.data(), signature.data(), signature.size()) == 0;
 }
 
 /* The segments up to the start of the scan, in file order, and where the scan stopped:
@@ -490,11 +480,9 @@ SegmentScan scan_segments(std::span<const uint8_t> jpeg) {
 /* Replace every `marker` segment that starts with `signature` by the new payloads. They are
    written right after SOI, behind a leading JFIF APP0 and a leading EXIF APP1, so that the
    order stays SOI, JFIF, EXIF, ICC whatever the caller injects first. */
-std::vector<uint8_t> replace_app_segments(
-    const std::vector<uint8_t>& jpeg,
-    std::uint8_t marker,
-    std::string_view signature,
-    const std::vector<std::vector<uint8_t>>& payloads) {
+std::vector<uint8_t> replace_app_segments(const std::vector<uint8_t>& jpeg, std::uint8_t marker,
+                                          std::string_view signature,
+                                          const std::vector<std::vector<uint8_t>>& payloads) {
     if (payloads.empty() || !is_jpeg(jpeg)) {
         return jpeg;
     }
@@ -525,9 +513,8 @@ std::vector<uint8_t> replace_app_segments(
     };
     for (const JpegSegment& segment : scan.segments) {
         const bool replaced = segment.marker == marker && has_signature(segment.payload, signature);
-        const bool stays_in_front =
-            (segment.marker == MARKER_APP0 && has_signature(segment.payload, JFIF_SIGNATURE)) ||
-            (segment.marker == MARKER_APP1 && has_signature(segment.payload, EXIF_SIGNATURE));
+        const bool stays_in_front = (segment.marker == MARKER_APP0 && has_signature(segment.payload, JFIF_SIGNATURE)) ||
+                                    (segment.marker == MARKER_APP1 && has_signature(segment.payload, EXIF_SIGNATURE));
         if (!replaced && !stays_in_front) {
             insert_new();
         }
@@ -615,8 +602,7 @@ std::vector<uint8_t> MetadataIO::build_exif_blob(const core::ExifData& exif) {
     ifd0.push_back(ascii_entry(TAG_DATETIME, times.taken));
 
     /* Every IFD is 2 + 12 * entries + 4 bytes long, so all offsets are known before the first one is written. */
-    const std::uint32_t exif_ifd_offset =
-        TIFF_HEADER_SIZE + ifd_byte_size(ifd0.size() + (gps_ifd.empty() ? 1 : 2));
+    const std::uint32_t exif_ifd_offset = TIFF_HEADER_SIZE + ifd_byte_size(ifd0.size() + (gps_ifd.empty() ? 1 : 2));
     const std::uint32_t gps_ifd_offset = exif_ifd_offset + ifd_byte_size(exif_ifd.size());
 
     ifd0.push_back(long_entry(TAG_EXIF_IFD_POINTER, exif_ifd_offset));
@@ -646,9 +632,8 @@ std::vector<uint8_t> MetadataIO::build_exif_blob(const core::ExifData& exif) {
     return blob;
 }
 
-std::vector<uint8_t> MetadataIO::inject_exif_into_jpeg(
-    const std::vector<uint8_t>& jpeg_data,
-    const std::vector<uint8_t>& exif_blob) {
+std::vector<uint8_t> MetadataIO::inject_exif_into_jpeg(const std::vector<uint8_t>& jpeg_data,
+                                                       const std::vector<uint8_t>& exif_blob) {
     /* build_exif_blob() keeps its strings short enough for one segment; anything longer is not written. */
     if (exif_blob.size() > MAX_SEGMENT_PAYLOAD) {
         return jpeg_data;
@@ -656,9 +641,8 @@ std::vector<uint8_t> MetadataIO::inject_exif_into_jpeg(
     return replace_app_segments(jpeg_data, MARKER_APP1, EXIF_SIGNATURE, {exif_blob});
 }
 
-std::vector<uint8_t> MetadataIO::inject_icc_profile(
-    const std::vector<uint8_t>& jpeg_data,
-    std::span<const uint8_t> icc_profile) {
+std::vector<uint8_t> MetadataIO::inject_icc_profile(const std::vector<uint8_t>& jpeg_data,
+                                                    std::span<const uint8_t> icc_profile) {
     if (icc_profile.empty()) {
         return jpeg_data;
     }

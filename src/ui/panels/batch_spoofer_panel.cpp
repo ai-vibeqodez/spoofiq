@@ -26,7 +26,8 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 }
 
 BatchSpooferPanel::BatchSpooferPanel(AppContext& context)
-    : context_(context), input_folder_(context.settings().last_input_directory) {
+    : context_(context),
+      input_folder_(context.settings().last_input_directory) {
     sync_preset_list();
     Logger::info("Loaded config: {} presets available", context.settings().presets.size());
 
@@ -70,8 +71,7 @@ int BatchSpooferPanel::cached_input_count() {
     }
     scanned_folder_ = input_folder_;
     std::vector<std::filesystem::path> unsupported;
-    const auto files =
-        proc::BatchOrchestrator::collect_image_files(std::filesystem::path(input_folder_), &unsupported);
+    const auto files = proc::BatchOrchestrator::collect_image_files(std::filesystem::path(input_folder_), &unsupported);
     cached_file_count_ = files ? static_cast<int>(files->size()) : 0;
     cached_unsupported_count_ = static_cast<int>(unsupported.size());
     return cached_file_count_;
@@ -104,11 +104,11 @@ void BatchSpooferPanel::apply(const core::BatchCompletedEvent& event) {
     processing_ = false;
     processed_count_ = total_files_;
     progress_percent_ = 100.0f;
-    scanned_folder_.clear();  // the folder now holds the new outputs: count again
+    scanned_folder_.clear(); // the folder now holds the new outputs: count again
 
     if (event.total_errors > 0) {
-        status_message_ = std::format("Batch complete | Success: {} | Errors: {} | {}",
-                                     event.total_images, event.total_errors, event.error_message);
+        status_message_ = std::format("Batch complete | Success: {} | Errors: {} | {}", event.total_images,
+                                      event.total_errors, event.error_message);
         Logger::info("Batch finished: {} success, {} errors", event.total_images, event.total_errors);
     } else {
         status_message_ = std::format("Batch complete | Success: {} files", event.total_images);
@@ -125,8 +125,7 @@ void BatchSpooferPanel::apply(const core::BatchCancelledEvent& event) {
     scanned_folder_.clear();
 
     status_message_ = std::format("Batch cancelled | {} of {} files processed | Success: {} | Errors: {}",
-                                  event.processed_count, event.total_files, event.success_count,
-                                  event.error_count);
+                                  event.processed_count, event.total_files, event.success_count, event.error_count);
     Logger::warn("Batch cancelled after {} of {} files", event.processed_count, event.total_files);
 }
 
@@ -189,8 +188,7 @@ void BatchSpooferPanel::render() {
     checkbox("Skip existing IMG_XXXX files:", settings.skip_existing_files);
     checkbox("Auto-detect next index:", settings.auto_detect_index);
     if (!settings.auto_detect_index) {
-        ImGui::SliderInt("Manual start index:", &settings.manual_start_index, 1,
-                         proc::BatchOrchestrator::max_index);
+        ImGui::SliderInt("Manual start index:", &settings.manual_start_index, 1, proc::BatchOrchestrator::max_index);
         save_on_release();
     }
 
@@ -199,16 +197,16 @@ void BatchSpooferPanel::render() {
     ImGui::Separator();
 
     /* Device preset selector */
-    if (ImGui::Combo("Device Preset:", &selected_preset_idx_,
-                     [](void* data, int idx, const char** out_text) {
-                         auto* presets = static_cast<std::vector<std::string>*>(data);
-                         if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
-                         *out_text = (*presets)[static_cast<size_t>(idx)].c_str();
-                         return true;
-                     },
-                     &available_presets_, static_cast<int>(available_presets_.size()))) {
-        if (selected_preset_idx_ >= 0 &&
-            selected_preset_idx_ < static_cast<int>(settings.presets.size())) {
+    if (ImGui::Combo(
+            "Device Preset:", &selected_preset_idx_,
+            [](void* data, int idx, const char** out_text) {
+                auto* presets = static_cast<std::vector<std::string>*>(data);
+                if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
+                *out_text = (*presets)[static_cast<size_t>(idx)].c_str();
+                return true;
+            },
+            &available_presets_, static_cast<int>(available_presets_.size()))) {
+        if (selected_preset_idx_ >= 0 && selected_preset_idx_ < static_cast<int>(settings.presets.size())) {
             settings.selected_preset_id = settings.presets[static_cast<size_t>(selected_preset_idx_)].id;
             mark_settings_changed();
         }
@@ -236,8 +234,7 @@ void BatchSpooferPanel::render() {
             if (cancel_flag_) {
                 cancel_flag_->store(true);
             }
-            status_message_ = std::format("Cancelling: finishing file {} of {}", processed_count_ + 1,
-                                          total_files_);
+            status_message_ = std::format("Cancelling: finishing file {} of {}", processed_count_ + 1, total_files_);
             Logger::warn("Batch cancelled by user");
         }
     }
@@ -290,9 +287,8 @@ void BatchSpooferPanel::start_batch_processing() {
         return;
     }
     if (input_files->empty()) {
-        ErrorDialog::show("Input Error",
-                          std::format("No supported image files found in folder.\nSupported: {}",
-                                      proc::BatchOrchestrator::supported_extensions_text()));
+        ErrorDialog::show("Input Error", std::format("No supported image files found in folder.\nSupported: {}",
+                                                     proc::BatchOrchestrator::supported_extensions_text()));
         return;
     }
 
@@ -320,8 +316,7 @@ void BatchSpooferPanel::start_batch_processing() {
     const proc::BatchOrchestrator::Options options{
         .start_index = context_.settings().auto_detect_index
                            ? proc::BatchOrchestrator::find_next_index(output_dir)
-                           : std::clamp(context_.settings().manual_start_index, 1,
-                                        proc::BatchOrchestrator::max_index),
+                           : std::clamp(context_.settings().manual_start_index, 1, proc::BatchOrchestrator::max_index),
         .skip_existing = context_.settings().skip_existing_files,
     };
 
@@ -350,8 +345,7 @@ void BatchSpooferPanel::start_batch_processing() {
     context_.settings().last_input_directory = input_folder_;
     context_.save();
 
-    proc::TaskExecutor::spawn(
-        proc::AsyncBatchProcessor::process_batch_async(std::move(request), event_bus_));
+    proc::TaskExecutor::spawn(proc::AsyncBatchProcessor::process_batch_async(std::move(request), event_bus_));
     Logger::info("Batch task spawned on executor (async processing started)");
 }
 

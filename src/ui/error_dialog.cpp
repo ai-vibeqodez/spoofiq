@@ -15,21 +15,21 @@ bool ErrorDialog::is_open() {
 
 void ErrorDialog::render() {
     if (!open_) return;
-    
+
     ImGui::OpenPopup("Error");
-    
+
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    
+
     if (ImGui::BeginPopupModal("Error", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextWrapped("%s", message_.c_str());
         ImGui::Separator();
-        
+
         if (ImGui::Button("OK", ImVec2(120, 0))) {
             open_ = false;
             ImGui::CloseCurrentPopup();
         }
-        
+
         ImGui::EndPopup();
     }
 }

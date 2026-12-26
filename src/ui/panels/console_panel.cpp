@@ -33,21 +33,16 @@ std::string ConsolePanel::format_timestamp() const {
 #else
     localtime_r(&time_t_now, &tm_now);
 #endif
-    
+
     std::ostringstream oss;
     oss << std::put_time(&tm_now, "%H:%M:%S");
     return oss.str();
 }
 
 void ConsolePanel::add_log(std::string message, int level) {
-    log_buffer_.push_back(LogEntry{
-        .message = std::move(message),
-        .timestamp = format_timestamp(),
-        .level = level
-    });
+    log_buffer_.push_back(LogEntry{.message = std::move(message), .timestamp = format_timestamp(), .level = level});
     if (log_buffer_.size() > max_log_entries) {
-        log_buffer_.erase(log_buffer_.begin(),
-                          log_buffer_.end() - static_cast<std::ptrdiff_t>(max_log_entries));
+        log_buffer_.erase(log_buffer_.begin(), log_buffer_.end() - static_cast<std::ptrdiff_t>(max_log_entries));
     }
     unread_count_++;
 }
@@ -57,29 +52,32 @@ void ConsolePanel::log(const core::ProgressEvent& event) {
     if (event.current_filename.empty()) {
         return;
     }
-    add_log(std::format("[Progress] {}/{}: {}", event.processed_count + 1, event.total_files,
-                        event.current_filename), 0);
+    add_log(std::format("[Progress] {}/{}: {}", event.processed_count + 1, event.total_files, event.current_filename),
+            0);
 }
 
 void ConsolePanel::log(const core::FileFinishedEvent& event) {
     if (event.success) {
-        add_log(std::format("[ok] {}/{}: {} -> {}", event.file_index, event.total_files,
-                            event.input_filename, event.output_filename), 0);
+        add_log(std::format("[ok] {}/{}: {} -> {}", event.file_index, event.total_files, event.input_filename,
+                            event.output_filename),
+                0);
     } else {
-        add_log(std::format("[FAIL] {}/{}: {} - {}", event.file_index, event.total_files,
-                            event.input_filename, event.error_message), 2);
+        add_log(std::format("[FAIL] {}/{}: {} - {}", event.file_index, event.total_files, event.input_filename,
+                            event.error_message),
+                2);
     }
 }
 
 void ConsolePanel::log(const core::BatchCompletedEvent& event) {
-    add_log(std::format("Batch completed: {} images, {} videos, {} errors",
-                       event.total_images, event.total_videos, event.total_errors),
+    add_log(std::format("Batch completed: {} images, {} videos, {} errors", event.total_images, event.total_videos,
+                        event.total_errors),
             event.total_errors > 0 ? 1 : 0);
 }
 
 void ConsolePanel::log(const core::BatchCancelledEvent& event) {
-    add_log(std::format("Batch cancelled after {} of {} files: {} written, {} failed",
-                       event.processed_count, event.total_files, event.success_count, event.error_count), 1);
+    add_log(std::format("Batch cancelled after {} of {} files: {} written, {} failed", event.processed_count,
+                        event.total_files, event.success_count, event.error_count),
+            1);
 }
 
 void ConsolePanel::pump() {
@@ -101,18 +99,18 @@ void ConsolePanel::render() {
     ImGui::Checkbox("Warn", &show_warn_);
     ImGui::SameLine();
     ImGui::Checkbox("Error", &show_error_);
-    
+
     ImGui::SameLine(0, 20);
     ImGui::Text("Search:");
     ImGui::SameLine();
     search_filter_.Draw("##search", 200.0f);
-    
+
     ImGui::SameLine(0, 20);
     if (ImGui::Button("Clear", ImVec2(60, 0))) {
         log_buffer_.clear();
         unread_count_ = 0;
     }
-    
+
     ImGui::SameLine();
     if (ImGui::Button("Copy All", ImVec2(80, 0))) {
         std::string clipboard_text;
@@ -121,12 +119,12 @@ void ConsolePanel::render() {
         }
         ImGui::SetClipboardText(clipboard_text.c_str());
     }
-    
+
     ImGui::SameLine();
     ImGui::Checkbox("Auto-scroll", &auto_scroll_);
-    
+
     ImGui::Separator();
-    
+
     /* Log display region */
     ImGui::BeginChild("LogRegion", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
 
@@ -134,8 +132,7 @@ void ConsolePanel::render() {
     visible_.clear();
     for (int i = 0; i < static_cast<int>(log_buffer_.size()); ++i) {
         const LogEntry& entry = log_buffer_[static_cast<size_t>(i)];
-        if ((entry.level == 0 && !show_info_) ||
-            (entry.level == 1 && !show_warn_) ||
+        if ((entry.level == 0 && !show_info_) || (entry.level == 1 && !show_warn_) ||
             (entry.level == 2 && !show_error_)) {
             continue;
         }
@@ -154,14 +151,14 @@ void ConsolePanel::render() {
             /* Color based on level */
             ImVec4 color;
             switch (entry.level) {
-                case 1: // warn
-                    color = ImVec4(1.0f, 0.84f, 0.0f, 1.0f);  // yellow
-                    break;
-                case 2: // error
-                    color = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);   // red
-                    break;
-                default: // info
-                    color = ImVec4(0.8f, 0.8f, 0.8f, 1.0f);   // light gray
+            case 1:                                      // warn
+                color = ImVec4(1.0f, 0.84f, 0.0f, 1.0f); // yellow
+                break;
+            case 2:                                     // error
+                color = ImVec4(1.0f, 0.4f, 0.4f, 1.0f); // red
+                break;
+            default:                                    // info
+                color = ImVec4(0.8f, 0.8f, 0.8f, 1.0f); // light gray
             }
             ImGui::TextColored(color, "[%s] %s", entry.timestamp.c_str(), entry.message.c_str());
         }
@@ -170,7 +167,7 @@ void ConsolePanel::render() {
     if (auto_scroll_ && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
         ImGui::SetScrollHereY(1.0f);
     }
-    
+
     ImGui::EndChild();
 }
 

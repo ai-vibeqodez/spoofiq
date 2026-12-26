@@ -18,7 +18,7 @@ namespace {
 struct Option {
     std::string_view name;
     bool takes_value;
-    std::string_view shown_as;  // in the usage line and in the "missing" error
+    std::string_view shown_as; // in the usage line and in the "missing" error
     bool required;
 };
 
@@ -34,8 +34,8 @@ constexpr std::array options{
 
 /* Options that were parsed but did nothing. They were removed until the
    features exist (v1.1.0); a script that still passes one gets a clear error. */
-constexpr std::array removed_options{"--randomize-gps", "--gps-radius", "--custom-datetime",
-                                     "--shift-timestamp", "--shift-seconds"};
+constexpr std::array removed_options{"--randomize-gps", "--gps-radius", "--custom-datetime", "--shift-timestamp",
+                                     "--shift-seconds"};
 
 /* Not options of a run: main() and run_cli_main() answer them before the options
    are parsed, and neither is an error (exit 0), whatever else is on the line. */
@@ -216,8 +216,7 @@ void print_help(const char* program_name, std::ostream& out) {
     out << "USAGE:\n";
     out << "  " << program_name << " [--help | --version]\n";
     out << "  " << program_name << " [GUI mode - no arguments]\n";
-    out << "  " << program_name
-        << " --cli --path-to-folder <PATH> --out-dir <PATH> --preset=<ID> [OPTIONS]\n\n";
+    out << "  " << program_name << " --cli --path-to-folder <PATH> --out-dir <PATH> --preset=<ID> [OPTIONS]\n\n";
     out << "REQUIRED ARGUMENTS (CLI mode only):\n";
     out << "  --cli                           Enable CLI mode (headless, no GUI)\n";
     out << "  --path-to-folder <PATH>         Input folder containing images ("
@@ -238,10 +237,8 @@ void print_help(const char* program_name, std::ostream& out) {
     out << "EXAMPLES:\n";
     out << "  " << program_name << " --help\n";
     out << "  " << program_name << " --version\n";
-    out << "  " << program_name
-        << " --cli --path-to-folder ./images --out-dir ./output --preset=iphone_16_pro_max\n";
-    out << "  " << program_name
-        << " --cli --path-to-folder ./images --out-dir ./output --preset=iphone_16_pro_max \\\n"
+    out << "  " << program_name << " --cli --path-to-folder ./images --out-dir ./output --preset=iphone_16_pro_max\n";
+    out << "  " << program_name << " --cli --path-to-folder ./images --out-dir ./output --preset=iphone_16_pro_max \\\n"
         << "    --start-index=100 --skip-existing --report=report.json\n";
 }
 

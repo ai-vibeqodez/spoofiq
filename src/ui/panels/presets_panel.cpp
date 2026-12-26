@@ -18,7 +18,8 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 }
 
 PresetsPanel::PresetsPanel(AppContext& context)
-    : context_(context), settings_(context.settings()) {
+    : context_(context),
+      settings_(context.settings()) {
     if (!settings_.presets.empty()) {
         selected_preset_idx_ = 0;
         edited_preset_ = settings_.presets[0];
@@ -44,15 +45,15 @@ void PresetsPanel::render() {
     ImGui::Text("Device Preset Management");
     ImGui::Separator();
     ImGui::Spacing();
-    
+
     ImGui::Columns(2, "presetsLayout", true);
-    
+
     render_preset_list();
-    
+
     ImGui::NextColumn();
-    
+
     render_preset_editor();
-    
+
     ImGui::Columns(1);
 
     /* The shared settings object is the only copy: whatever this frame changed in it is saved now. */
@@ -62,7 +63,7 @@ void PresetsPanel::render() {
 void PresetsPanel::render_preset_list() {
     ImGui::Text("Saved Presets");
     ImGui::Separator();
-    
+
     ImGui::BeginChild("PresetList", ImVec2(0, -100), true);
     for (int i = 0; i < static_cast<int>(settings_.presets.size()); ++i) {
         bool selected = (i == selected_preset_idx_);
@@ -82,7 +83,7 @@ void PresetsPanel::render_preset_list() {
         }
     }
     ImGui::EndChild();
-    
+
     if (ImGui::Button("+ New", ImVec2(70, 0))) {
         create_new_preset();
     }
@@ -103,12 +104,12 @@ void PresetsPanel::render_preset_editor() {
         ImGui::Text("No preset selected");
         return;
     }
-    
+
     ImGui::Text("Preset Parameters");
     ImGui::Separator();
-    
+
     ImGui::BeginChild("PresetEditor", ImVec2(0, -100), true);
-    
+
     /* Preset Name */
     char name_buf[256];
     safe_strncpy(name_buf, sizeof(name_buf), edited_preset_.name.c_str());
@@ -116,10 +117,10 @@ void PresetsPanel::render_preset_editor() {
         edited_preset_.name = name_buf;
         unsaved_changes_ = true;
     }
-    
+
     ImGui::Spacing();
     ImGui::Text("Camera Info:");
-    
+
     /* Make */
     char make_buf[256];
     safe_strncpy(make_buf, sizeof(make_buf), edited_preset_.make.c_str());
@@ -127,7 +128,7 @@ void PresetsPanel::render_preset_editor() {
         edited_preset_.make = make_buf;
         unsaved_changes_ = true;
     }
-    
+
     /* Model */
     char model_buf[256];
     safe_strncpy(model_buf, sizeof(model_buf), edited_preset_.model.c_str());
@@ -135,7 +136,7 @@ void PresetsPanel::render_preset_editor() {
         edited_preset_.model = model_buf;
         unsaved_changes_ = true;
     }
-    
+
     /* Software */
     char software_buf[256];
     safe_strncpy(software_buf, sizeof(software_buf), edited_preset_.software.c_str());
@@ -143,10 +144,10 @@ void PresetsPanel::render_preset_editor() {
         edited_preset_.software = software_buf;
         unsaved_changes_ = true;
     }
-    
+
     ImGui::Spacing();
     ImGui::Text("Lens Info:");
-    
+
     /* Lens Model */
     char lens_buf[512];
     safe_strncpy(lens_buf, sizeof(lens_buf), edited_preset_.lens_model.c_str());
@@ -154,10 +155,10 @@ void PresetsPanel::render_preset_editor() {
         edited_preset_.lens_model = lens_buf;
         unsaved_changes_ = true;
     }
-    
+
     ImGui::Spacing();
     ImGui::Text("Camera Specs:");
-    
+
     /* Focal length */
     if (ImGui::InputFloat("Focal Length (mm):", &edited_preset_.focal_length)) {
         unsaved_changes_ = true;
@@ -166,7 +167,7 @@ void PresetsPanel::render_preset_editor() {
     if (ImGui::InputFloat("(35mm equiv):", &edited_preset_.focal_length_35mm)) {
         unsaved_changes_ = true;
     }
-    
+
     /* Aperture */
     if (ImGui::InputFloat("Aperture (f-number):", &edited_preset_.f_number)) {
         unsaved_changes_ = true;
@@ -175,10 +176,10 @@ void PresetsPanel::render_preset_editor() {
     if (ImGui::InputInt("ISO:", &edited_preset_.iso)) {
         unsaved_changes_ = true;
     }
-    
+
     ImGui::Spacing();
     ImGui::Text("Base GPS:");
-    
+
     /* GPS coordinates */
     if (ImGui::InputDouble("Latitude:", &edited_preset_.base_latitude, 0.0001, 0.001)) {
         unsaved_changes_ = true;
@@ -187,21 +188,21 @@ void PresetsPanel::render_preset_editor() {
     if (ImGui::InputDouble("Longitude:", &edited_preset_.base_longitude, 0.0001, 0.001)) {
         unsaved_changes_ = true;
     }
-    
+
     ImGui::EndChild();
-    
+
     /* Action buttons */
     ImGui::BeginDisabled(!unsaved_changes_);
     if (ImGui::Button("Apply Changes", ImVec2(100, 0))) {
         apply_edited_preset();
     }
     ImGui::EndDisabled();
-    
+
     ImGui::SameLine();
     if (ImGui::Button("Reset", ImVec2(100, 0))) {
         reset_edited_preset();
     }
-    
+
     ImGui::SameLine();
     if (ImGui::Button("Save to config.json", ImVec2(140, 0))) {
         save_to_config();
@@ -231,17 +232,17 @@ void PresetsPanel::create_new_preset() {
         Logger::warn("Cannot create preset: no presets available");
         return;
     }
-    
+
     DevicePreset new_preset = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
     new_preset.id = unique_preset_id(std::format("custom_{}", settings_.presets.size()));
     new_preset.name = "New Preset";
-    
+
     settings_.presets.push_back(new_preset);
     selected_preset_idx_ = static_cast<int>(settings_.presets.size()) - 1;
     edited_preset_ = new_preset;
     unsaved_changes_ = false;
     mark_settings_changed();
-    
+
     Logger::info("Created new preset: {}", new_preset.name);
 }
 
@@ -249,17 +250,17 @@ void PresetsPanel::duplicate_current_preset() {
     if (selected_preset_idx_ < 0 || selected_preset_idx_ >= static_cast<int>(settings_.presets.size())) {
         return;
     }
-    
+
     DevicePreset dup = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
     dup.id = unique_preset_id(std::format("copy_of_{}", dup.id));
     dup.name = std::format("{} (copy)", dup.name);
-    
+
     settings_.presets.push_back(dup);
     selected_preset_idx_ = static_cast<int>(settings_.presets.size()) - 1;
     edited_preset_ = dup;
     unsaved_changes_ = false;
     mark_settings_changed();
-    
+
     Logger::info("Duplicated preset: {}", dup.name);
 }
 
@@ -267,21 +268,21 @@ void PresetsPanel::delete_current_preset() {
     if (selected_preset_idx_ < 0 || selected_preset_idx_ >= static_cast<int>(settings_.presets.size())) {
         return;
     }
-    
+
     std::string deleted_name = settings_.presets[static_cast<size_t>(selected_preset_idx_)].name;
     settings_.presets.erase(settings_.presets.begin() + selected_preset_idx_);
-    
+
     if (selected_preset_idx_ >= static_cast<int>(settings_.presets.size()) && !settings_.presets.empty()) {
         --selected_preset_idx_;
     }
-    
+
     if (!settings_.presets.empty()) {
         edited_preset_ = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
     } else {
         edited_preset_ = {};
         selected_preset_idx_ = -1;
     }
-    
+
     unsaved_changes_ = false;
     mark_settings_changed();
     Logger::info("Deleted preset: {}", deleted_name);
@@ -291,7 +292,7 @@ void PresetsPanel::apply_edited_preset() {
     if (selected_preset_idx_ < 0 || selected_preset_idx_ >= static_cast<int>(settings_.presets.size())) {
         return;
     }
-    
+
     settings_.presets[static_cast<size_t>(selected_preset_idx_)] = edited_preset_;
     unsaved_changes_ = false;
     mark_settings_changed();
@@ -302,7 +303,7 @@ void PresetsPanel::reset_edited_preset() {
     if (selected_preset_idx_ < 0 || selected_preset_idx_ >= static_cast<int>(settings_.presets.size())) {
         return;
     }
-    
+
     edited_preset_ = settings_.presets[static_cast<size_t>(selected_preset_idx_)];
     unsaved_changes_ = false;
     Logger::info("Reset to saved preset");

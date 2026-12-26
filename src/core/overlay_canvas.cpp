@@ -2,8 +2,7 @@
 
 namespace aw::spoofiq {
 
-    void
-    OverlayCanvas::push_command(const DrawCommand& cmd) {
+void OverlayCanvas::push_command(const DrawCommand& cmd) {
     commands_.push_back(cmd);
 }
 

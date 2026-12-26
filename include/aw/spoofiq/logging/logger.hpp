@@ -26,7 +26,7 @@ protected:
 
 private:
     static constexpr size_t MAX_LOGS = 1000;
-    std::deque<std::string> logs_;  // guarded by the base sink's mutex, like every sink_it_ call
+    std::deque<std::string> logs_; // guarded by the base sink's mutex, like every sink_it_ call
 };
 
 /// Mirrors the log lines onto stdout (info) or stderr (warnings and errors)
@@ -54,7 +54,7 @@ public:
     /// Also prints every log line on stdout (info) or stderr (warnings and
     /// errors). Off by default; the CLI mode turns it on. Safe at any time.
     static void enable_console_output(bool on = true) noexcept;
-    
+
     // Convenience functions
     template <typename... Args>
     static void info(spdlog::format_string_t<Args...> fmt, Args&&... args) {
@@ -62,21 +62,21 @@ public:
             logger->info(fmt, std::forward<Args>(args)...);
         }
     }
-    
+
     template <typename... Args>
     static void warn(spdlog::format_string_t<Args...> fmt, Args&&... args) {
         if (auto logger = get()) {
             logger->warn(fmt, std::forward<Args>(args)...);
         }
     }
-    
+
     template <typename... Args>
     static void error(spdlog::format_string_t<Args...> fmt, Args&&... args) {
         if (auto logger = get()) {
             logger->error(fmt, std::forward<Args>(args)...);
         }
     }
-    
+
     template <typename... Args>
     static void debug(spdlog::format_string_t<Args...> fmt, Args&&... args) {
         if (auto logger = get()) {
