@@ -8,14 +8,15 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 **Platforms**: Windows and Linux. macOS is not supported in 1.0.x (no preset, no CI job, never run there).
 
-**What is verified, and where** (state of 2026-12-26, the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), on `ubuntu-26.04` containers and `windows-latest`):
+**What is verified, and where** (state of 2026-12-26: the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), its first run on `main`, [run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800), and the `dry_run` of the release workflow from [PR #13](https://github.com/ai-warevo/spoofiq/pull/13), [run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639) on `ubuntu-26.04` containers and runners and `windows-latest`):
 
 - ✅ Linux, GCC 15 and Clang 22 (with libstdc++ and with libc++), Debug and Release: every target, `spoofiq_app` included, builds from a fresh clone with 0 warnings (warnings are errors)
 - ✅ Tests: 85 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC
 - ✅ Windows MSVC (Visual Studio 2026), Debug and Release: `spoofiq_app.exe` builds with `/W4 /WX`, `spoofiq_tests.exe` passes in Debug
-- ✅ ASan + UBSan: the test suite runs clean in the `gcc-15-asan` preset (checked on one Linux machine; the weekly CI job has not run yet)
+- ✅ ASan + UBSan and TSan: the test suite runs clean on a hosted runner, in the sanitizer jobs of the release workflow's dry run (nothing reported by either sanitizer)
+- ✅ Release workflow, everything but its last job: the version and the notes come from `CHANGELOG.md`, the three Release archives are built with `checksums.txt`, and the Linux binaries answer `spoofiq_app --version` with the version CI wrote
 - 🚧 `spoofiq_app` has never been **run** for the current code: CI only builds and links it, and no machine that built it has a display. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
-- 🚧 Never run: the weekly sanitizer job in CI (TSan included), the release workflow, and the Windows binaries by hand
+- 🚧 Never run: the weekly sanitizer job on `main` (first run Monday 2026-12-28), the last job of the release workflow (tag and GitHub Release: it waits for the owner's dispatch), and the Windows executable at all
 
 ---
 
@@ -112,11 +113,21 @@ One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.
 
 `.github/workflows/` calls the reusable workflows of `ai-warevo/.github`:
 
-- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, and a coverage report (no threshold yet, nothing deployed)
-- Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage. Not run yet
-- By hand on `main` only (`on_wfd__release.yml`), **not ready yet**: resolves the version, stops unless it is the one typed at dispatch, builds every preset with artifacts, runs the sanitizers, then commits `VERSION` and the CHANGELOG, creates the tag `vX.Y.Z` and publishes the GitHub Release with the binaries and `SHA256SUMS.txt`. Not run yet. The org's resolver takes the version and the notes from the commit subjects since the last tag, not from this CHANGELOG, so the owner has to decide how the two go together before the first run ([todo/ci-release.md](todo/ci-release.md) → REL-1)
+- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, and a coverage report with a floor of 80 % of the lines (82.5 % measured; nothing is deployed)
+- Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage with the same floor. Not run on `main` yet; its sanitizer jobs and its coverage build passed on a hosted runner in the dry run of the release workflow
+- By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639), on a fork)
 
 The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
+
+### Release procedure
+
+1. On `main`, in one commit: rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD` and set `VERSION` to `X.Y.Z`. The workflow stops before building anything while the top section is still `[Unreleased]`, when the heading has no date, or when `VERSION` says another version.
+2. Dispatch **on_wfd__release** on `main` (Actions → on_wfd__release → Run workflow). `dry_run` rehearses: everything runs but the last job, and the archives end up as the workflow artifact `release-archives`. `expected_version` (optional) stops the run before anything is built unless the CHANGELOG says exactly that version.
+3. The workflow reads the version and the release notes from that CHANGELOG section, builds all eight presets (lint and the tests of the Debug presets included), runs the sanitizers, starts the two Linux binaries once for `--version`, and packages exactly three presets: `spoofiq-X.Y.Z-linux-gcc-15.tar.gz`, `spoofiq-X.Y.Z-linux-clang-22-libstdcxx.tar.gz` and `spoofiq-X.Y.Z-windows-msvc.zip`, each with the executable and a `README-INSTALL.txt`, plus `checksums.txt` (SHA-256). No Debug build ships.
+4. Without `dry_run`, it tags the commit it built as `vX.Y.Z` and opens the GitHub Release with those four files and the notes from the CHANGELOG, and nothing else. Tags and Releases come only from this workflow.
+5. Add a new `## [Unreleased]` section on top for the next cycle.
+
+The Linux archives need glibc 2.43 and a libstdc++ that provides `GLIBCXX_3.4.32` (the CI containers'; see Known limitations), the Windows archive the Visual C++ 2015-2022 Redistributable, and the Windows executable is not code-signed ([todo/ci-release.md](todo/ci-release.md) → REL-2).
 
 ---
 
@@ -335,7 +346,8 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 
 ## Known limitations
 
-- **No coverage badge and no Pages report**: CI measures coverage on every PR and push but publishes nothing, and there is no minimum ([todo/ci-release.md](todo/ci-release.md) → CI-7, [todo/docs.md](todo/docs.md) → DOC-6). The weekly sanitizer job and the release workflow exist but have not run (TEST-8, REL-1)
+- **No coverage badge and no Pages report**: CI measures coverage on every PR and push and fails under 80 % of the lines (82.5 % measured), but publishes nothing ([todo/docs.md](todo/docs.md) → DOC-6). The weekly sanitizer job has not run on `main` yet (TEST-8), and the last job of the release workflow (tag and GitHub Release) waits for the owner's dispatch (REL-3)
+- **The Linux release binaries need glibc 2.43**: they are built in the org's CI containers, whose glibc is 2.43, and reference `GLIBCXX_3.4.32`, so they start only where both are at least that new (the `ubuntu-26.04` runner is; nothing older was tried) ([todo/ci-release.md](todo/ci-release.md) → REL-8)
 - **The GUI was not run for the current code**: it is built by CI, but the START/CANCEL buttons, the progress bar, closing the window during a batch and the console tab are covered by tests at the API level only (QA-1, QA-3 in [todo/testing-qa.md](todo/testing-qa.md))
 - **Nothing was run on Windows by hand**: the MSVC build and the tests pass in CI, but `spoofiq_app.exe --cli`, `--help` and `--version` printing to the console that started them is untested (QA-2)
 - **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`

@@ -63,7 +63,7 @@ spoofiq_core ────────────► aw::tpl, aw::tobus, Threads
     └── proc_video, state ─► core_types
 
 Third-party (all FetchContent, pinned in CMakeLists.txt): aw_tpl v4.2.8, aw_tobus v0.5.8,
-imgui v1.91.8-docking, GLFW 3.4 (X11 only on Linux), nlohmann/json v3.11.3, spdlog v1.14.1,
+imgui v1.91.8-docking, GLFW 3.4 (X11 only on Linux), nlohmann/json v3.11.3, spdlog v1.17.0,
 stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 ```
 
@@ -177,8 +177,8 @@ One file: ImageIO::load → apply_exif_orientation → encode_jpeg → MetadataI
 
 - **CMake** with FetchContent for every dependency, all pinned in `CMakeLists.txt`; the CMake helpers come from `ai-warevo/template_cpp` (aw_cmake_modules v0.6.10)
 - **Incremental compilation**: one OBJECT library per module, aggregated into `spoofiq_core`
-- **Presets** (`CMakePresets.json`): `debug-gcc`, `release-gcc`, `debug-clang`, `release-clang`, `debug-msvc`, `release-msvc` and the `*-clang-libcxx` / `clang18-libcxx` family; `dev`, `debug` and `release` inherit from `debug-gcc`/`release-gcc`. Tests are built only where `SPOOFIQ_BUILD_TESTS` is ON
-- **Platform support**: Linux (GCC; Clang fails in the pinned spdlog today, CODE-7) and Windows (MSVC presets, not yet verified). macOS is not supported in 1.0.x
+- **Presets** (`CMakePresets.json`): `gcc-15-debug`, `gcc-15-release`, `clang-22-libcxx-debug`, `clang-22-libcxx-release`, `clang-22-libstdcxx-debug`, `clang-22-libstdcxx-release`, `msvc-debug`, `msvc-release` — the names of the org's CI matrix — plus the generic `dev`, `debug` and `release`; the build directory is `build/<preset>`. `gcc-15-coverage`, `gcc-15-asan` and `gcc-15-tsan` derive from `gcc-15-debug`. Tests are built only where `SPOOFIQ_BUILD_TESTS` is ON: the `*-debug` presets and the coverage and sanitizer presets, not the `*-release` presets
+- **Platform support**: Linux (GCC 15 and Clang 22, with libstdc++ and with libc++) and Windows (MSVC). All eight presets build in CI with 0 warnings, warnings being errors ([run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800) on `main`); the Windows executable has never been run by hand (README, "What is verified, and where"). macOS is not supported in 1.0.x
 
 ## Key Design Decisions
 

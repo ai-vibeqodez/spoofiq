@@ -40,19 +40,22 @@ Rules for working with spoofiq to prevent common mistakes.
 
 ## Release workflow
 
-- **CHANGELOG.md is the source of truth.** Release Notes come from it. How the release workflow takes them from there is the open half of REL-1 (see below).
+- **CHANGELOG.md is the source of truth.** A release is the top `## [X.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md`: its number is the version and its body is the release note. `VERSION` has to say the same. The owner decided this on 2026-12-26 (REL-1); `on_wfd__release.yml` reads the section itself.
 - **Update CHANGELOG under `## [Unreleased]`** for each change:
   - `### Added` — new features
   - `### Changed` — refactoring, build system changes
   - `### Fixed` — bug fixes
   - `### Removed` — deleted options, flags, files
   - One line per change, written for users; work that is only planned belongs in `todo/`, not in the CHANGELOG.
-- **When releasing:** only once REL-1 is decided ([todo/ci-release.md](todo/ci-release.md)). Until then do not rename `## [Unreleased]`, dispatch the release workflow or push a tag on your own.
-- **`on_wfd__release.yml`** (workflow_dispatch on `main`; never run yet): resolve version → version check → build every preset with artifacts → sanitizers → publish. The publish job writes `VERSION`, inserts a `## [X.Y.Z] - YYYY-MM-DD` section with the release notes in front of the first versioned section of `CHANGELOG.md`, commits both, creates the annotated tag `vX.Y.Z`, pushes to `main` and opens the GitHub Release with the binaries and `SHA256SUMS.txt`. **The version and the notes come from the org's resolver, which reads the Conventional-Commit subjects since the last git tag, not `## [Unreleased]`**; this repository has no tag yet, so on 2026-12-26 it would pick 1.1.0 from the whole history. The dispatch takes `expected_version`, and the run stops before building unless the resolver picks exactly that.
-- **Caller workflows** (`.github/workflows/on_pr__main.yml`, `on_push__main.yml`, `on_schedule__weekly_deep.yml`, `on_wfd__release.yml`) call `ai-warevo/.github/.github/workflows/<name>@main` and set `PRESET` through the matrix of the reusable workflows. They pass only inputs the reusable files declare, and they grant `contents: write` because the coverage workflow's report job asks for it (a called workflow may not raise the caller's permissions; the run fails at startup otherwise).
-- **Release Notes generation:**
-  - `what-included` and `quick-start` defaults are overridden to empty strings (no boilerplate)
-  - Only CHANGELOG content appears in GitHub Release
+- **Releasing is the owner's step, in this order.** Agents do none of it on their own.
+  1. On `main`, in one commit: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and set `VERSION` to `X.Y.Z`.
+  2. Dispatch `on_wfd__release` on `main` (Actions → on_wfd__release → Run workflow). `dry_run` rehearses everything but the last job and leaves the archives as the workflow artifact `release-archives`. `expected_version` (optional) stops the run before anything is built unless the CHANGELOG says exactly that version.
+  3. The workflow reads the version and the notes, builds all eight presets (lint and the tests of the Debug presets included), runs the sanitizers, packages `gcc-15-release`, `clang-22-libstdcxx-release` and `msvc-release` as `spoofiq-X.Y.Z-<platform>-<toolchain>.tar.gz` / `.zip`, each with the executable and a `README-INSTALL.txt`, plus `checksums.txt` (SHA-256). Without `dry_run` it then tags the commit it built as `vX.Y.Z` and opens the GitHub Release with those four files and the notes. It commits nothing.
+  4. Add a new `## [Unreleased]` section on top for the next cycle. While that is the top section, the workflow refuses to release.
+- **`on_wfd__release.yml`** (workflow_dispatch on `main`) calls neither of the two org release workflows, on purpose. `reusable__release__resolve_version.yml` derives the version and the notes from the Conventional-Commit subjects since the last git tag (1.1.0 with one line per commit against this repository, not what the CHANGELOG says), and `reusable__release__publish.yml` uploads every artifact of the run, Debug builds included, and inserts a second `## [X.Y.Z]` section into the CHANGELOG. The build and the sanitizers stay on the org's reusable workflows; the build has no input to narrow its matrix, so all eight presets are built and the workflow picks the three Release ones by name.
+- **Caller workflows** (`.github/workflows/on_pr__main.yml`, `on_push__main.yml`, `on_schedule__weekly_deep.yml`, `on_wfd__release.yml`) call `ai-warevo/.github/.github/workflows/<name>@main` and set `PRESET` through the matrix of the reusable workflows. They pass only inputs the reusable files declare, and they grant `contents: write` because the coverage workflow's report job asks for it (a called workflow may not raise the caller's permissions; the run fails at startup otherwise); `on_wfd__release.yml` has no coverage job, so it grants `contents: read` and gives `contents: write` to its publish job only.
+- **Release Notes:** the body of the CHANGELOG section and nothing else — no "what's included", no "quick start", no footer.
+- **What is verified (2026-12-26):** the whole workflow but its last job, in a `dry_run` on the fork ([run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639)): version and notes read from the CHANGELOG, the eight builds, the sanitizers, the three archives and `checksums.txt`, and both Linux binaries answering `spoofiq_app --version`. The publish job (tag and GitHub Release) has never run: no tag and no Release exist ([todo/ci-release.md](todo/ci-release.md) → REL-3).
 
 ## Common mistakes to avoid
 
