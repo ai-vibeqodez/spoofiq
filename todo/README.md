@@ -8,6 +8,8 @@ State on 2026-12-23 (`main` @ 33c50a83, `VERSION` = 1.0.0):
 - The EXIF writer emits two dangling IFD pointers and writes only Make/Model/Software; GPS, date, lens and exposure data never reach the file.
 - GUI batch processing does not work (use-after-return plus discarded subscriptions); the CLI works but has no-op options, loses orientation and can crash on a malformed config.
 
+Update 2026-12-26, [#12](https://github.com/ai-warevo/spoofiq/pull/12): CI runs again — lint, the eight presets of the org matrix (GCC 15, Clang 22 with libstdc++ and libc++, MSVC; `spoofiq_app` included) with the Debug presets' tests, and coverage are green on a pull request; the weekly sanitizer job and the release workflow exist but have not run. CI-3 and CI-4 are ticked; the one clause each that is still open (a second date, and the first push to `main`) is written in the task.
+
 ## Files
 
 | File | Scope |
