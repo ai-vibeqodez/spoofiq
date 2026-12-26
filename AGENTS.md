@@ -17,9 +17,10 @@ Rules for working with spoofiq to prevent common mistakes.
 
 ## CMake and builds
 
-- **Always test locally** before claiming it works, and say what you ran where. A machine without GL/X11 can only build the headless targets (`spoofiq_core spoofiq_ui spoofiq_overlay spoofiq_tests`); `spoofiq_app` needs them.
-  - Linux: `cmake --preset debug-gcc && cmake --build build/Debug-gcc && ctest --preset debug-gcc` — the preset that works today. `debug-clang` fails inside the fetched spdlog (CODE-7) and the `*-clang-libcxx` and `clang18-libcxx` presets are broken (CODE-5): do not use them until those tasks are closed.
-  - Windows: `cmake --preset release-msvc && cmake --build build/Release-msvc --config Release`. Preset names are lower-case (the build directory is not). Not verified for the current code — say so.
+- **Always test locally** before claiming it works, and say what you ran where. A machine without GL/X11 can only build the headless targets (`spoofiq_core spoofiq_ui spoofiq_overlay spoofiq_tests`); `spoofiq_app` needs them (`make deps` installs them where apt-get exists).
+  - Linux: `make build PRESET=gcc-15-debug && make test PRESET=gcc-15-debug`, or by hand `cmake --preset gcc-15-debug && cmake --build build/gcc-15-debug && ctest --preset gcc-15-debug`. The presets carry the names of the org CI matrix (`gcc-15-debug`, `gcc-15-release`, `clang-22-libcxx-debug`, `clang-22-libcxx-release`, `clang-22-libstdcxx-debug`, `clang-22-libstdcxx-release`, `msvc-debug`, `msvc-release`) plus the generic `dev`, `debug`, `release`; the build directory is `build/<preset>`. CI runs all eight on every PR ([#12](https://github.com/ai-warevo/spoofiq/pull/12)); `clang-22-*` needs `clang-22`/`clang++-22` under those names.
+  - Windows: `cmake --preset msvc-debug && cmake --build build/msvc-debug --config Debug` (Visual Studio 18 2026 generator; `cmake --list-presets` hides these two on other systems).
+- **Lint is clang-format 22** (`make lint`, run by CI on every PR): `make format` applies it. The tree was formatted once with version 22, and other versions may format a few constructs differently, so use 22.
 - **Release builds skip tests:** `-DSPOOFIQ_BUILD_TESTS=OFF` to speed up builds
 - **FetchContent for dependencies.** Never vendored code. CMake modules from template_cpp via FetchContent.
 - **`OPTIONS` of `aw_fetch_dependency()` are quoted `"VAR value"` strings,** one per list element. An unquoted pair such as `GLFW_BUILD_WAYLAND OFF` is two elements and is silently dropped.
@@ -32,7 +33,8 @@ Rules for working with spoofiq to prevent common mistakes.
 - Replace `popen`/`pclose` with `_popen`/`_pclose` using platform macros
 - Replace `getenv` with safe `_dupenv_s` on Windows (as `src/config/config_manager.cpp` does)
 - Config file location: `$HOME/.spoofiq/` on Unix, `%APPDATA%\spoofiq\` (then `%USERPROFILE%\AppData\Roaming\`) on Windows
-- Test both platforms before merging (CI will catch it, but test locally first). CI does not run yet (CI-1), so state plainly what was not run on Windows.
+- Test both platforms before merging (CI builds both on every PR, but test locally first; say plainly what you did not run on Windows).
+- Windows code signing is opt-in: `-DSPOOFIQ_CODE_SIGNING=ON` (certificate `SPOOFIQ_CODE_SIGN_CERTIFICATE`, default "AI-Warevo Code Signing"). Without the option the executable is built unsigned; with it, a missing certificate fails the build.
 - The window is a GLFW window on both platforms; Windows-only code (icon, DWM title bar) goes through `glfwGetWin32Window()` under `#ifdef _WIN32` (`src/main.cpp`)
 - The ImGui backends are the same on both platforms (GLFW + OpenGL3, `src/main.cpp`)
 
@@ -49,7 +51,8 @@ Rules for working with spoofiq to prevent common mistakes.
   1. Update CHANGELOG: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`
   2. Commit: `git commit -m "docs: update CHANGELOG for vX.Y.Z"`
   3. Wait for CI or ask — CI creates the tag and builds binaries
-- **CI cannot create tags or binaries yet:** every workflow fails before any job starts until `todo/ci-release.md` → CI-1 is done, and `release.yml` only runs after a `v*` tag exists (REL-1). Do not work around this by pushing a tag.
+- **CI creates the tag:** `on_wfd__release.yml` (workflow_dispatch on `main`) resolves the version, builds every preset with artifacts, runs the sanitizers and publishes: its publish job commits `VERSION` and `CHANGELOG.md`, creates the annotated tag `vX.Y.Z`, pushes both to `main` and opens the GitHub Release with the binaries and `SHA256SUMS.txt`. It has not been run yet (REL-1): do not dispatch it or push a tag without the owner's go-ahead.
+- **Caller workflows** (`.github/workflows/on_pr__main.yml`, `on_push__main.yml`, `on_schedule__weekly_deep.yml`, `on_wfd__release.yml`) call `ai-warevo/.github/.github/workflows/<name>@main` and set `PRESET` through the matrix of the reusable workflows. They pass only inputs the reusable files declare, and they grant `contents: write` because the coverage workflow's report job asks for it (a called workflow may not raise the caller's permissions; the run fails at startup otherwise).
 - **Release Notes generation:**
   - `what-included` and `quick-start` defaults are overridden to empty strings (no boilerplate)
   - Only CHANGELOG content appears in GitHub Release
@@ -68,8 +71,9 @@ Rules for working with spoofiq to prevent common mistakes.
 ## File locations and responsibilities
 
 - `CMakeLists.txt` — Root CMake config: the aw_cmake_modules fetch, every dependency pin and the OBJECT library list
-- `CMakePresets.json` — Build presets (copied from templates/_common/files/, same across all projects)
-- `.github/workflows/release.yml` — Build binaries + publish release (customize `what-included`/`quick-start`)
+- `CMakePresets.json` — Build presets (copied from templates/_common/files/, same across all projects; `CMAKE_C_COMPILER` set next to the C++ one because GLFW is C)
+- `.github/workflows/` — `on_pr__main.yml`, `on_push__main.yml` (lint + build matrix + coverage), `on_schedule__weekly_deep.yml` (sanitizers + coverage), `on_wfd__release.yml` (build binaries + publish release; `release_notes_footer` stays empty)
+- `Makefile` — What CI runs: `make lint`, `make deps build`, `make test`, `make coverage`, `make dist`, all with `PRESET` from the environment
 - `CHANGELOG.md` — Release notes source (required format: `## [X.Y.Z] - YYYY-MM-DD`)
 - `AGENTS.md` — This file (project-specific rules)
 - `README.md`, `docs/ARCHITECTURE.md` — must match the code (see Documentation)
@@ -82,15 +86,25 @@ Rules for working with spoofiq to prevent common mistakes.
 
 ```bash
 # Configure, build and test (Linux)
-cmake --preset debug-gcc
-cmake --build build/Debug-gcc
-ctest --preset debug-gcc --output-on-failure
+make build PRESET=gcc-15-debug            # cmake --preset + cmake --build --preset
+make test  PRESET=gcc-15-debug            # ctest --preset, with the tests' own options
+
+# The same by hand
+cmake --preset gcc-15-debug
+cmake --build build/gcc-15-debug
+ctest --preset gcc-15-debug --output-on-failure
 
 # The same tests, with the assertion count
-./build/Debug-gcc/tests/spoofiq_tests
+./build/gcc-15-debug/tests/spoofiq_tests
+
+# Lint, sanitizers, coverage (coverage needs gcovr and gcov-15)
+make lint
+make asan                                # gcc-15-asan: ASan + UBSan
+make tsan                                # gcc-15-tsan
+make coverage                            # gcc-15-coverage -> build/coverage/
 ```
 
-Tests are built when `SPOOFIQ_BUILD_TESTS` is ON (the debug presets) and need no window. They cover:
+Tests are built when `SPOOFIQ_BUILD_TESTS` is ON (the `*-debug`, coverage and sanitizer presets, `msvc-debug` included) and need no window. They cover:
 - Configuration: `AppSettings`/`DevicePreset` JSON, loading (a malformed file never throws), atomic saving, the shared `AppContext`
 - The EXIF writer and the JPEG metadata reader (`tests/metadata_io_tests.cpp`), checked with a test-only TIFF parser
 - The image pipeline (`tests/image_processor_tests.cpp`): JPEG/PNG/BMP conversion, all eight orientations, ICC carry-over, quality, failed and interrupted writes
