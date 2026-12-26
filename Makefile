@@ -51,7 +51,7 @@ help:
 	@echo "spoofiq (default PRESET=$(PRESET); presets: cmake --list-presets=all)"
 	@echo ""
 	@echo "Build and test:"
-	@echo "  make build [PRESET=p] [CMAKE_ARGS=...]  Configure and build (CI: make build)"
+	@echo "  make build [PRESET=p] [CMAKE_ARGS=...]  Configure and build (CI: make deps dist)"
 	@echo "  make test  [PRESET=p]                   Run ctest; says so when the preset builds no tests"
 	@echo "  make configure [PRESET=p]               Configure only"
 	@echo "  make deps                               Install the Linux GL/X11 dev packages (apt-get; no-op elsewhere)"
