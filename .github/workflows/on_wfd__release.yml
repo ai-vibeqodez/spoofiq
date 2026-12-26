@@ -1,60 +1,158 @@
-# Release: resolve the version, build every preset with artifacts, run the sanitizers, publish.
+# Release: read the version and the release notes from CHANGELOG.md, build every preset with
+# artifacts, run the sanitizers, assemble the three Release archives with checksums.txt, and
+# tag the commit and open the GitHub Release (todo/ci-release.md → REL-1, REL-7).
 #
-# NOT READY TO DISPATCH — todo/ci-release.md → REL-1 needs the owner's decision first.
-# The org's resolver (reusable__release__resolve_version.yml) derives the version and the release
-# notes from the Conventional-Commit subjects since the last tag, not from `## [Unreleased]` in
-# CHANGELOG.md, and this repository has no git tag yet: dispatched as things stand on 2026-12-26 it
-# would publish 1.1.0 with 32 lines of commit subjects, and its publish job would insert that as a
-# `## [1.1.0]` section into the CHANGELOG without touching `## [Unreleased]`. That contradicts
-# AGENTS.md ("CHANGELOG.md is the source of truth", v1.0.1 is the next release).
+# The CHANGELOG is the source of truth (AGENTS.md, Release workflow; the owner's decision of
+# 2026-12-26): a release is the top `## [X.Y.Z] - YYYY-MM-DD` section of CHANGELOG.md, its number
+# and its body, and the VERSION file has to say the same. That is why this file reads them itself
+# in `resolve` (python3) and calls neither of the two org release workflows:
 #
-# The `expected_version` input is the brake: the run stops before anything is built unless the
-# resolver picks exactly the version that was typed.
+#   - reusable__release__resolve_version.yml takes the base from VERSION and derives the bump and
+#     the notes from the Conventional-Commit subjects since the last git tag. This repository has
+#     no tag, so on 2026-12-26 that resolver answers 1.1.0 with one line per commit, not the
+#     1.0.1 the CHANGELOG has.
+#   - reusable__release__publish.yml downloads every artifact of the run and uploads every file
+#     it finds, Debug builds included, with no input to select any (REL-7), and inserts a second
+#     `## [X.Y.Z]` section above the one the owner renamed.
+#
+# The build stays on reusable__common__build_cpp23.yml: it has no input to narrow its matrix, so
+# all eight presets are built (lint and the tests of the Debug presets included: the release
+# commit passes the same gate as every PR), and `package` picks the three Release presets by name.
+#
+# A release, step by step:
+#   1. On main, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and set VERSION to X.Y.Z,
+#      in one commit.
+#   2. Dispatch this workflow on main. dry_run=true rehearses everything but the last job: the
+#      archives and checksums.txt end up as the workflow artifact `release-archives`.
+#   3. Without dry_run, the last job puts the tag `vX.Y.Z` on the commit that was built and opens
+#      the GitHub Release with the archives, checksums.txt and the notes from the CHANGELOG.
+#   4. A new `## [Unreleased]` goes on top for the next cycle; while it is the top section, this
+#      workflow refuses to release.
 name: on_wfd__release
 
 on:
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: 'Rehearse: resolve, build, package and upload the archives as a workflow artifact; no tag, no GitHub Release.'
+        required: false
+        type: boolean
+        default: false
       expected_version:
-        description: 'The version this run may publish (X.Y.Z). The run stops before building if the resolver picks another one.'
-        required: true
+        description: 'Optional guard (X.Y.Z): stop before building unless the CHANGELOG says exactly this. Empty = no check.'
+        required: false
         type: string
+        default: ''
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+
+# One release at a time: a second dispatch waits instead of racing for the tag.
+concurrency:
+  group: on_wfd__release
+  cancel-in-progress: false
 
 jobs:
-  resolve_version:
+  resolve:
     name: Resolve version
-    uses: ai-warevo/.github/.github/workflows/reusable__release__resolve_version.yml@main
-
-  version_check:
-    name: Version check
-    needs: resolve_version
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.changelog.outputs.version }}
+      release_notes: ${{ steps.changelog.outputs.release_notes }}
     steps:
-      - name: The resolved version is the one that was asked for
+      - uses: actions/checkout@v4
+
+      # The version is the first `## [` heading of CHANGELOG.md, the notes the body of that
+      # section up to the next `## [` heading. Nothing is built unless that section is versioned
+      # and VERSION says the same.
+      - name: Read the version and the notes from CHANGELOG.md
+        id: changelog
         env:
-          RESOLVED: ${{ needs.resolve_version.outputs.version }}
-          EXPECTED: ${{ inputs.expected_version }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
         run: |
-          echo "resolver: $RESOLVED, dispatch asked for: $EXPECTED"
-          if [ "$RESOLVED" != "$EXPECTED" ]; then
-            echo "::error title=Wrong version::The resolver picked $RESOLVED but the dispatch asked for $EXPECTED. Nothing is built or published (todo/ci-release.md, REL-1)."
-            exit 1
-          fi
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          HEADING = re.compile(r"^## \[([^\]]*)\](.*)$")
+          VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+          DATE = re.compile(r"^ - \d{4}-\d{2}-\d{2}$")
+
+
+          def fail(message):
+              print(f"::error title=Release not prepared::{message}")
+              sys.exit(1)
+
+
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              lines = f.read().splitlines()
+          headings = [(n, HEADING.match(line)) for n, line in enumerate(lines)]
+          headings = [(n, m) for n, m in headings if m]
+          if not headings:
+              fail("CHANGELOG.md has no `## [` section at all.")
+
+          start, heading = headings[0]
+          label, rest = heading.group(1), heading.group(2)
+          if label.lower() == "unreleased":
+              fail("The top section of CHANGELOG.md is still `## [Unreleased]`: "
+                   "rename [Unreleased] to [X.Y.Z] - YYYY-MM-DD and commit first "
+                   "(AGENTS.md, Release workflow).")
+          if not VERSION.match(label) or not DATE.match(rest):
+              fail(f"The top section of CHANGELOG.md is `{heading.group(0)}`; a release needs "
+                   "`## [X.Y.Z] - YYYY-MM-DD` (X.Y.Z, and the date).")
+
+          version = label
+          end = headings[1][0] if len(headings) > 1 else len(lines)
+          body = lines[start + 1:end]
+          while body and body[-1].strip() in ("", "---"):
+              body.pop()
+          while body and not body[0].strip():
+              body.pop(0)
+          if not body:
+              fail(f"Section `## [{version}]` of CHANGELOG.md is empty; the notes are its body.")
+          notes = "\n".join(body)
+
+          on_disk = ""
+          if os.path.exists("VERSION"):
+              with open("VERSION", encoding="utf-8") as f:
+                  on_disk = f.read().strip()
+          if on_disk != version:
+              fail(f"VERSION says `{on_disk or 'nothing (file missing)'}` but the top section of "
+                   f"CHANGELOG.md is `[{version}]`: set VERSION to {version} in the same commit "
+                   "that renames the section.")
+
+          expected = os.environ.get("EXPECTED_VERSION", "").strip()
+          if expected and expected != version:
+              fail(f"The dispatch asked for {expected} and the CHANGELOG says {version}: "
+                   "nothing is built or published.")
+
+          if "GITHUB_OUTPUT" in os.environ:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                  f.write(f"version={version}\n")
+                  f.write("release_notes<<SPOOFIQ_RELEASE_NOTES\n")
+                  f.write(notes + "\n")
+                  f.write("SPOOFIQ_RELEASE_NOTES\n")
+          if "GITHUB_STEP_SUMMARY" in os.environ:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                  f.write(f"## Release {version} from CHANGELOG.md\n\n{notes}\n")
+
+          print(f"version: {version}")
+          print(f"notes: {len(body)} lines, {len(notes)} characters")
+          PY
 
   build:
     name: Build
-    needs: [resolve_version, version_check]
+    needs: resolve
     uses: ai-warevo/.github/.github/workflows/reusable__common__build_cpp23.yml@main
     with:
       upload_artifacts: true
       # `make dist` installs spoofiq_app into build/dist/<preset>/ (build/ is git-ignored); the
       # reusable workflow uploads <artifacts_base_path>/<preset>/ per matrix entry.
       artifacts_base_path: 'build/dist'
-      new_version_number: ${{ needs.resolve_version.outputs.version }}
+      # The reusable workflow writes this into VERSION before building, so `spoofiq_app --version`
+      # prints it.
+      new_version_number: ${{ needs.resolve.outputs.version }}
       version_file_path: 'VERSION'
       lint_cmd: 'make lint'
       # `make deps` installs the OpenGL/X11 dev packages the Linux images lack (see on_pr__main.yml).
@@ -69,7 +167,7 @@ jobs:
 
   sanitizers:
     name: Sanitizers
-    needs: [resolve_version, version_check]
+    needs: resolve
     uses: ai-warevo/.github/.github/workflows/reusable__common__sanitizers_cpp23.yml@main
     with:
       build_cmd: 'make build'
@@ -79,13 +177,215 @@ jobs:
       apt_packages: 'libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev'
       working_directory: '.'
 
+  package:
+    name: Release archives
+    needs: [resolve, build]
+    runs-on: ubuntu-26.04
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      # REL-7: exactly these three. The reusable build has no input to leave the other five out,
+      # so they are not downloaded here, and no Debug build reaches the Release.
+      - name: Download gcc-15-release
+        uses: actions/download-artifact@v4
+        with:
+          name: common__build_gcc-15-release
+          path: dist/gcc-15-release
+      - name: Download clang-22-libstdcxx-release
+        uses: actions/download-artifact@v4
+        with:
+          name: common__build_clang-22-libstdcxx-release
+          path: dist/clang-22-libstdcxx-release
+      - name: Download msvc-release
+        uses: actions/download-artifact@v4
+        with:
+          name: common__build_msvc-release
+          path: dist/msvc-release
+
+      # The runtime libraries README-INSTALL.txt names, and nothing else: a Linux binary that
+      # does not start with them must not ship (the first dry run, 2026-12-26, found libOpenGL.so.0
+      # this way). The graphical interface needs more (see the README), which a runner without a
+      # display cannot exercise. `--version` here is the one time a release binary is started
+      # before it ships; it also proves that the VERSION the build wrote reached it.
+      - name: Linux runtime libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgl1 libopengl0 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6
+
+      - name: The Linux binaries start and print the version
+        run: |
+          set -euo pipefail
+          # Every shared library the loader needs at start, except the C and C++ runtimes, has to
+          # be in this table: README-INSTALL.txt is generated from it, and a binary that links a
+          # library missing here fails this step instead of shipping with an incomplete README.
+          package_of() {
+            case "$1" in
+              libOpenGL.so.0) echo libopengl0 ;;
+              libGLX.so.0) echo libglx0 ;;
+              libGL.so.1) echo libgl1 ;;
+              libX11.so.6) echo libx11-6 ;;
+              libXrandr.so.2) echo libxrandr2 ;;
+              libXinerama.so.1) echo libxinerama1 ;;
+              libXcursor.so.1) echo libxcursor1 ;;
+              libXi.so.6) echo libxi6 ;;
+              *) return 1 ;;
+            esac
+          }
+          linked() {
+            readelf -d "$1" | sed -n 's/^.*(NEEDED).*\[\(.*\)\]$/\1/p' |
+              grep -v -x -e libc.so.6 -e libm.so.6 -e libgcc_s.so.1 -e libstdc++.so.6 | sort
+          }
+          # The newest glibc / libstdc++ symbol version the binary references is the oldest
+          # system it runs on (it goes into README-INSTALL.txt).
+          needs() { objdump -T "$1" | grep -o "$2" | sort -uV | tail -1 || true; }
+
+          for preset in gcc-15-release clang-22-libstdcxx-release; do
+            binary="dist/$preset/spoofiq_app"
+            chmod 755 "$binary"
+            record="$RUNNER_TEMP/linked-$preset.txt"
+            : > "$record"
+            for lib in $(linked "$binary"); do
+              if ! package="$(package_of "$lib")"; then
+                echo "::error title=Unknown library::$binary links $lib at start, which the table in this step does not name: add it before releasing"
+                exit 1
+              fi
+              printf '      %s  %s\n' "$lib" "$package" >> "$record"
+            done
+            missing="$(ldd "$binary" | grep 'not found' || true)"
+            if [ -n "$missing" ]; then
+              echo "::error title=Missing libraries::$binary needs libraries README-INSTALL.txt does not name: $missing"
+              exit 1
+            fi
+            got="$("$binary" --version)"
+            echo "$preset: $got; needs $(needs "$binary" 'GLIBC_[0-9.]*'), $(needs "$binary" 'GLIBCXX_[0-9.]*'); linked at start:"
+            cat "$record"
+            case "$got" in
+              "Spoofiq $VERSION") ;;
+              *) echo "::error::$preset prints '$got' instead of 'Spoofiq $VERSION'"; exit 1 ;;
+            esac
+          done
+
+      - name: Assemble the archives and checksums.txt
+        run: |
+          set -euo pipefail
+          rm -rf stage out && mkdir -p stage out
+          sha="${GITHUB_SHA::7}"
+          needs() { objdump -T "$1" | grep -o "$2" | sort -uV | tail -1 || true; }
+
+          for preset in gcc-15-release clang-22-libstdcxx-release msvc-release; do
+            toolchain="${preset%-release}"
+            case "$preset" in
+              msvc-*) platform=windows ;;
+              *) platform=linux ;;
+            esac
+            name="spoofiq-$VERSION-$platform-$toolchain"
+            mkdir -p "stage/$name"
+
+            if [ "$platform" = linux ]; then
+              binary=spoofiq_app
+              install -m 755 "dist/$preset/$binary" "stage/$name/$binary"
+              glibc="$(needs "stage/$name/$binary" 'GLIBC_[0-9.]*')"
+              glibcxx="$(needs "stage/$name/$binary" 'GLIBCXX_[0-9.]*')"
+              cat > "stage/$name/README-INSTALL.txt" <<EOF
+          spoofiq $VERSION for Linux, $toolchain (Release), built by CI from commit $sha
+
+          spoofiq_app is the whole program. Started without arguments it opens the graphical
+          interface; with --cli it converts from the command line (--help lists the options).
+
+          Runtime libraries (Debian and Ubuntu package names):
+            Linked at start, so needed in every mode:
+          $(cat "$RUNNER_TEMP/linked-$preset.txt")
+                glibc ${glibc#GLIBC_} or newer, and a libstdc++.so.6 that provides $glibcxx
+                (the one of the GCC it was built with); 'ldd ./spoofiq_app' lists what is missing.
+            Needed by the graphical interface only; GLFW loads them when it starts:
+                libGL.so.1          libgl1          the OpenGL context; required
+                libX11.so.6         libx11-6        required
+                libXrandr.so.2      libxrandr2      loaded when present; GLFW starts without them
+                libXinerama.so.1    libxinerama1
+                libXcursor.so.1     libxcursor1
+                libXi.so.6          libxi6
+          GLFW is built for X11 only: a Wayland session runs it through XWayland.
+          This build has only been started in CI, as 'spoofiq_app --version': nobody has
+          run its graphical interface yet (todo/testing-qa.md, QA-1 to QA-3).
+          EOF
+              tar --sort=name --owner=0 --group=0 --numeric-owner -C stage -czf "out/$name.tar.gz" "$name"
+            else
+              binary=spoofiq_app.exe
+              install -m 644 "dist/$preset/$binary" "stage/$name/$binary"
+              cat > "stage/$name/README-INSTALL.txt" <<EOF
+          spoofiq $VERSION for Windows, $toolchain (Release), built by CI from commit $sha
+
+          spoofiq_app.exe is the whole program. Double-click it for the graphical interface;
+          with --cli it converts from the command line (--help lists the options).
+
+          The executable is not code-signed, so Windows SmartScreen warns about it until it is
+          signed (todo/ci-release.md, REL-2). It needs the Microsoft Visual C++ 2015-2022
+          Redistributable (x64): msvcp140.dll, msvcp140_atomic_wait.dll, vcruntime140.dll and
+          vcruntime140_1.dll; install it when the program reports one of them missing. This build
+          has not been run anywhere, and nobody has run a spoofiq executable of this code yet
+          (todo/testing-qa.md, QA-1 to QA-3).
+          EOF
+              (cd stage && zip -q -r -X "../out/$name.zip" "$name")
+            fi
+          done
+
+          (cd out && sha256sum -- *.tar.gz *.zip > checksums.txt && sha256sum --check --strict checksums.txt)
+
+          expected="checksums.txt
+          spoofiq-$VERSION-linux-clang-22-libstdcxx.tar.gz
+          spoofiq-$VERSION-linux-gcc-15.tar.gz
+          spoofiq-$VERSION-windows-msvc.zip"
+          actual="$(cd out && ls -A | sort)"
+          if [ "$actual" != "$(printf '%s\n' "$expected" | sort)" ]; then
+            echo "::error title=Unexpected files::out/ holds other files than the three archives and checksums.txt: $actual"
+            exit 1
+          fi
+          ls -l out
+          cat out/checksums.txt
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-archives
+          path: out/
+          if-no-files-found: error
+
   publish:
     name: Publish
-    needs: [resolve_version, build, sanitizers]
-    uses: ai-warevo/.github/.github/workflows/reusable__release__publish.yml@main
-    with:
-      version: ${{ needs.resolve_version.outputs.version }}
-      release_notes: ${{ needs.resolve_version.outputs.release_notes }}
-      # No boilerplate after the notes (AGENTS.md, Release workflow: no "what's included" or
-      # "quick start" block). Where the notes themselves come from is the open half of REL-1.
-      release_notes_footer: ''
+    needs: [resolve, package, sanitizers]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      RELEASE_NOTES: ${{ needs.resolve.outputs.release_notes }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The commit that was built (the dispatch's sha) carries the renamed CHANGELOG section and
+      # VERSION; it gets the tag. Nothing is committed here.
+      - uses: actions/checkout@v4
+
+      - name: Download the archives
+        uses: actions/download-artifact@v4
+        with:
+          name: release-archives
+          path: dist
+
+      - name: The archives are the ones that were checksummed
+        run: cd dist && sha256sum --check --strict checksums.txt && ls -l
+
+      - name: Tag the commit and open the GitHub Release
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
+            echo "::error title=Tag exists::refs/tags/$tag exists already; a version is released once. If the tag is right and only the Release is missing (a re-run after a failed step), upload the files of the release-archives artifact to it by hand."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag --annotate "$tag" --message "Release $tag"
+          git push origin "refs/tags/$tag"
+          printf '%s\n' "$RELEASE_NOTES" > release-notes.md
+          gh release create "$tag" --title "$tag" --notes-file release-notes.md --verify-tag dist/*.tar.gz dist/*.zip dist/checksums.txt
