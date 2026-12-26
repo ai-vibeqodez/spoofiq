@@ -859,7 +859,8 @@ TEST_CASE("A default config that cannot be created is a warning, not an error", 
     if (was_root) {
         CHECK(fs::exists(readonly_home / ".spoofiq" / "config.json")); // root could write after all
     } else {
-        CHECK(run.out.contains("could not create"));
+        /* The console sink writes warnings to stderr, and this one is a warning. */
+        CHECK(run.err.contains("could not create"));
         CHECK_FALSE(fs::exists(readonly_home / ".spoofiq"));
     }
 #endif
