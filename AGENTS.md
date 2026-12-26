@@ -96,10 +96,11 @@ Tests are built when `SPOOFIQ_BUILD_TESTS` is ON (the debug presets) and need no
 - The image pipeline (`tests/image_processor_tests.cpp`): JPEG/PNG/BMP conversion, all eight orientations, ICC carry-over, quality, failed and interrupted writes
 - The batch orchestrator (`tests/batch_orchestrator_tests.cpp`): numbering and overwrite policy, sorted order, corrupt input, cancellation, TIFF
 - The async pipeline (`tests/batch_pipeline_tests.cpp`): the batch as the panel drives it, executor shutdown, event inbox, log sink
-- The CLI (`tests/cli_tests.cpp`): every option, exit codes, the report, a malformed config, odd paths
+- The CLI (`tests/cli_tests.cpp`): every option, exit codes, the report, a malformed config, odd paths, what a run leaves behind in `--out-dir`
 - Panels: only the `PanelRegistry` (`tests/panel_registry_tests.cpp`)
+- The saved appearance (`tests/appearance_tests.cpp`): theme, accent color and UI scale applied to an ImGui context, which needs no window
 
-GUI behaviour (buttons, progress bar, closing the window during a batch) is not covered by tests: run it by hand before calling it working.
+GUI behaviour (buttons, progress bar, closing the window during a batch, the look of the first frame) is not covered by tests: run it by hand before calling it working.
 
 ## Cross-platform gotchas
 
