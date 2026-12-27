@@ -34,7 +34,9 @@ void UiRoot::render() {
         ImGui::PushFont(ImGui::GetFont());
         ImGui::Text("spoofiq");
         ImGui::SameLine();
-        ImGui::TextDisabled("—");
+        /* ASCII only: the default font (ProggyClean) has no glyph for an em dash and draws '?'
+           for it (tests/ui_ascii_tests.cpp). */
+        ImGui::TextDisabled("-");
         ImGui::SameLine();
         ImGui::TextDisabled("Batch Media Metadata Spoofer");
         ImGui::PopFont();

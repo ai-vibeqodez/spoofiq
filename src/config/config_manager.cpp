@@ -29,15 +29,20 @@ std::string path_text(const std::filesystem::path& path) noexcept {
     }
 }
 
+/* LensModel the way an iPhone writes it — "<model> back triple camera <focal length>mm f/<f-number>"
+   — the form of the ExifData default (core/metadata.hpp) and of docs/historical/fakefy_metadata.py,
+   built here from the model, the focal length and the f-number of each preset. ASCII throughout:
+   the Presets tab shows this text with ImGui's default font, which draws '?' for any character
+   outside Latin-1, and the batch writes it into EXIF unchanged. */
 std::vector<DevicePreset> default_presets() {
     return {{"iphone_16_pro_max", "iPhone 16 Pro Max", "Apple", "iPhone 16 Pro Max", "iOS 18.1",
-             "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
+             "iPhone 16 Pro Max back triple camera 6.77mm f/1.78", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
             {"iphone_15_pro", "iPhone 15 Pro", "Apple", "iPhone 15 Pro", "iOS 17.4",
-             "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
+             "iPhone 15 Pro back triple camera 6.77mm f/1.78", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
             {"iphone_14_pro", "iPhone 14 Pro", "Apple", "iPhone 14 Pro", "iOS 16.6",
-             "Main: ƒ/1.78 mm; Ultra Wide: ƒ/2.2 mm; Telephoto: ƒ/2.8 mm", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
+             "iPhone 14 Pro back triple camera 6.77mm f/1.78", 6.77f, 24.0f, 1.78f, 50, 37.3349, -122.0090},
             {"iphone_13_pro", "iPhone 13 Pro", "Apple", "iPhone 13 Pro", "iOS 15.7",
-             "Main: ƒ/1.5 mm; Ultra Wide: ƒ/2.4 mm; Telephoto: ƒ/2.8 mm", 6.0f, 24.0f, 1.5f, 50, 37.3349, -122.0090}};
+             "iPhone 13 Pro back triple camera 6mm f/1.5", 6.0f, 24.0f, 1.5f, 50, 37.3349, -122.0090}};
 }
 
 AppSettings default_settings() {
