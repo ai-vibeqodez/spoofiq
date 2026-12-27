@@ -73,7 +73,8 @@ jobs:
   # the same check as in the release workflow, with GCC alone so that it lasts about as long as
   # the slowest matrix job: it fails when the image no longer builds, when a binary needs more
   # than glibc 2.35, or when it does not start in a plain ubuntu:22.04 or ubuntu:24.04 container.
-  # A pull request from a fork cannot write the actions cache and builds the image every time.
+  # With a read-only token (a pull request from a fork) the image is not cached and is built
+  # every time; that is the 1.5 min of the image build.
   linux-baseline:
     name: Linux baseline
     uses: ./.github/workflows/reusable__common__linux_baseline.yml

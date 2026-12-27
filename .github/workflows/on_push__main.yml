@@ -52,9 +52,9 @@ jobs:
       coverage_xml_path: coverage.xml
       coverage_html_path: htmlcov
 
-  # REL-8: see on_pr__main.yml. This run is also the one that fills the actions cache with the
-  # baseline image for the pull requests to read (a run on a pull request cannot write it when the
-  # pull request comes from a fork, and can only read what the default branch saved).
+  # REL-8: see on_pr__main.yml. This run also keeps the actions cache filled with the baseline
+  # image for the pull requests to read: a cache is read by the branch that wrote it and by pull
+  # requests into the default branch, so the image a pull request finds is the one saved here.
   linux-baseline:
     name: Linux baseline
     uses: ./.github/workflows/reusable__common__linux_baseline.yml

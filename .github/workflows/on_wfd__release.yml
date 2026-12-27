@@ -203,6 +203,9 @@ jobs:
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
     steps:
+      # For .github/scripts/linux-runtime-packages.sh, the table both Linux steps below read.
+      - uses: actions/checkout@v4
+
       # REL-7: exactly these three. The reusable build has no input to leave the other five out,
       # so they are not downloaded here, and no Debug build reaches the Release. The Linux ones
       # are those of `linux-baseline` (dist/<preset>/spoofiq_app, by its artifact), not of the

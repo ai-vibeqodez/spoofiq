@@ -66,10 +66,11 @@ jobs:
       - uses: actions/checkout@v4
 
       # The image under a key made of its Dockerfile: a run that did not change the Dockerfile
-      # loads it (a pull request can only read what a run on main saved); one that did builds it.
+      # loads it, one that did builds it. restore with lookup-only only asks whether the key
+      # exists (the plain actions/cache would try to save the image again in its post step).
       - name: Is the image in the cache?
         id: image
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/spoofiq-release-linux-22.04.tar.gz
           key: linux-baseline-22.04-${{ hashFiles('.github/docker/Dockerfile.release-linux-22.04') }}
@@ -83,9 +84,11 @@ jobs:
         if: steps.image.outputs.cache-hit != 'true'
         run: docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/spoofiq-release-linux-22.04.tar.gz"
 
+      # A pull request from a fork may have a read-only token: then nothing is saved and the
+      # image is built again next time, which costs a minute and a half and nothing else.
       - name: Keep the image in the cache
         if: steps.image.outputs.cache-hit != 'true'
-        continue-on-error: true # a pull request from a fork cannot write the cache; it builds again
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/spoofiq-release-linux-22.04.tar.gz
