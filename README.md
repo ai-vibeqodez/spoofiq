@@ -126,7 +126,7 @@ One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.
 
 - Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, a coverage report with a floor of 80 % of the lines (82.5 % measured; nothing is deployed), and the *Linux baseline* check of the release binaries (below) with GCC
 - Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage with the same floor. Not run on `main` yet; its sanitizer jobs and its coverage build passed on a hosted runner in the dry run of the release workflow
-- By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639), on a fork)
+- By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 52044635856](https://github.com/ai-vibeqodez/spoofiq/actions/runs/52044635856), on a fork)
 
 The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
 
