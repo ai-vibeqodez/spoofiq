@@ -130,7 +130,7 @@ One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.
 
 The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
 
-**The Linux baseline check** (`reusable__common__linux_baseline.yml`, the job "Linux baseline"): builds the image of `.github/docker/Dockerfile.release-linux-22.04` on the runner (`docker build`; cached under a key made of the Dockerfile, a pull request reads what `main` saved), builds the GCC Release binary and the Debug tests in it with `SPOOFIQ_STATIC_CXX_RUNTIME=ON`, and fails unless
+**The Linux baseline check** (`reusable__common__linux_baseline.yml`, the job "Linux baseline"): builds the image of `.github/docker/Dockerfile.release-linux-22.04` on the runner (`docker build`; kept in the actions cache under a key made of the Dockerfile — 1.5 min to build, 1 min to restore), builds the GCC Release binary and the Debug tests in it with `SPOOFIQ_STATIC_CXX_RUNTIME=ON`, and fails unless
 
 - every binary needs no `GLIBC_` symbol version above 2.35 and no `GLIBCXX_` version at all, and links neither `libstdc++` nor `libgcc_s`;
 - in a plain `ubuntu:22.04` container and a plain `ubuntu:24.04` container with only the runtime packages installed (`libopengl0 libglx0 libgl1 libglu1-mesa libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6`; [`.github/scripts/linux-runtime-packages.sh`](.github/scripts/linux-runtime-packages.sh)), `ldd` finds every library, `spoofiq_app --version` prints, `--cli` converts `tests/fixtures/test_input.jpg`, and `spoofiq_tests` passes.
