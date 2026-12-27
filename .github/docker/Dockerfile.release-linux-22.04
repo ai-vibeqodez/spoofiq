@@ -1,0 +1,77 @@
+# syntax=docker/dockerfile:1.7
+#
+# Baseline image for the Linux release archives (todo/ci-release.md -> REL-8).
+#
+# The org's ghcr.io/ai-warevo/ci-cpp23 images run Ubuntu 26.04, and a binary linked against their
+# glibc 2.43 does not start on anything older ("version `GLIBC_2.43' not found"): glibc is
+# forward-compatible only. So the archives are not taken from the CI matrix but built here, on
+# the oldest supported LTS that carries the compilers, Ubuntu 22.04 "jammy" (glibc 2.35). The
+# job `linux-baseline` of on_wfd__release.yml builds this image on the runner (nothing is pushed
+# to a registry) and builds `gcc-15-release` and `clang-22-libstdcxx-release` in it with
+# SPOOFIQ_STATIC_CXX_RUNTIME=ON, so the result needs glibc 2.35 and the C libraries of the GUI
+# (libGL, libX11, ...) and nothing from this image's generation. The job `compatibility` then
+# starts those binaries in plain ubuntu:22.04 and ubuntu:24.04 containers that hold nothing but the
+# runtime packages.
+#
+# Sources that are not the distribution's own:
+#   GCC 15      ppa:ubuntu-toolchain-r/test, the only source of gcc-15 for jammy (15.2.0 on
+#               2026-12-27). libstdc++-15-dev ships the libstdc++.a the static runtime is made of.
+#   Clang 22    apt.llvm.org, suite llvm-toolchain-jammy-22 (22.1.8 on 2026-12-27). It compiles
+#               against the headers of the newest GCC it finds, which is the GCC 15 above.
+#   CMake       the Kitware release tarball, 4.5.0: the version of the org's ci-cpp23 base image.
+# Everything else (ninja, git, make, the X11 and OpenGL development packages) is jammy's own.
+#
+# No package version is pinned on purpose. The PPA and apt.llvm.org drop their old versions, so a
+# pin would only turn a moving source into a failing build; what the binaries need at runtime
+# (glibc) is jammy's for as long as the 22.04 tag exists, and that is what the compatibility job
+# verifies. The build context is this directory; the image needs nothing from the repository.
+
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TZ=UTC
+
+# GCC 15 (jammy's own repositories stop at GCC 12) and the development packages of the GUI
+# libraries GLFW compiles against: the same list as `make deps` in the Makefile.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        gnupg \
+        software-properties-common \
+ && add-apt-repository -y ppa:ubuntu-toolchain-r/test \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+        binutils \
+        g++-15 \
+        gcc-15 \
+        git \
+        libgl1-mesa-dev \
+        libglu1-mesa-dev \
+        libx11-dev \
+        libxcursor-dev \
+        libxi-dev \
+        libxinerama-dev \
+        libxrandr-dev \
+        libxext-dev \
+        make \
+        mesa-common-dev \
+        ninja-build \
+ && rm -rf /var/lib/apt/lists/* \
+ && g++-15 --version
+
+# Clang 22 with its libstdc++ mode: the second Linux archive is built with it.
+RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-22 main" \
+        > /etc/apt/sources.list.d/llvm.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends clang-22 lld-22 \
+ && rm -rf /var/lib/apt/lists/* \
+ && clang++-22 --version
+
+# CMake 4.5.0 (the CMakePresets.json of the project needs 3.25; the org's images have 4.5).
+RUN curl -fsSL https://github.com/Kitware/CMake/releases/download/v4.5.0/cmake-4.5.0-linux-x86_64.tar.gz \
+        | tar -xz -C /opt \
+ && ln -s /opt/cmake-4.5.0-linux-x86_64/bin/cmake /usr/local/bin/cmake \
+ && ln -s /opt/cmake-4.5.0-linux-x86_64/bin/ctest /usr/local/bin/ctest \
+ && cmake --version
