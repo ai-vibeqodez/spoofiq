@@ -66,3 +66,8 @@ target_sources(spoofiq_tests PRIVATE
 # (and with it ImGui); a style needs no window and no renderer.
 target_sources(spoofiq_tests PRIVATE appearance_tests.cpp)
 target_link_libraries(spoofiq_tests PRIVATE spoofiq_ui)
+
+# ── UI text guard (CODE-27): tests/ui_ascii_tests.cpp. ImGui's default font draws ASCII only, so
+# the test reads the string literals of the UI sources under SPOOFIQ_SOURCE_DIR and the built-in
+# presets, and fails on a character outside printable ASCII. Needs nothing but spoofiq_core.
+target_sources(spoofiq_tests PRIVATE ui_ascii_tests.cpp)
