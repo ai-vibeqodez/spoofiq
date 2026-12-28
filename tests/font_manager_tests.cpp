@@ -158,13 +158,21 @@ TEST_CASE("Linux CJK font candidates prefer region-specific files over generic T
         return it == candidates.end() ? candidates.size() : static_cast<std::size_t>(it - candidates.begin());
     };
 
-    const auto zh = FontManager::language_font_candidates("zh-CN");
+    /* SPOOFIQ_CJK_FONT_PATH, when set, is the first candidate whatever it is: the user's
+       choice, not the order built in, so it is left out of the comparison. */
+    const std::string override_font = env_or_empty("SPOOFIQ_CJK_FONT_PATH");
+    const auto built_in = [&](std::vector<std::string> candidates) {
+        std::erase(candidates, override_font);
+        return candidates;
+    };
+
+    const auto zh = built_in(FontManager::language_font_candidates("zh-CN"));
     REQUIRE(index_of(zh, "NotoSansCJKsc-Regular.otf") < index_of(zh, "NotoSansCJK-Regular.ttc"));
 
-    const auto ja = FontManager::language_font_candidates("ja");
+    const auto ja = built_in(FontManager::language_font_candidates("ja"));
     REQUIRE(index_of(ja, "NotoSansCJKjp-Regular.otf") < index_of(ja, "NotoSansCJK-Regular.ttc"));
 
-    const auto ko = FontManager::language_font_candidates("ko");
+    const auto ko = built_in(FontManager::language_font_candidates("ko"));
     REQUIRE(index_of(ko, "NotoSansCJKkr-Regular.otf") < index_of(ko, "NotoSansCJK-Regular.ttc"));
 }
 #endif

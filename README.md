@@ -33,7 +33,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **Input validation**: folder existence, preset selection, file format checks
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
 - **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language
-- 106 passing test cases (Catch2 v3.6.0; the real-font check is skipped unless two font variables are set)
+- 110 passing test cases (Catch2 v3.6.0; the real-font check is skipped unless two font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
 - Video processing (MP4/MOV metadata injection)
@@ -286,7 +286,7 @@ spoofiq_app --cli \
 - spdlog is pinned to v1.17.0 because v1.14.1 (bundled fmt 10.2.1) does not compile with Clang 22
 
 **Testing:**
-- Catch2 v3.6.0 with 106 test cases, run as one `ctest` test; one of them, the real-font check, is skipped unless `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` are set
+- Catch2 v3.6.0 with 110 test cases, run as one `ctest` test; one of them, the real-font check, is skipped unless `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` are set
 - Run via `make test PRESET=gcc-15-debug`, `ctest --preset gcc-15-debug` or `./build/gcc-15-debug/tests/spoofiq_tests`
 - `make asan` and `make tsan` build and run the same tests under ASan + UBSan and under TSan, `make coverage` measures them (needs `gcovr` and `gcov-15`; report in `build/coverage/`)
 
