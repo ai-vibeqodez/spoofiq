@@ -52,7 +52,7 @@ TEST_CASE("iPhone 16 Pro Max preset defaults", "[config]") {
                           "Apple",
                           "iPhone 16 Pro Max",
                           "iOS 18.1",
-                          "Main: ƒ/1.78 mm",
+                          "iPhone 16 Pro Max back triple camera 6.77mm f/1.78",
                           6.77f,
                           24.0f,
                           1.78f,
@@ -65,4 +65,10 @@ TEST_CASE("iPhone 16 Pro Max preset defaults", "[config]") {
     REQUIRE(iphone16.f_number == 1.78f);
     REQUIRE(iphone16.iso == 50);
     REQUIRE(iphone16.focal_length == 6.77f);
+
+    // The built-in preset of the application carries this lens model, the way an iPhone writes it
+    const AppSettings defaults = json::object().get<AppSettings>();
+    REQUIRE_FALSE(defaults.presets.empty());
+    REQUIRE(defaults.presets.front().id == "iphone_16_pro_max");
+    CHECK(defaults.presets.front().lens_model == iphone16.lens_model);
 }
