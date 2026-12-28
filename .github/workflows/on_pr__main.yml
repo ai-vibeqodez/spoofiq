@@ -1,4 +1,6 @@
-# Pull request to main: lint, the GCC / Clang / MSVC build matrix with tests, and coverage.
+# Pull request to main: lint, the GCC / Clang / MSVC build matrix with tests, coverage, and the
+# Linux release binaries on their ubuntu-22.04 baseline with the check that they start on Ubuntu
+# 22.04 and 24.04.
 #
 # Calls the reusable workflows that ai-warevo/.github has today. Until CI-1 this file was
 # pr-build.yml + pr-test.yml, which called reusable-pr-fast.yml and reusable-matrix.yml, two
@@ -65,3 +67,16 @@ jobs:
         build/coverage/htmlcov/
       coverage_xml_path: coverage.xml
       coverage_html_path: htmlcov
+
+  # REL-8: the Linux release archives are built in an ubuntu-22.04 image with the C++ runtime
+  # linked statically, not taken from the matrix above (glibc 2.43). This is the same build and
+  # the same check as in the release workflow, with GCC alone so that it lasts about as long as
+  # the slowest matrix job: it fails when the image no longer builds, when a binary needs more
+  # than glibc 2.35, or when it does not start in a plain ubuntu:22.04 or ubuntu:24.04 container.
+  # With a read-only token (a pull request from a fork) the image is not cached and is built
+  # every time; that is the 1.5 min of the image build.
+  linux-baseline:
+    name: Linux baseline
+    uses: ./.github/workflows/reusable__common__linux_baseline.yml
+    with:
+      toolchains: 'gcc-15'

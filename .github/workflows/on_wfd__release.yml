@@ -1,6 +1,8 @@
 # Release: read the version and the release notes from CHANGELOG.md, build every preset with
-# artifacts, run the sanitizers, assemble the three Release archives with checksums.txt, and
-# tag the commit and open the GitHub Release (todo/ci-release.md → REL-1, REL-7).
+# artifacts, run the sanitizers, build the two Linux archives on an ubuntu-22.04 baseline and
+# prove that they start on Ubuntu 22.04 and 24.04, assemble the three Release archives with
+# checksums.txt, and tag the commit and open the GitHub Release (todo/ci-release.md → REL-1,
+# REL-7, REL-8).
 #
 # The CHANGELOG is the source of truth (AGENTS.md, Release workflow; the owner's decision of
 # 2026-12-26): a release is the top `## [X.Y.Z] - YYYY-MM-DD` section of CHANGELOG.md, its number
@@ -15,9 +17,14 @@
 #     it finds, Debug builds included, with no input to select any (REL-7), and inserts a second
 #     `## [X.Y.Z]` section above the one the owner renamed.
 #
-# The build stays on reusable__common__build_cpp23.yml: it has no input to narrow its matrix, so
-# all eight presets are built (lint and the tests of the Debug presets included: the release
-# commit passes the same gate as every PR), and `package` picks the three Release presets by name.
+# The verification build stays on reusable__common__build_cpp23.yml: it has no input to narrow its
+# matrix, so all eight presets are built (lint and the tests of the Debug presets included: the
+# release commit passes the same gate as every PR), and `package` takes the Windows archive from
+# it. The two Linux archives do not come from it (REL-8): those binaries are linked against the
+# glibc 2.43 of the org's Ubuntu 26.04 containers and start nowhere older. `linux-baseline` builds
+# them in the image of .github/docker/Dockerfile.release-linux-22.04 instead (glibc 2.35, with the
+# C++ runtime linked statically) and tries them in plain ubuntu:22.04 and ubuntu:24.04 containers;
+# see reusable__common__linux_baseline.yml.
 #
 # A release, step by step:
 #   1. On main, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and set VERSION to X.Y.Z,
@@ -177,25 +184,38 @@ jobs:
       apt_packages: 'libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev'
       working_directory: '.'
 
+  # REL-8: the two Linux archives come from here, not from the matrix above. Built in an
+  # ubuntu-22.04 container (glibc 2.35) with the C++ runtime linked statically, then tried in
+  # plain ubuntu:22.04 and ubuntu:24.04 containers; `package` needs this job.
+  linux-baseline:
+    name: Linux baseline
+    needs: resolve
+    uses: ./.github/workflows/reusable__common__linux_baseline.yml
+    with:
+      toolchains: 'gcc-15 clang-22-libstdcxx'
+      version: ${{ needs.resolve.outputs.version }}
+      upload_artifacts: true
+
   package:
     name: Release archives
-    needs: [resolve, build]
+    needs: [resolve, build, linux-baseline]
     runs-on: ubuntu-26.04
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
     steps:
+      # For .github/scripts/linux-runtime-packages.sh, the table both Linux steps below read.
+      - uses: actions/checkout@v4
+
       # REL-7: exactly these three. The reusable build has no input to leave the other five out,
-      # so they are not downloaded here, and no Debug build reaches the Release.
-      - name: Download gcc-15-release
+      # so they are not downloaded here, and no Debug build reaches the Release. The Linux ones
+      # are those of `linux-baseline` (dist/<preset>/spoofiq_app, by its artifact), not of the
+      # matrix (REL-8): the matrix's gcc-15-release and clang-22-libstdcxx-release artifacts are
+      # uploaded because the reusable build cannot leave them out, and are left alone here.
+      - name: Download the Linux binaries (22.04 baseline)
         uses: actions/download-artifact@v4
         with:
-          name: common__build_gcc-15-release
-          path: dist/gcc-15-release
-      - name: Download clang-22-libstdcxx-release
-        uses: actions/download-artifact@v4
-        with:
-          name: common__build_clang-22-libstdcxx-release
-          path: dist/clang-22-libstdcxx-release
+          name: linux-baseline
+          path: dist
       - name: Download msvc-release
         uses: actions/download-artifact@v4
         with:
@@ -204,39 +224,26 @@ jobs:
 
       # The runtime libraries README-INSTALL.txt names, and nothing else: a Linux binary that
       # does not start with them must not ship (the first dry run, 2026-12-26, found libOpenGL.so.0
-      # this way). The graphical interface needs more (see the README), which a runner without a
-      # display cannot exercise. `--version` here is the one time a release binary is started
-      # before it ships; it also proves that the VERSION the build wrote reached it.
+      # this way). It is the list `linux-baseline` installed into its containers, where the
+      # binaries were started, converted and opened their window; `--version` here is the same
+      # check on the binaries as downloaded, on the runner that packages them.
       - name: Linux runtime libraries
         run: |
+          set -euo pipefail
+          . .github/scripts/linux-runtime-packages.sh
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgl1 libopengl0 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6
+          # shellcheck disable=SC2086  # a list of package names, split into words on purpose
+          sudo apt-get install -y -qq --no-install-recommends $RUNTIME_PACKAGES
 
       - name: The Linux binaries start and print the version
         run: |
           set -euo pipefail
-          # Every shared library the loader needs at start, except the C and C++ runtimes, has to
-          # be in this table: README-INSTALL.txt is generated from it, and a binary that links a
-          # library missing here fails this step instead of shipping with an incomplete README.
-          package_of() {
-            case "$1" in
-              libOpenGL.so.0) echo libopengl0 ;;
-              libGLX.so.0) echo libglx0 ;;
-              libGL.so.1) echo libgl1 ;;
-              libX11.so.6) echo libx11-6 ;;
-              libXrandr.so.2) echo libxrandr2 ;;
-              libXinerama.so.1) echo libxinerama1 ;;
-              libXcursor.so.1) echo libxcursor1 ;;
-              libXi.so.6) echo libxi6 ;;
-              *) return 1 ;;
-            esac
-          }
-          linked() {
-            readelf -d "$1" | sed -n 's/^.*(NEEDED).*\[\(.*\)\]$/\1/p' |
-              grep -v -x -e libc.so.6 -e libm.so.6 -e libgcc_s.so.1 -e libstdc++.so.6 | sort
-          }
-          # The newest glibc / libstdc++ symbol version the binary references is the oldest
-          # system it runs on (it goes into README-INSTALL.txt).
+          . .github/scripts/linux-runtime-packages.sh
+          # Every shared library the loader needs at start, except the C runtime, has to be in
+          # the table of that script, and no C++ runtime at all: it is linked into the binary
+          # (SPOOFIQ_STATIC_CXX_RUNTIME), so README-INSTALL.txt promises no libstdc++ version.
+          # The newest glibc symbol version the binary references is the oldest system it runs on
+          # (it goes into README-INSTALL.txt).
           needs() { objdump -T "$1" | grep -o "$2" | sort -uV | tail -1 || true; }
 
           for preset in gcc-15-release clang-22-libstdcxx-release; do
@@ -244,9 +251,9 @@ jobs:
             chmod 755 "$binary"
             record="$RUNNER_TEMP/linked-$preset.txt"
             : > "$record"
-            for lib in $(linked "$binary"); do
+            for lib in $(linked_libraries "$binary"); do
               if ! package="$(package_of "$lib")"; then
-                echo "::error title=Unknown library::$binary links $lib at start, which the table in this step does not name: add it before releasing"
+                echo "::error title=Unknown library::$binary links $lib at start, which .github/scripts/linux-runtime-packages.sh does not name: add it before releasing"
                 exit 1
               fi
               printf '      %s  %s\n' "$lib" "$package" >> "$record"
@@ -257,12 +264,18 @@ jobs:
               exit 1
             fi
             got="$("$binary" --version)"
-            echo "$preset: $got; needs $(needs "$binary" 'GLIBC_[0-9.]*'), $(needs "$binary" 'GLIBCXX_[0-9.]*'); linked at start:"
+            glibc="$(needs "$binary" 'GLIBC_[0-9.]*')"
+            glibcxx="$(needs "$binary" 'GLIBCXX_[0-9.]*')"
+            echo "$preset: $got; needs $glibc; linked at start:"
             cat "$record"
             case "$got" in
               "Spoofiq $VERSION") ;;
               *) echo "::error::$preset prints '$got' instead of 'Spoofiq $VERSION'"; exit 1 ;;
             esac
+            if [ -n "$glibcxx" ]; then
+              echo "::error::$preset still needs $glibcxx: the Linux archives are built on the 22.04 baseline for nothing"
+              exit 1
+            fi
           done
 
       - name: Assemble the archives and checksums.txt
@@ -271,6 +284,19 @@ jobs:
           rm -rf stage out && mkdir -p stage out
           sha="${GITHUB_SHA::7}"
           needs() { objdump -T "$1" | grep -o "$2" | sort -uV | tail -1 || true; }
+          # The distributions whose glibc is at least this new: README-INSTALL.txt names only
+          # those, from the glibc version read from the binary (RHEL 9 has 2.34 and is not among
+          # them while a binary needs 2.35).
+          distros_with_glibc() {
+            local have entry list=""
+            for entry in "Ubuntu 22.04 2.35" "Ubuntu 24.04 2.39" "Debian 12 2.36" "Fedora 37 and newer 2.36" "RHEL 10 2.39"; do
+              have="${entry##* }"
+              if [ "$(printf '%s\n' "$1" "$have" | sort -V | tail -1)" = "$have" ]; then
+                list="$list${list:+, }${entry% *}"
+              fi
+            done
+            echo "$list"
+          }
 
           for preset in gcc-15-release clang-22-libstdcxx-release msvc-release; do
             toolchain="${preset%-release}"
@@ -285,18 +311,20 @@ jobs:
               binary=spoofiq_app
               install -m 755 "dist/$preset/$binary" "stage/$name/$binary"
               glibc="$(needs "stage/$name/$binary" 'GLIBC_[0-9.]*')"
-              glibcxx="$(needs "stage/$name/$binary" 'GLIBCXX_[0-9.]*')"
+              glibc="${glibc#GLIBC_}"
+              distros="$(distros_with_glibc "$glibc")"
               cat > "stage/$name/README-INSTALL.txt" <<EOF
           spoofiq $VERSION for Linux, $toolchain (Release), built by CI from commit $sha
 
           spoofiq_app is the whole program. Started without arguments it opens the graphical
           interface; with --cli it converts from the command line (--help lists the options).
 
-          Runtime libraries (Debian and Ubuntu package names):
-            Linked at start, so needed in every mode:
+          Runtime requirements:
+            glibc $glibc or newer: $distros.
+            The C++ runtime (libstdc++ and libgcc) is linked into the executable: no libstdc++
+            version is needed. 'ldd ./spoofiq_app' lists anything that is missing.
+            Linked at start, so needed in every mode (Debian and Ubuntu package names):
           $(cat "$RUNNER_TEMP/linked-$preset.txt")
-                glibc ${glibc#GLIBC_} or newer, and a libstdc++.so.6 that provides $glibcxx
-                (the one of the GCC it was built with); 'ldd ./spoofiq_app' lists what is missing.
             Needed by the graphical interface only; GLFW loads them when it starts:
                 libGL.so.1          libgl1          the OpenGL context; required
                 libX11.so.6         libx11-6        required
@@ -305,8 +333,12 @@ jobs:
                 libXcursor.so.1     libxcursor1
                 libXi.so.6          libxi6
           GLFW is built for X11 only: a Wayland session runs it through XWayland.
-          This build has only been started in CI, as 'spoofiq_app --version': nobody has
-          run its graphical interface yet (todo/testing-qa.md, QA-1 to QA-3).
+
+          What was tried on this binary, in CI: in plain ubuntu:22.04 and ubuntu:24.04 containers
+          with only the packages above it loaded, printed its version, converted an image with
+          --cli, and the test suite of the same build passed; its window opened on a headless X
+          server with Mesa's software renderer. Nobody has used the interface by hand yet
+          (todo/testing-qa.md, QA-1 to QA-3).
           EOF
               tar --sort=name --owner=0 --group=0 --numeric-owner -C stage -czf "out/$name.tar.gz" "$name"
             else

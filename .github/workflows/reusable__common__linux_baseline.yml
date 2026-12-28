@@ -1,0 +1,303 @@
+# Linux release binaries on an old baseline, and the check that they start where they should
+# (todo/ci-release.md -> REL-8).
+#
+# Why: the org's ci-cpp23 images run Ubuntu 26.04, and a binary linked against their glibc 2.43
+# starts only on a system of that generation. glibc is forward-compatible only, so the Linux release
+# archives are built here instead, in the image of .github/docker/Dockerfile.release-linux-22.04
+# (Ubuntu 22.04: glibc 2.35, GCC 15 and Clang 22), with SPOOFIQ_STATIC_CXX_RUNTIME=ON: the
+# executables carry libstdc++ and libgcc with them and need glibc and the C libraries of the GUI
+# only. The image is built on the runner with `docker build` (nothing is pushed to a registry) and
+# kept in the actions cache under a key made of its Dockerfile.
+#
+# What this proves, in one job:
+#   1. Every binary built for a Linux archive needs no GLIBC_ symbol version above the baseline
+#      (2.35), needs no GLIBCXX_ version at all, and links neither libstdc++ nor libgcc_s.
+#   2. In a plain ubuntu:22.04 container and a plain ubuntu:24.04 container that hold nothing but
+#      the runtime packages (.github/scripts/linux-runtime-packages.sh): ldd finds every library,
+#      `spoofiq_app --version` prints, `--cli` converts the image of tests/fixtures, and
+#      spoofiq_tests passes.
+#   3. In the same two containers, the Release binary opens its window under Xvfb with Mesa's
+#      software renderer and is still drawing 8 s later; the first frames are kept as the
+#      artifact gui-first-frame. Nothing is clicked there (todo/testing-qa.md, QA-1 to QA-3).
+#
+# The release workflow calls this with both toolchains and keeps the binaries for its `package`
+# job, which needs this job: a binary that fails here is not archived. The pull request and push
+# workflows call it with GCC alone, as a check that costs about as long as their slowest build.
+
+name: reusable__common__linux_baseline
+
+on:
+  workflow_call:
+    inputs:
+      toolchains:
+        type: string
+        required: false
+        default: 'gcc-15 clang-22-libstdcxx'
+        description: 'Space-separated toolchains: the presets <toolchain>-release are built and checked'
+      version:
+        type: string
+        required: false
+        default: ''
+        description: 'Written into VERSION before building, so that spoofiq_app --version prints it. Empty: VERSION stays as checked out'
+      upload_artifacts:
+        type: boolean
+        required: false
+        default: false
+        description: 'Upload build/dist/ (the binaries of every toolchain) as the artifact linux-baseline'
+
+permissions:
+  contents: read
+
+jobs:
+  linux-baseline:
+    name: Build and compatibility check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGE: spoofiq-release-linux-22.04
+      TOOLCHAINS: ${{ inputs.toolchains }}
+      VERSION: ${{ inputs.version }}
+      # glibc of Ubuntu 22.04, the oldest system the archives have to start on.
+      GLIBC_BASELINE: '2.35'
+      # The preset of the tests, which the release archives do not carry: the tests run against the
+      # same glibc and the same static runtime as the archives.
+      TESTS_PRESET: gcc-15-debug
+    steps:
+      - uses: actions/checkout@v4
+
+      # The image under a key made of its Dockerfile: a run that did not change the Dockerfile
+      # loads it, one that did builds it. restore with lookup-only only asks whether the key
+      # exists (the plain actions/cache would try to save the image again in its post step).
+      - name: Is the image in the cache?
+        id: image
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/spoofiq-release-linux-22.04.tar.gz
+          key: linux-baseline-22.04-${{ hashFiles('.github/docker/Dockerfile.release-linux-22.04') }}
+          lookup-only: true
+
+      - name: Build the image
+        if: steps.image.outputs.cache-hit != 'true'
+        run: docker build -f .github/docker/Dockerfile.release-linux-22.04 -t "$IMAGE" .github/docker
+
+      - name: Save the image for the next run
+        if: steps.image.outputs.cache-hit != 'true'
+        run: docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/spoofiq-release-linux-22.04.tar.gz"
+
+      # A pull request from a fork may have a read-only token: then nothing is saved and the
+      # image is built again next time, which costs a minute and a half and nothing else.
+      - name: Keep the image in the cache
+        if: steps.image.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/spoofiq-release-linux-22.04.tar.gz
+          key: linux-baseline-22.04-${{ hashFiles('.github/docker/Dockerfile.release-linux-22.04') }}
+
+      - name: Restore the image from the cache
+        if: steps.image.outputs.cache-hit == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/spoofiq-release-linux-22.04.tar.gz
+          key: linux-baseline-22.04-${{ hashFiles('.github/docker/Dockerfile.release-linux-22.04') }}
+
+      - name: Load the image
+        if: steps.image.outputs.cache-hit == 'true'
+        run: docker load -i "$RUNNER_TEMP/spoofiq-release-linux-22.04.tar.gz"
+
+      - name: What the image holds
+        run: |
+          set -euo pipefail
+          docker run --rm "$IMAGE" bash -c '
+            echo "glibc: $(ldd --version | head -1)"
+            echo "GCC: $(g++-15 --version | head -1)"
+            echo "Clang: $(clang++-22 --version | head -1)"
+            echo "CMake: $(cmake --version | head -1); ninja $(ninja --version)"
+            clang++-22 -v -E -x c++ /dev/null 2>&1 | grep "Selected GCC installation" || true' |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The same user as the runner, so that build/ stays theirs.
+      - name: Build in the image
+        run: |
+          set -euo pipefail
+          if [ -n "$VERSION" ]; then echo "$VERSION" > VERSION; fi
+          echo "VERSION: $(cat VERSION)"
+          in_image() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CMAKE_ARGS=-DSPOOFIQ_STATIC_CXX_RUNTIME=ON \
+              -v "$PWD:/work" -w /work "$IMAGE" "$@"
+          }
+          for toolchain in $TOOLCHAINS; do
+            echo "::group::make dist PRESET=$toolchain-release"
+            in_image make dist "PRESET=$toolchain-release"
+            echo "::endgroup::"
+          done
+          echo "::group::make build PRESET=$TESTS_PRESET (spoofiq_tests, and the Debug spoofiq_app)"
+          in_image make build "PRESET=$TESTS_PRESET"
+          echo "::endgroup::"
+          ls -l build/dist/*/spoofiq_app "build/$TESTS_PRESET/spoofiq_app" "build/$TESTS_PRESET/tests/spoofiq_tests"
+
+      # Read from the binaries themselves, before anything is started: the glibc the archives
+      # need is what README-INSTALL.txt tells the user, so a binary above the baseline must not
+      # get further.
+      - name: The binaries need nothing newer than the baseline
+        run: |
+          set -euo pipefail
+          . .github/scripts/linux-runtime-packages.sh
+          binaries=("build/$TESTS_PRESET/spoofiq_app" "build/$TESTS_PRESET/tests/spoofiq_tests")
+          for toolchain in $TOOLCHAINS; do binaries+=("build/dist/$toolchain-release/spoofiq_app"); done
+          highest() { objdump -T "$1" | grep -o "$2" | sort -uV | tail -1 || true; }
+
+          {
+            echo "## Linux binaries on the 22.04 baseline"
+            echo
+            echo "| Binary | glibc needed | GLIBCXX needed | linked at start |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for binary in "${binaries[@]}"; do
+            glibc="$(highest "$binary" 'GLIBC_[0-9][0-9.]*')"
+            glibc="${glibc#GLIBC_}"
+            glibcxx="$(highest "$binary" 'GLIBCXX_[0-9][0-9.]*')"
+            linked="$(linked_libraries "$binary" | tr '\n' ' ')"
+            if [ -z "$glibc" ]; then
+              echo "::error title=No glibc::$binary references no GLIBC_ version; it is not a dynamically linked Linux executable"
+              exit 1
+            fi
+            if [ "$(printf '%s\n' "$GLIBC_BASELINE" "$glibc" | sort -V | tail -1)" != "$GLIBC_BASELINE" ]; then
+              echo "::error title=glibc above the baseline::$binary needs GLIBC_$glibc, the baseline is $GLIBC_BASELINE: it would not start on Ubuntu 22.04"
+              exit 1
+            fi
+            if [ -n "$glibcxx" ] || grep -q -e libstdc++ -e libgcc_s <<< "$linked"; then
+              echo "::error title=C++ runtime is dynamic::$binary needs ${glibcxx:-$(linked_libraries "$binary" | grep -e libstdc++ -e libgcc_s | tr '\n' ' ')}: -static-libstdc++ did not reach its link"
+              exit 1
+            fi
+            for lib in $linked; do
+              if ! package_of "$lib" > /dev/null; then
+                echo "::error title=Unknown library::$binary links $lib at start, which .github/scripts/linux-runtime-packages.sh does not name: add it before releasing"
+                exit 1
+              fi
+            done
+            echo "$binary: glibc $glibc, no GLIBCXX, no libstdc++ / libgcc_s; linked at start: ${linked:-none}"
+            echo "| \`$binary\` | $glibc | none | ${linked:-none} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # The plain images of the two LTS releases: glibc 2.35 and 2.39, nothing of the build image.
+      # The tests and the CLI run as root in them, as in the org's CI containers.
+      - name: Start the binaries in plain ubuntu:22.04 and ubuntu:24.04
+        run: |
+          set -euo pipefail
+          . .github/scripts/linux-runtime-packages.sh
+          for release in 22.04 24.04; do
+            echo "::group::ubuntu:$release"
+            # Every value spelled out: RUNTIME_PACKAGES is a shell variable of this step, not an
+            # exported one, and `docker run -e NAME` without a value takes it from the environment.
+            docker run --rm -e RUNTIME_PACKAGES="$RUNTIME_PACKAGES" -e TOOLCHAINS="$TOOLCHAINS" -e TESTS_PRESET="$TESTS_PRESET" \
+              -e EXPECTED="$(cat VERSION)" -e RELEASE="$release" \
+              -v "$PWD:/work:ro" "ubuntu:$release" bash -e -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends $RUNTIME_PACKAGES
+              echo "glibc: $(ldd --version | head -1)"
+
+              release_binaries=()
+              for toolchain in $TOOLCHAINS; do release_binaries+=("/work/build/dist/$toolchain-release/spoofiq_app"); done
+              debug_app="/work/build/$TESTS_PRESET/spoofiq_app"
+              tests="/work/build/$TESTS_PRESET/tests/spoofiq_tests"
+
+              for binary in "${release_binaries[@]}" "$debug_app" "$tests"; do
+                if ! out="$(ldd "$binary" 2>&1)"; then
+                  echo "::error title=Does not load::$binary does not load on ubuntu:$RELEASE:"; echo "$out"; exit 1
+                fi
+                if grep -q "not found" <<< "$out"; then
+                  echo "::error title=Missing libraries::$binary needs libraries the runtime packages do not provide on ubuntu:$RELEASE:"; echo "$out"; exit 1
+                fi
+                echo "ldd $binary: every library found"
+              done
+
+              for binary in "${release_binaries[@]}" "$debug_app"; do
+                got="$("$binary" --version)"
+                echo "$binary --version: $got"
+                if [ "$got" != "Spoofiq $EXPECTED" ]; then
+                  echo "::error::$binary prints \"$got\" instead of \"Spoofiq $EXPECTED\""; exit 1
+                fi
+              done
+
+              for binary in "${release_binaries[@]}"; do
+                rm -rf /tmp/out /tmp/report.json
+                "$binary" --cli --path-to-folder /work/tests/fixtures --out-dir /tmp/out \
+                  --preset=iphone_16_pro_max --report=/tmp/report.json
+                magic="$(head -c 2 /tmp/out/IMG_0001.jpg | od -An -tx1 | tr -d " \n")"
+                if [ "$magic" != ffd8 ]; then
+                  echo "::error title=No JPEG::$binary --cli exited 0 but /tmp/out/IMG_0001.jpg does not start with the JPEG marker (got \"$magic\")"; exit 1
+                fi
+                if ! grep -q "\"error_count\": 0" /tmp/report.json; then
+                  echo "::error title=Failed input::$binary --cli exited 0 but the report counts errors:"; cat /tmp/report.json; exit 1
+                fi
+                echo "$binary --cli: IMG_0001.jpg is a JPEG of $(stat -c %s /tmp/out/IMG_0001.jpg) bytes, report counts no error"
+              done
+
+              "$tests"
+              '
+            echo "::endgroup::"
+          done
+          echo "ubuntu:22.04 and ubuntu:24.04: every binary loads, prints its version, converts; spoofiq_tests passed in both" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Nobody has used the interface by hand (todo/testing-qa.md, QA-1 to QA-3), so this is
+      # what a runner can say about it: with the runtime packages of README-INSTALL.txt and
+      # nothing else, the Release binary opens its window on a headless X server with Mesa's
+      # software renderer and is still drawing 8 s later. The first frame of each is kept as
+      # the artifact gui-first-frame. Buttons, the batch, closing the window: not covered.
+      - name: The graphical interface opens its window (Xvfb, software rendering)
+        run: |
+          set -euo pipefail
+          . .github/scripts/linux-runtime-packages.sh
+          shots="$RUNNER_TEMP/gui-first-frame"
+          rm -rf "$shots" && mkdir -p "$shots"
+          for release in 22.04 24.04; do
+            echo "::group::ubuntu:$release"
+            docker run --rm -e RUNTIME_PACKAGES="$RUNTIME_PACKAGES" -e TOOLCHAINS="$TOOLCHAINS" \
+              -e EXPECTED="$(cat VERSION)" -e RELEASE="$release" \
+              -v "$PWD:/work:ro" -v "$shots:/shots" "ubuntu:$release" bash -e -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends $RUNTIME_PACKAGES xvfb libgl1-mesa-dri x11-utils x11-apps netpbm
+              Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > /tmp/xvfb.log 2>&1 &
+              for _ in 1 2 3 4 5 6 7 8 9 10; do DISPLAY=:99 xdpyinfo > /dev/null 2>&1 && break; sleep 0.5; done
+              export DISPLAY=:99
+              for toolchain in $TOOLCHAINS; do
+                app="/work/build/dist/$toolchain-release/spoofiq_app"
+                "$app" > /tmp/app.log 2>&1 &
+                pid=$!
+                sleep 8
+                if ! kill -0 "$pid" 2> /dev/null; then
+                  echo "::error title=The interface left::$app on ubuntu:$RELEASE was gone 8 s after it was started:"; cat /tmp/app.log; exit 1
+                fi
+                if ! window="$(xwininfo -root -tree | grep -F "\"spoofiq $EXPECTED\"")"; then
+                  echo "::error title=No window::$app runs on ubuntu:$RELEASE but owns no window titled \"spoofiq $EXPECTED\": GLFW could not open one"; cat /tmp/app.log; xwininfo -root -tree | head; kill "$pid"; exit 1
+                fi
+                echo "$app on ubuntu:$RELEASE: $(echo "$window" | sed "s/^ *//")"
+                xwd -id "$(echo "$window" | awk "{print \$1}")" -out /tmp/shot.xwd
+                xwdtopnm /tmp/shot.xwd | pnmtopng > "/shots/$toolchain-ubuntu-$RELEASE.png"
+                kill "$pid"; wait "$pid" 2> /dev/null || true
+              done
+              '
+            echo "::endgroup::"
+          done
+          echo "The window of every Release binary opened under Xvfb on ubuntu:22.04 and ubuntu:24.04 (first frames: artifact gui-first-frame)" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l "$shots"
+
+      - name: Keep the first frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-first-frame
+          path: ${{ runner.temp }}/gui-first-frame/*.png
+          if-no-files-found: error
+
+      - name: Upload the Linux binaries
+        if: inputs.upload_artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-baseline
+          path: build/dist/
+          if-no-files-found: error

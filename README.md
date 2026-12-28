@@ -101,6 +101,17 @@ cmake --build build/msvc-debug --config Debug
 
 The executable is not code-signed unless the build is configured with `-DSPOOFIQ_CODE_SIGNING=ON` and the certificate "AI-Warevo Code Signing" is in the certificate store.
 
+**Linux release binaries (the ubuntu-22.04 baseline):** the Linux archives of a release are not built in the org's CI images (Ubuntu 26.04, glibc 2.43), because a binary linked there does not start on an older system. They are built in the image of [`.github/docker/Dockerfile.release-linux-22.04`](.github/docker/Dockerfile.release-linux-22.04) — `ubuntu:22.04` (glibc 2.35) with GCC 15 from the `ubuntu-toolchain-r` PPA, Clang 22 from `apt.llvm.org`, CMake 4.5.0 from the Kitware release tarball and the X11/OpenGL development packages — with `-DSPOOFIQ_STATIC_CXX_RUNTIME=ON`, which links libstdc++ and libgcc into `spoofiq_app` (and `spoofiq_tests`). glibc, libGL and the X11 libraries stay dynamic. The same build for a local check:
+
+```bash
+docker build -f .github/docker/Dockerfile.release-linux-22.04 -t spoofiq-release-linux-22.04 .github/docker
+docker run --rm -v "$PWD":/work -w /work spoofiq-release-linux-22.04 \
+  make dist PRESET=gcc-15-release CMAKE_ARGS=-DSPOOFIQ_STATIC_CXX_RUNTIME=ON
+objdump -T build/dist/gcc-15-release/spoofiq_app | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1   # GLIBC_2.35
+```
+
+`SPOOFIQ_STATIC_CXX_RUNTIME` is OFF by default and is for GCC and Clang on Linux only (CMake stops otherwise).
+
 **Tests (Linux):**
 ```bash
 make test PRESET=gcc-15-debug               # ctest --preset
@@ -113,21 +124,28 @@ One `ctest` test (`spoofiq_tests`): 85 test cases, 9041 assertions (Catch2 v3.6.
 
 `.github/workflows/` calls the reusable workflows of `ai-warevo/.github`:
 
-- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, and a coverage report with a floor of 80 % of the lines (82.5 % measured; nothing is deployed)
+- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, a coverage report with a floor of 80 % of the lines (82.5 % measured; nothing is deployed), and the *Linux baseline* check of the release binaries (below) with GCC
 - Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage with the same floor. Not run on `main` yet; its sanitizer jobs and its coverage build passed on a hosted runner in the dry run of the release workflow
-- By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639), on a fork)
+- By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 52044635856](https://github.com/ai-vibeqodez/spoofiq/actions/runs/52044635856), on a fork)
 
 The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
+
+**The Linux baseline check** (`reusable__common__linux_baseline.yml`, the job "Linux baseline"): builds the image of `.github/docker/Dockerfile.release-linux-22.04` on the runner (`docker build`; kept in the actions cache under a key made of the Dockerfile — 1.5 min to build, 1 min to restore), builds the GCC Release binary and the Debug tests in it with `SPOOFIQ_STATIC_CXX_RUNTIME=ON`, and fails unless
+
+- every binary needs no `GLIBC_` symbol version above 2.35 and no `GLIBCXX_` version at all, and links neither `libstdc++` nor `libgcc_s`;
+- in a plain `ubuntu:22.04` container and a plain `ubuntu:24.04` container with only the runtime packages installed (`libopengl0 libglx0 libgl1 libglu1-mesa libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6`; [`.github/scripts/linux-runtime-packages.sh`](.github/scripts/linux-runtime-packages.sh)), `ldd` finds every library, `spoofiq_app --version` prints, `--cli` converts `tests/fixtures/test_input.jpg`, and `spoofiq_tests` passes.
+
+The release workflow runs the same job with both toolchains and takes its Linux archives from it. The job also opens the window of every Release binary under Xvfb with Mesa's software renderer in both containers (the window has to exist and the program still run 8 s later; the first frames are kept as the run's artifact `gui-first-frame`) — nothing is clicked there, and nobody has used the interface by hand (QA-1 to QA-3).
 
 ### Release procedure
 
 1. On `main`, in one commit: rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD` and set `VERSION` to `X.Y.Z`. The workflow stops before building anything while the top section is still `[Unreleased]`, when the heading has no date, or when `VERSION` says another version.
 2. Dispatch **on_wfd__release** on `main` (Actions → on_wfd__release → Run workflow). `dry_run` rehearses: everything runs but the last job, and the archives end up as the workflow artifact `release-archives`. `expected_version` (optional) stops the run before anything is built unless the CHANGELOG says exactly that version.
-3. The workflow reads the version and the release notes from that CHANGELOG section, builds all eight presets (lint and the tests of the Debug presets included), runs the sanitizers, starts the two Linux binaries once for `--version`, and packages exactly three presets: `spoofiq-X.Y.Z-linux-gcc-15.tar.gz`, `spoofiq-X.Y.Z-linux-clang-22-libstdcxx.tar.gz` and `spoofiq-X.Y.Z-windows-msvc.zip`, each with the executable and a `README-INSTALL.txt`, plus `checksums.txt` (SHA-256). No Debug build ships.
+3. The workflow reads the version and the release notes from that CHANGELOG section, builds all eight presets (lint and the tests of the Debug presets included), runs the sanitizers, builds the two Linux binaries on the ubuntu-22.04 baseline with the C++ runtime linked in and tries them in plain `ubuntu:22.04` and `ubuntu:24.04` containers (the Linux baseline check above, with both toolchains), and packages exactly three presets: `spoofiq-X.Y.Z-linux-gcc-15.tar.gz`, `spoofiq-X.Y.Z-linux-clang-22-libstdcxx.tar.gz` and `spoofiq-X.Y.Z-windows-msvc.zip`, each with the executable and a `README-INSTALL.txt`, plus `checksums.txt` (SHA-256). No Debug build ships.
 4. Without `dry_run`, it tags the commit it built as `vX.Y.Z` and opens the GitHub Release with those four files and the notes from the CHANGELOG, and nothing else. Tags and Releases come only from this workflow.
 5. Add a new `## [Unreleased]` section on top for the next cycle.
 
-The Linux archives need glibc 2.43 and a libstdc++ that provides `GLIBCXX_3.4.32` (the CI containers'; see Known limitations), the Windows archive the Visual C++ 2015-2022 Redistributable, and the Windows executable is not code-signed ([todo/ci-release.md](todo/ci-release.md) → REL-2).
+The Linux archives need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 37 and newer, RHEL 10, Ubuntu 24.04; not RHEL 9, which has 2.34) and the C libraries of the GUI; their `README-INSTALL.txt` names both from the binary itself. In CI they loaded, printed their version, converted an image with `--cli` and passed the test suite of the same build in plain `ubuntu:22.04` and `ubuntu:24.04` containers with only the runtime packages; on a physical installation of any distribution nobody has tried them. The Windows archive needs the Visual C++ 2015-2022 Redistributable, and the Windows executable is not code-signed ([todo/ci-release.md](todo/ci-release.md) → REL-2).
 
 ---
 
@@ -347,8 +365,8 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 ## Known limitations
 
 - **No coverage badge and no Pages report**: CI measures coverage on every PR and push and fails under 80 % of the lines (82.5 % measured), but publishes nothing ([todo/docs.md](todo/docs.md) → DOC-6). The weekly sanitizer job has not run on `main` yet (TEST-8), and the last job of the release workflow (tag and GitHub Release) waits for the owner's dispatch (REL-3)
-- **The Linux release binaries need glibc 2.43**: they are built in the org's CI containers, whose glibc is 2.43, and reference `GLIBCXX_3.4.32`, so they start only where both are at least that new (the `ubuntu-26.04` runner is; nothing older was tried) ([todo/ci-release.md](todo/ci-release.md) → REL-8)
-- **The GUI was not run for the current code**: it is built by CI, but the START/CANCEL buttons, the progress bar, closing the window during a batch and the console tab are covered by tests at the API level only (QA-1, QA-3 in [todo/testing-qa.md](todo/testing-qa.md))
+- **The Linux release binaries need glibc 2.35**: they are built on an Ubuntu 22.04 baseline with libstdc++ and libgcc linked in, so they start where glibc is 2.35 or newer — Ubuntu 22.04 and 24.04 (tried in CI, in containers, with only the runtime packages), Debian 12, Fedora 37 and newer and RHEL 10 (by their glibc version; not tried) — and not on RHEL 9, Amazon Linux 2023 or Alpine (glibc 2.34, 2.34, none) ([todo/ci-release.md](todo/ci-release.md) → REL-8)
+- **The GUI was not used for the current code**: CI builds it, and since the ubuntu-22.04 baseline it also opens its window headlessly (Xvfb, Mesa's software renderer, on Ubuntu 22.04 and 24.04; first frames in the workflow artifact `gui-first-frame`), but the START/CANCEL buttons, the progress bar, closing the window during a batch and the console tab are covered by tests at the API level only (QA-1, QA-3 in [todo/testing-qa.md](todo/testing-qa.md))
 - **Nothing was run on Windows by hand**: the MSVC build and the tests pass in CI, but `spoofiq_app.exe --cli`, `--help` and `--version` printing to the console that started them is untested (QA-2)
 - **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned (CODE-4)

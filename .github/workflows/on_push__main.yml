@@ -1,5 +1,5 @@
-# Push to main: the same lint, build matrix and coverage as on a pull request (CI-4; before,
-# nothing built main itself).
+# Push to main: the same lint, build matrix, coverage and Linux baseline check as on a pull
+# request (CI-4; before, nothing built main itself).
 #
 # Coverage and badge deployment stay off until the owner decides where a badge lives
 # (todo/docs.md, DOC-6); turning them on needs contents: write above and true below.
@@ -51,3 +51,12 @@ jobs:
         build/coverage/htmlcov/
       coverage_xml_path: coverage.xml
       coverage_html_path: htmlcov
+
+  # REL-8: see on_pr__main.yml. This run also keeps the actions cache filled with the baseline
+  # image for the pull requests to read: a cache is read by the branch that wrote it and by pull
+  # requests into the default branch, so the image a pull request finds is the one saved here.
+  linux-baseline:
+    name: Linux baseline
+    uses: ./.github/workflows/reusable__common__linux_baseline.yml
+    with:
+      toolchains: 'gcc-15'

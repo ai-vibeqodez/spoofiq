@@ -417,3 +417,26 @@ endif()
 
 # ── Tests (Catch2 v3) ──────────────────────────────────────────────────────────
 aw_setup_tests(OPTION SPOOFIQ_BUILD_TESTS DIRECTORY tests)
+
+# ── Static C++ runtime (the distributed Linux binaries) ────────────────────────
+# The Linux release archives are built on an ubuntu-22.04 baseline (.github/docker/
+# Dockerfile.release-linux-22.04) so that they start on every distribution of that generation
+# or newer, and the libstdc++ of a current compiler is not found on any of them: with this on,
+# the executables carry libstdc++ and libgcc with them and need glibc only. glibc stays dynamic
+# (a statically linked glibc is not supported), and so do libGL and the X11 libraries, which
+# belong to the driver and the display server. spoofiq_tests is included on purpose: the release
+# workflow runs the tests in plain ubuntu:22.04 and ubuntu:24.04 containers, which have no
+# libstdc++ of the build's generation. GCC and Clang on Linux; OFF, the option does nothing.
+option(SPOOFIQ_STATIC_CXX_RUNTIME
+    "Link libstdc++ and libgcc statically into spoofiq_app and spoofiq_tests (GCC and Clang on Linux)" OFF)
+if(SPOOFIQ_STATIC_CXX_RUNTIME)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+        message(FATAL_ERROR "SPOOFIQ_STATIC_CXX_RUNTIME is for GCC and Clang on Linux; this is "
+            "${CMAKE_SYSTEM_NAME} with ${CMAKE_CXX_COMPILER_ID}")
+    endif()
+    foreach(spoofiq_exe IN ITEMS spoofiq_app spoofiq_tests)
+        if(TARGET ${spoofiq_exe})
+            target_link_options(${spoofiq_exe} PRIVATE -static-libstdc++ -static-libgcc)
+        endif()
+    endforeach()
+endif()
