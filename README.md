@@ -13,10 +13,10 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - ✅ Linux, GCC 15 and Clang 22 (with libstdc++ and with libc++), Debug and Release: every target, `spoofiq_app` included, builds from a fresh clone with 0 warnings (warnings are errors)
 - ✅ Tests: 88 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC
 - ✅ Windows MSVC (Visual Studio 2026), Debug and Release: `spoofiq_app.exe` builds with `/W4 /WX`, `spoofiq_tests.exe` passes in Debug
-- ✅ ASan + UBSan and TSan: the test suite runs clean on a hosted runner, in the sanitizer jobs of the release workflow's dry run (nothing reported by either sanitizer)
+- ✅ ASan + UBSan and TSan: the test suite runs clean on a hosted runner, in the sanitizer jobs of the release workflow's dry run and of the first weekly run on `main` ([run 52231056432](https://github.com/ai-warevo/spoofiq/actions/runs/52231056432), 2026-12-28; both sanitizers green, nothing reported)
 - ✅ Release workflow, everything but its last job: the version and the notes come from `CHANGELOG.md`, the three Release archives are built with `checksums.txt`, and the Linux binaries answer `spoofiq_app --version` with the version CI wrote
-- 🚧 `spoofiq_app` has never been **run** for the current code: CI only builds and links it, and no machine that built it has a display. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
-- 🚧 Never run: the weekly sanitizer job on `main` (first run Monday 2026-12-28), the last job of the release workflow (tag and GitHub Release: it waits for the owner's dispatch), and the Windows executable at all
+- 🚧 `spoofiq_app` has never been **used** by hand: CI builds it and, since the ubuntu-22.04 baseline, opens its window headlessly under Xvfb (Mesa's software renderer, on Ubuntu 22.04 and 24.04; the first frames are the workflow artifact `gui-first-frame`), but nobody has clicked through it. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
+- 🚧 Never run: the last job of the release workflow (tag and GitHub Release: it waits for the owner's dispatch), and the Windows executable at all
 
 ---
 
@@ -125,7 +125,7 @@ One `ctest` test (`spoofiq_tests`): 88 test cases, 9107 assertions (Catch2 v3.6.
 `.github/workflows/` calls the reusable workflows of `ai-warevo/.github`:
 
 - Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, a coverage report with a floor of 80 % of the lines (82.5 % measured; nothing is deployed), and the *Linux baseline* check of the release binaries (below) with GCC
-- Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage with the same floor. Not run on `main` yet; its sanitizer jobs and its coverage build passed on a hosted runner in the dry run of the release workflow
+- Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage with the same floor. First run on `main` on 2026-12-28 ([run 52231056432](https://github.com/ai-warevo/spoofiq/actions/runs/52231056432)): both sanitizers and the coverage report green
 - By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 52044635856](https://github.com/ai-vibeqodez/spoofiq/actions/runs/52044635856), on a fork)
 
 The org's Linux CI images carry no OpenGL/X11 headers, so the Linux jobs run `make deps` (apt-get) before `make build`.
@@ -371,7 +371,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 - **No localization until v1.1.0**: the interface is English-only and drawn with ImGui's default font, which has ASCII and Latin-1 glyphs only; any other character — in a preset you type, in a file name — is shown as `?`. The interface's own strings and the built-in presets are ASCII ([todo/i18n.md](todo/i18n.md))
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned ([todo/code-quality.md](todo/code-quality.md) → CODE-4)
 - **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`
-- **CI has not run everything yet**: the weekly sanitizer job has not run on `main` (TEST-8), the last job of the release workflow (tag and GitHub Release) has never run (REL-3), and coverage is measured on every PR and push — it fails under 80 % of the lines, 82.5 % measured — but published nowhere: no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
+- **CI has not run everything yet**: the last job of the release workflow (tag and GitHub Release) has never run (REL-3), and coverage is measured on every PR and push — it fails under 80 % of the lines, 82.5 % measured — but published nowhere: no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
 
 ---
 
