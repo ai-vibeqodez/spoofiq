@@ -3,6 +3,7 @@
 
 #include <aw/spoofiq/core/types.hpp>
 #include <aw/spoofiq/core/events.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/core/metadata.hpp>
 #include <aw/spoofiq/event_bus/batch_event_inbox.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
@@ -23,7 +24,7 @@ public:
     ~BatchSpooferPanel() override;
 
     PanelId id() const override { return PanelId::BatchSpoofer; }
-    std::string name() const override { return "Batch Spoofer"; }
+    std::string name() const override { return core::tr("tab.batch_spoofer"); }
     void render() override;
 
 private:

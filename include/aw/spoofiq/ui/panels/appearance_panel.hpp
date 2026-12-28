@@ -2,6 +2,7 @@
 #define AW_SPOOFIQ_UI_PANELS_APPEARANCE_PANEL_HPP
 
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
 
@@ -14,7 +15,7 @@ public:
     /* `context` owns the settings all panels share; this panel edits them in place. */
     explicit AppearancePanel(AppContext& context);
     PanelId id() const override { return PanelId::Appearance; }
-    std::string name() const override { return "Appearance"; }
+    std::string name() const override { return core::tr("tab.appearance"); }
     void render() override;
 
 private:

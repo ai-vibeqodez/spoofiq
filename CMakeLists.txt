@@ -327,6 +327,7 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         src/ui/ui.cpp
         src/ui/appearance.cpp
         src/ui/error_dialog.cpp
+        src/ui/font_manager.cpp
         src/ui/panels/batch_spoofer_panel.cpp
         src/ui/panels/presets_panel.cpp
         src/ui/panels/console_panel.cpp
@@ -334,6 +335,9 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     HEADERS
         include/aw/spoofiq/ui/ui.hpp
         include/aw/spoofiq/ui/appearance.hpp
+        include/aw/spoofiq/ui/font_manager.hpp
+        include/aw/spoofiq/ui/labels.hpp
+        include/aw/spoofiq/ui/widgets.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui)
 

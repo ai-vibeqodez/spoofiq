@@ -2,6 +2,7 @@
 #define AW_SPOOFIQ_UI_PANELS_PRESETS_PANEL_HPP
 
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
 #include <memory>
@@ -18,7 +19,7 @@ public:
 
     void render() override;
     PanelId id() const override { return PanelId::PresetsDevices; }
-    std::string name() const override { return "Presets & Devices"; }
+    std::string name() const override { return core::tr("tab.presets_devices"); }
 
 private:
     AppContext& context_;
@@ -30,7 +31,9 @@ private:
 
     DevicePreset edited_preset_{};
 
-    void render_preset_list();
+    /* `child_height` is the height of the list: the rest of the window's height beside the
+       editor when there is room for two columns, a fixed height above it when there is not. */
+    void render_preset_list(float child_height);
     void render_preset_editor();
 
     void create_new_preset();

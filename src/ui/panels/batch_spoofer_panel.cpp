@@ -1,15 +1,20 @@
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/error_dialog.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <aw/spoofiq/proc/async_batch_processor.hpp>
 #include <aw/spoofiq/proc/batch_orchestrator.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
+
 #include <imgui.h>
+
 #include <algorithm>
 #include <cstring>
 #include <format>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -100,6 +105,9 @@ void BatchSpooferPanel::apply(const core::FileFinishedEvent& /*event*/) {
     /* Per-file results are in the Console tab; the progress bar is driven by ProgressEvent. */
 }
 
+/* The status line is translated when the event is applied (drain_events() runs on the UI
+   thread, once per frame), so it is in the language of that moment. */
+
 void BatchSpooferPanel::apply(const core::BatchCompletedEvent& event) {
     processing_ = false;
     processed_count_ = total_files_;
@@ -107,11 +115,11 @@ void BatchSpooferPanel::apply(const core::BatchCompletedEvent& event) {
     scanned_folder_.clear(); // the folder now holds the new outputs: count again
 
     if (event.total_errors > 0) {
-        status_message_ = std::format("Batch complete | Success: {} | Errors: {} | {}", event.total_images,
-                                      event.total_errors, event.error_message);
+        status_message_ = core::tr_format("batch.status_complete_errors", event.total_images, event.total_errors,
+                                          event.error_message);
         Logger::info("Batch finished: {} success, {} errors", event.total_images, event.total_errors);
     } else {
-        status_message_ = std::format("Batch complete | Success: {} files", event.total_images);
+        status_message_ = core::tr_format("batch.status_complete", event.total_images);
         Logger::info("Batch finished successfully: {} files", event.total_images);
     }
 }
@@ -124,15 +132,15 @@ void BatchSpooferPanel::apply(const core::BatchCancelledEvent& event) {
                             : 0.0f;
     scanned_folder_.clear();
 
-    status_message_ = std::format("Batch cancelled | {} of {} files processed | Success: {} | Errors: {}",
-                                  event.processed_count, event.total_files, event.success_count, event.error_count);
+    status_message_ = core::tr_format("batch.status_cancelled", event.processed_count, event.total_files,
+                                      event.success_count, event.error_count);
     Logger::warn("Batch cancelled after {} of {} files", event.processed_count, event.total_files);
 }
 
 void BatchSpooferPanel::drain_events() {
     for (auto& event : inbox_->drain()) {
         /* Only the batch this panel started: another one's event, or a late
-           event of a batch that ended, must not reset the display. */
+        event of a batch that ended, must not reset the display. */
         if (batch_id_of(event) != active_batch_id_) {
             continue;
         }
@@ -141,41 +149,45 @@ void BatchSpooferPanel::drain_events() {
 }
 
 void BatchSpooferPanel::render() {
+    using core::tr;
+    using core::tr_format;
+
     drain_events();
     sync_preset_list();
 
     auto& settings = context_.settings();
 
     /* Sliders and text fields change the value on every frame while they are
-       dragged or typed in: save once, when the item is released. */
+    dragged or typed in: save once, when the item is released. */
     const auto save_on_release = [this] {
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             mark_settings_changed();
         }
     };
-    const auto checkbox = [this](const char* label, bool& value) {
-        if (ImGui::Checkbox(label, &value)) {
+    /* Labeled widgets take the visible text and the ImGui ID apart, so neither a longer
+       translation nor a language switch changes which widget is which. */
+    const auto checkbox = [this](const std::string& label, std::string_view id, bool& value) {
+        if (labeled_checkbox(label, id, &value)) {
             mark_settings_changed();
         }
     };
 
-    ImGui::Text("1. Source & Export:");
+    ImGui::TextWrapped("%s", tr("batch.section.source").c_str());
     ImGui::Separator();
 
     /* Input folder */
-    ImGui::Text("Folder:");
-    ImGui::SameLine();
+    ImGui::TextWrapped("%s", tr("batch.folder").c_str());
     char folder_buf[512];
     safe_strncpy(folder_buf, sizeof(folder_buf), input_folder_.c_str());
+    ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::InputText("##input_folder", folder_buf, sizeof(folder_buf))) {
         input_folder_ = folder_buf;
         settings.last_input_directory = input_folder_;
     }
     save_on_release();
-    ImGui::SameLine();
-    ImGui::TextDisabled("(v1.1: file browser)");
+    ImGui::TextDisabled("%s", tr("batch.folder_hint").c_str());
 
-    checkbox("Export to subfolder:", settings.export_to_subfolder);
+    checkbox(tr("batch.export_subfolder"), "batch_export_subfolder", settings.export_to_subfolder);
     if (settings.export_to_subfolder) {
         char subfolder_buf[256];
         safe_strncpy(subfolder_buf, sizeof(subfolder_buf), settings.subfolder_name.c_str());
@@ -185,20 +197,23 @@ void BatchSpooferPanel::render() {
         save_on_release();
     }
 
-    checkbox("Skip existing IMG_XXXX files:", settings.skip_existing_files);
-    checkbox("Auto-detect next index:", settings.auto_detect_index);
+    checkbox(tr("batch.skip_existing"), "batch_skip_existing", settings.skip_existing_files);
+    checkbox(tr("batch.auto_index"), "batch_auto_index", settings.auto_detect_index);
     if (!settings.auto_detect_index) {
-        ImGui::SliderInt("Manual start index:", &settings.manual_start_index, 1, proc::BatchOrchestrator::max_index);
+        labeled_slider_int(tr("batch.manual_start_index"), "batch_manual_start_index", &settings.manual_start_index, 1,
+                           proc::BatchOrchestrator::max_index);
         save_on_release();
     }
 
     ImGui::NewLine();
-    ImGui::Text("2. Quick Spoofing Settings:");
+    ImGui::TextWrapped("%s", tr("batch.section.quick").c_str());
     ImGui::Separator();
 
     /* Device preset selector */
+    wrapped_label(tr("batch.device_preset"));
+    ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::Combo(
-            "Device Preset:", &selected_preset_idx_,
+            "##batch_device_preset", &selected_preset_idx_,
             [](void* data, int idx, const char** out_text) {
                 auto* presets = static_cast<std::vector<std::string>*>(data);
                 if (idx < 0 || idx >= static_cast<int>(presets->size())) return false;
@@ -213,19 +228,21 @@ void BatchSpooferPanel::render() {
     }
 
     ImGui::NewLine();
-    ImGui::Text("3. Execution & Progress:");
+    ImGui::TextWrapped("%s", tr("batch.section.execution").c_str());
     ImGui::Separator();
 
     /* Process batch button */
     if (!processing_) {
-        const std::string btn_label = std::format("START BATCH PROCESSING ({} files)", cached_input_count());
+        const std::string btn_label =
+            stable_label(tr_format("batch.start_button", cached_input_count()), "batch_start_button");
         if (ImGui::Button(btn_label.c_str(), ImVec2(-1.0f, 0.0f))) {
             start_batch_processing();
         }
     } else {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
         ImGui::BeginDisabled(cancel_requested_);
-        const bool cancel_clicked = ImGui::Button("CANCEL", ImVec2(-1.0f, 0.0f));
+        const bool cancel_clicked =
+            ImGui::Button(stable_label(tr("batch.cancel"), "batch_cancel").c_str(), ImVec2(-1.0f, 0.0f));
         ImGui::EndDisabled();
         ImGui::PopStyleColor();
         if (cancel_clicked) {
@@ -234,16 +251,17 @@ void BatchSpooferPanel::render() {
             if (cancel_flag_) {
                 cancel_flag_->store(true);
             }
-            status_message_ = std::format("Cancelling: finishing file {} of {}", processed_count_ + 1, total_files_);
+            status_message_ = tr_format("batch.cancelling", processed_count_ + 1, total_files_);
             Logger::warn("Batch cancelled by user");
         }
     }
 
     if (!processing_ && cached_unsupported_count_ > 0) {
         /* TIFF looks like an image to a user, but the decoder cannot read it: say so instead of
-           processing it into an error. */
-        ImGui::TextWrapped("%d file(s) in the folder are not processed: TIFF cannot be decoded. Supported: %s",
-                           cached_unsupported_count_, proc::BatchOrchestrator::supported_extensions_text().c_str());
+        processing it into an error. */
+        const std::string note = tr_format("batch.unsupported_note", cached_unsupported_count_,
+                                           proc::BatchOrchestrator::supported_extensions_text());
+        ImGui::TextWrapped("%s", note.c_str());
     }
 
     if (processing_ || progress_percent_ > 0.0f) {
@@ -259,36 +277,40 @@ void BatchSpooferPanel::render() {
 }
 
 void BatchSpooferPanel::start_batch_processing() {
+    using core::tr;
+    using core::tr_format;
+
     if (processing_) {
         return;
     }
 
     /* Validation: check input folder */
     if (input_folder_.empty()) {
-        ErrorDialog::show("Input Error", "Please select an input folder");
+        ErrorDialog::show(tr("error.input_title"), tr("error.input_select_folder"));
         return;
     }
 
     const std::filesystem::path input_folder(input_folder_);
     std::error_code ec;
     if (!std::filesystem::exists(input_folder, ec)) {
-        ErrorDialog::show("Input Error", std::format("Input folder does not exist:\n{}", input_folder_));
+        ErrorDialog::show(tr("error.input_title"), tr_format("error.input_folder_missing", input_folder_));
         return;
     }
     if (!std::filesystem::is_directory(input_folder, ec)) {
-        ErrorDialog::show("Input Error", std::format("Input path is not a folder:\n{}", input_folder_));
+        ErrorDialog::show(tr("error.input_title"), tr_format("error.input_not_folder", input_folder_));
         return;
     }
 
     /* Gather input files: sorted, and reported instead of thrown when the folder cannot be read */
     auto input_files = proc::BatchOrchestrator::collect_image_files(input_folder);
     if (!input_files) {
-        ErrorDialog::show("Input Error", input_files.error());
+        /* The message comes from the orchestrator and is English, like the CLI's. */
+        ErrorDialog::show(tr("error.input_title"), input_files.error());
         return;
     }
     if (input_files->empty()) {
-        ErrorDialog::show("Input Error", std::format("No supported image files found in folder.\nSupported: {}",
-                                                     proc::BatchOrchestrator::supported_extensions_text()));
+        ErrorDialog::show(tr("error.input_title"),
+                          tr_format("error.input_no_files", proc::BatchOrchestrator::supported_extensions_text()));
         return;
     }
 
@@ -296,7 +318,7 @@ void BatchSpooferPanel::start_batch_processing() {
     const auto& presets = context_.settings().presets;
     const auto preset = std::ranges::find(presets, context_.settings().selected_preset_id, &DevicePreset::id);
     if (preset == presets.end()) {
-        ErrorDialog::show("Preset Error", "Please select a device preset");
+        ErrorDialog::show(tr("error.preset_title"), tr("error.preset_select"));
         return;
     }
 
@@ -307,8 +329,8 @@ void BatchSpooferPanel::start_batch_processing() {
         std::error_code create_ec;
         std::filesystem::create_directories(output_dir, create_ec);
         if (create_ec) {
-            ErrorDialog::show("Output Error", std::format("Cannot create the output folder:\n{}\n{}",
-                                                          output_dir.string(), create_ec.message()));
+            ErrorDialog::show(tr("error.output_title"),
+                              tr_format("error.output_create_failed", output_dir.string(), create_ec.message()));
             return;
         }
     }
@@ -326,10 +348,10 @@ void BatchSpooferPanel::start_batch_processing() {
     total_files_ = static_cast<int>(input_files->size());
     processed_count_ = 0;
     progress_percent_ = 0.0f;
-    status_message_ = std::format("Processing {} files...", input_files->size());
+    status_message_ = tr_format("batch.processing_status", input_files->size());
 
     /* A fresh token per batch. The request owns its own copy of everything,
-       so the batch never touches this panel or this stack. */
+    so the batch never touches this panel or this stack. */
     cancel_flag_ = std::make_shared<std::atomic<bool>>(false);
     active_batch_id_ = proc::AsyncBatchProcessor::new_batch_id();
 
