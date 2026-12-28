@@ -81,6 +81,8 @@ Rules for working with spoofiq to prevent common mistakes.
 - `README.md`, `docs/ARCHITECTURE.md` — must match the code (see Documentation)
 - `todo/` — The backlog: v1.0.1 exit criteria, one task per line, ticked with the PR number when done
 - `include/aw/spoofiq/<module>/` and `src/<module>/` — one directory per module: `core`, `io`, `proc`, `config`, `cli`, `logging`, `event_bus`, `ui` (with `ui/panels/`) and `overlay` (`overlay_common.cpp`, `overlay_posix.cpp`, `overlay_win32.cpp`)
+- `locales/<code>.json` — The translations (`en`, `de`, `ja`, `ko`, `ru`, `zh-CN`; `en.json` is the reference), embedded into the executable at build time by `cmake/embed_locales.cmake` (the object library `spoofiq_core_i18n`)
+- `include/aw/spoofiq/core/i18n.hpp` — The lookup (`core::tr()`, `core::tr_format()`, the `language` code normalization); `include/aw/spoofiq/ui/font_manager.hpp` — the font atlas built per language; `include/aw/spoofiq/ui/widgets.hpp` and `labels.hpp` — widgets whose visible label and ImGui ID are apart
 - `src/main.cpp` — Entry point: CLI dispatch and GUI initialization
 - `tests/` — Catch2 sources; a new test file is added to `tests/CMakeLists.txt`
 
@@ -115,8 +117,10 @@ Tests are built when `SPOOFIQ_BUILD_TESTS` is ON (the `*-debug`, coverage and sa
 - The CLI (`tests/cli_tests.cpp`): every option, exit codes, the report, a malformed config, odd paths, what a run leaves behind in `--out-dir`
 - Panels: only the `PanelRegistry` (`tests/panel_registry_tests.cpp`)
 - The saved appearance (`tests/appearance_tests.cpp`): theme, accent color and UI scale applied to an ImGui context, which needs no window
+- The localization (`tests/i18n_tests.cpp`): the six embedded locales, the English fallback, every English key in every locale with the same placeholders, every format key filled, and the English locale printable ASCII; the fonts (`tests/font_manager_tests.cpp`): font candidates, glyph ranges covering every translation, atlas rebuilds deferred to the frame boundary; the translated widgets (`tests/ui_i18n_tests.cpp`): stable tab identities across languages
+- The ASCII guard (`tests/ui_ascii_tests.cpp`): a string literal of a UI source (`src/main.cpp`, `src/ui/`, `include/aw/spoofiq/ui/`) with a character outside printable ASCII fails; the locale JSON files are not scanned, the text lives there
 
-GUI behaviour (buttons, progress bar, closing the window during a batch, the look of the first frame) is not covered by tests: run it by hand before calling it working.
+GUI behaviour (buttons, progress bar, closing the window during a batch, the look of the first frame) is not covered by tests: run it by hand before calling it working. The Linux baseline job renders the first frame in every language under Xvfb (artifact `gui-first-frame`) and runs the real-font check; that is not a look at a real display either.
 
 ## Cross-platform gotchas
 
@@ -130,7 +134,21 @@ GUI behaviour (buttons, progress bar, closing the window during a batch, the loo
 
 - **ImGui theme consistency** — Theme should work across platforms
 - **Input handling** — Coordinate systems must be normalized across platforms
-- **Font rendering** — The interface uses ImGui's default font; localization and font loading are v1.1.0
+- **Font rendering** — The interface loads a font for its language (`src/ui/font_manager.cpp`) and falls back to ImGui's default font, which draws ASCII and Latin-1 only, when it finds none; so a UI string literal in C++ stays ASCII (see Localization)
+
+## Localization (i18n)
+
+**Every string the GUI shows goes through `core::tr()` / `core::tr_format()`; the text itself lives in `locales/*.json` only.**
+
+- **A new string is a key in `locales/en.json`, mirrored in every other locale** with the same `{}` placeholders; tests fail on a missing key or a different placeholder set, and the English locale stays printable ASCII (the fallback font draws nothing else)
+- **UI sources stay ASCII:** `tests/ui_ascii_tests.cpp` fails on a string literal with a character outside printable ASCII under `src/ui/`, `include/aw/spoofiq/ui/` and `src/main.cpp`. Never put a translated word, a font name outside ASCII or a dash from another script into a C++ literal; a comment may hold any character
+- **Never use translated text as an ImGui ID.** Pass the visible text and a stable id apart: `ui::stable_label(text, "id")` or the `labeled_*` helpers of `include/aw/spoofiq/ui/widgets.hpp`; otherwise a language switch resets the selected tab and the widget state
+- **Never call `I18n::set_language()` from a panel while rendering.** Call `FontManager::instance().request_language(code)`; the main loop applies it between two frames (`apply_pending()`), so the atlas and the translations switch together and no frame shows the new words in the old glyphs. A panel then publishes nothing: `main.cpp` publishes `LanguageChangeEvent` when the language changed
+- **The language selector shows ASCII labels** (`LanguageInfo::ascii_label()`, "German (de)"), because only the glyphs of the active language are in the font atlas
+- **The locale files are embedded at build time** by `cmake/embed_locales.cmake` as ASCII-escaped string literals (`\xNN` per byte, 128 bytes a literal, at most 16 000 bytes a locale: MSVC's limits), so MSVC needs no BOM for them. A change to a `locales/*.json` file rebuilds the embedded translations. `SPOOFIQ_LOCALE_DIR` replaces the embedded locales in any build; debug builds also read `./locales` from the working directory, release builds do not
+- **Fonts come from the system** (`FontManager::base_font_candidates()` and `language_font_candidates()`, `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` as overrides). No font is bundled (I18N-6 is the decision on that): do not add one without the owner
+- **Test font and label changes with real fonts:** `SPOOFIQ_FONT_PATH=<latin font> SPOOFIQ_CJK_FONT_PATH=<cjk font> spoofiq_tests "[fonts-real]"` rasterizes every translation and is skipped without the two variables; the Linux baseline job runs it with `fonts-dejavu-core` and `fonts-noto-cjk`, which go into its rendering container only
+- **On MSVC the targets of this project compile with `/utf-8`** (`CMakeLists.txt`, "Character set of the sources"; `spoofiq_tests` in `tests/CMakeLists.txt`), so a new target named `spoofiq_*` gets it from the loop there and one named otherwise needs it by hand
 
 ## C++ Header Guards
 - Headers use standard C++ include guards (`#ifndef <GUARD>` / `#define <GUARD>` / `#endif // <GUARD>`) with unique `UPPER_SNAKE_CASE` macro names derived from the project and relative file path (e.g., `PROJECT_MODULE_FILE_HPP`).

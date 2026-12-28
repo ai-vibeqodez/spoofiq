@@ -9,9 +9,9 @@ spoofiq_app (executable)                          src/main.cpp
     │       GLFW/OpenGL host of the GUI, entry point of --help / --version / --cli
     │
     ├── spoofiq_ui (static library, aw::spoofiq::ui)
-    │       src/ui/ui.cpp, src/ui/error_dialog.cpp
+    │       src/ui/ui.cpp, src/ui/error_dialog.cpp, src/ui/font_manager.cpp
     │       src/ui/panels/{batch_spoofer,presets,console,appearance}_panel.cpp
-    │       include/aw/spoofiq/ui/app_context.hpp
+    │       include/aw/spoofiq/ui/app_context.hpp, labels.hpp, widgets.hpp (header-only)
     │
     └── spoofiq_core (static library, aw::spoofiq::core — an aggregate with no sources of its own)
             built from these OBJECT libraries (CMakeLists.txt lists them with their links):
@@ -19,6 +19,8 @@ spoofiq_app (executable)                          src/main.cpp
             │       include/aw/spoofiq/core/types.hpp (PanelId, IPanel, PanelRegistry, OverlayCanvas)
             │       include/aw/spoofiq/core/metadata.hpp (ExifData, VideoMetadata)
             │       include/aw/spoofiq/core/events.hpp (the events)
+            ├── spoofiq_core_i18n                   src/core/i18n.cpp, generated/embedded_locales.cpp
+            │       include/aw/spoofiq/core/i18n.hpp; locales/*.json embedded by cmake/embed_locales.cmake
             ├── spoofiq_core_io_metadata            src/io/metadata_io.cpp
             ├── spoofiq_core_io_image               src/io/image_io.cpp
             ├── spoofiq_core_proc_image             src/proc/image_processor.cpp
@@ -106,6 +108,12 @@ stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 ### Config (`spoofiq_core_config`) — `ConfigManager`
 - `AppSettings` and `DevicePreset` as JSON (nlohmann/json); `load()` never throws and reports what was wrong with the file; `save()` writes through a temporary file
 - Location: `~/.spoofiq/config.json` (Linux), `%APPDATA%\spoofiq\config.json` (Windows)
+- `AppSettings::language` is kept in the canonical spelling of `I18n` (it links `spoofiq_core_i18n`); anything the interface cannot show is saved as `en`
+
+### Localization (`spoofiq_core_i18n`) — `I18n`
+- Key-based lookup with a fallback to English per key and to the key itself (`core::tr()`, `core::tr_format()`); thread-safe (a `std::shared_mutex`), no dependency on the UI
+- The six locales of `locales/*.json` are embedded at build time as ASCII-escaped string literals; `SPOOFIQ_LOCALE_DIR` replaces them, debug builds also read `./locales`
+- `set_language()` is called by `FontManager` only, together with the font atlas
 
 ### CLI (`spoofiq_core_cli`)
 - `cli_parser`: the option table, `parse_cli_args()`, usage/help/version text
@@ -124,12 +132,15 @@ stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 ### UI (`spoofiq_ui`)
 - `UiRoot`: the fullscreen window with the tab bar (Batch Spoofer, Presets & Devices, Appearance, Console); pumps the console panel every frame and renders the error dialog
 - `AppContext`: the one `AppSettings` object every panel shares
-- Panels: `BatchSpooferPanel` (starts batches, drains its inbox, progress, cancel), `PresetsPanel`, `ConsolePanel`, `AppearancePanel`
+- Panels: `BatchSpooferPanel` (starts batches, drains its inbox, progress, cancel), `PresetsPanel`, `ConsolePanel`, `AppearancePanel` (theme, accent color, UI scale and the language selector)
+- Every string the panels show is a key looked up with `core::tr()`; the text lives in `locales/*.json`. `labels.hpp` (`stable_label()`) and `widgets.hpp` (`labeled_*`) keep the ImGui ID of a widget apart from its translated label
+- `FontManager` (in `font_manager.cpp`): the font atlas for the active language, built from fonts found on the system; a language chosen in a panel is requested, not applied, and the main loop applies it between two frames together with the translations
 
 ### Application (`spoofiq_app`) — `main.cpp`
 - Windows only: attaches to the parent console when given arguments, so `--cli`, `--help` and `--version` can print
 - Answers `--help`/`--version` (exit 0), hands `--cli` to `cli::run_cli_main()`
-- Otherwise: GLFW 3.3 core window, ImGui (GLFW + OpenGL3 backends), `EventBusManager::init()`, `TaskExecutor::init()`, one `AppContext`, the panel registry, `UiRoot`, and the main loop
+- Otherwise: GLFW 3.3 core window, ImGui (GLFW + OpenGL3 backends), `EventBusManager::init()`, `TaskExecutor::init()`, one `AppContext`, the font atlas of the saved language (`FontManager::initialize()`), the panel registry, `UiRoot`, the saved appearance, and the main loop
+- Each frame starts with `FontManager::apply_pending()`: a requested language rebuilds the atlas and switches the translations, and `main.cpp` publishes `LanguageChangeEvent` when it did
 - On exit, `TaskExecutor::shutdown(5 s)` before ImGui and GLFW are torn down
 
 ### Overlay (`spoofiq_overlay`)
@@ -153,6 +164,7 @@ UI thread (main)                                    aw::tpl global thread pool
 - **Cancellation** has two signals with the same effect, both honoured between files: the panel's cancel flag (CANCEL button) and `TaskExecutor::stop_token()` (raised by `shutdown()`, so closing the window ends a running batch after its current file).
 - **Shutdown:** `shutdown(timeout)` returns `true` once all spawned tasks have finished, `false` on a timeout (the tasks keep running; `main()` prints a warning).
 - **The CLI is synchronous:** it calls `BatchOrchestrator::process_batch()` on the main thread and uses neither the pool nor the event bus.
+- **The font atlas is built on the UI thread only:** a panel requests a language (`FontManager::request_language()`, guarded by a mutex) and the main loop applies it between two frames (`apply_pending()`), which rebuilds the atlas and switches the translations together. `I18n` is guarded by a `std::shared_mutex`, so `core::tr()` is safe from any thread (nothing outside the UI calls it today)
 
 ## Data Flow
 
@@ -177,6 +189,8 @@ One file: ImageIO::load → apply_exif_orientation → encode_jpeg → MetadataI
 
 - **CMake** with FetchContent for every dependency, all pinned in `CMakeLists.txt`; the CMake helpers come from `ai-warevo/template_cpp` (aw_cmake_modules v0.6.10)
 - **Incremental compilation**: one OBJECT library per module, aggregated into `spoofiq_core`
+- **Embedded locales**: `cmake/embed_locales.cmake` turns every `locales/*.json` into `build/<preset>/generated/embedded_locales.cpp` (one `\xNN` per byte, 128 bytes a string literal), a source of `spoofiq_core_i18n` that is regenerated when a locale file changes
+- **Character set**: on MSVC the targets named `spoofiq_*` compile with `/utf-8` (the sources are UTF-8; the third-party code keeps its flags)
 - **Presets** (`CMakePresets.json`): `gcc-15-debug`, `gcc-15-release`, `clang-22-libcxx-debug`, `clang-22-libcxx-release`, `clang-22-libstdcxx-debug`, `clang-22-libstdcxx-release`, `msvc-debug`, `msvc-release` — the names of the org's CI matrix — plus the generic `dev`, `debug` and `release`; the build directory is `build/<preset>`. `gcc-15-coverage`, `gcc-15-asan` and `gcc-15-tsan` derive from `gcc-15-debug`. Tests are built only where `SPOOFIQ_BUILD_TESTS` is ON: the `*-debug` presets and the coverage and sanitizer presets, not the `*-release` presets
 - **Platform support**: Linux (GCC 15 and Clang 22, with libstdc++ and with libc++) and Windows (MSVC). All eight presets build in CI with 0 warnings, warnings being errors ([run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800) on `main`); the Windows executable has never been run by hand (README, "What is verified, and where"). macOS is not supported in 1.0.x
 

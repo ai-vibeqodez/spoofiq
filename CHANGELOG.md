@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New
 
 ## [Unreleased]
 
+The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](todo/i18n.md)).
+
+### Added
+- Localization of the interface in English, Russian, German, Simplified Chinese, Japanese and Korean: the translations are JSON files under `locales/`, embedded into the executable at build time and looked up by key, with a fallback to English for a missing key. The tabs, panels, dialogs, status lines and Console log lines are translated; the CLI and the log file stay English. Nobody has looked at the translated interface on a real display yet: CI renders its first frame in every language under Xvfb (I18N-4)
+- A language selector in the **Appearance** tab, and a `language` setting in `config.json` (`en`, `ru`, `de`, `zh-CN`, `ja`, `ko`): an alias such as `zh-cn` is brought into that spelling when the file is read, and an unknown value starts as English
+- A font atlas per language: Cyrillic or CJK glyph ranges are loaded only where the language needs them, from fonts found on the system, with `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` as overrides; the atlas and the translations switch together between two frames. No font is bundled (an open decision, I18N-6): without a font of its language the interface falls back to ImGui's default font, which shows `?` for anything outside Latin-1
+- `SPOOFIQ_LOCALE_DIR`: a directory whose `<code>.json` files replace the embedded locales, in any build; debug builds also read `./locales` from the working directory, so a translation can be edited without a rebuild
+- Tests of the localization: every English key in every locale with the same placeholders, every format key filled, the English locale printable ASCII, the `language` setting normalized, glyph ranges that cover every translation, atlas rebuilds deferred to the frame boundary, stable tab identities across languages, and an opt-in real-font check (`spoofiq_tests "[fonts-real]"`) that rasterizes every translation with two font files from the environment
+- CI: the Linux baseline check opens the window once per language under Xvfb, at its first start and from a config file that holds nothing but `language`, and keeps the first frames as the artifact `gui-first-frame`; its rendering container installs `fonts-noto-cjk` and `fonts-dejavu-core` and runs the real-font check with them. The release archives ship no font
+- Build: on MSVC the targets of the project compile with `/utf-8`
+
+### Changed
+- UI strings in C++ are keys (`core::tr("tab.batch")`): the text lives in the locale files only, and the ASCII guard of #15 checks the keys
+- Widgets with translated labels keep a stable ImGui ID whatever the language, so the selected tab and the widget state survive a switch; buttons take the width of their text, labeled controls wrap or stack in a narrow window, and the presets tab goes to one column when two do not fit
+
+## [Unreleased]
+
 ### Added
 - The Linux release binaries are built on an Ubuntu 22.04 baseline and tried where they have to start: `.github/docker/Dockerfile.release-linux-22.04` is built on the CI runner by `reusable__common__linux_baseline.yml`, which builds the Linux archives in it and fails unless every binary needs no glibc above 2.35 and no libstdc++ version, and — in plain `ubuntu:22.04` and `ubuntu:24.04` containers with only the runtime packages — loads, prints its version, converts an image with `--cli`, passes the test suite and opens its window under Xvfb (the first frames are kept as a workflow artifact). Every pull request and push to `main` runs the check with GCC; the release workflow runs it with both toolchains and takes its Linux archives from it
 - A release workflow, `on_wfd__release` (run by hand on `main`): takes the version and these notes from the top section of this file, builds every preset with the tests and the sanitizers, and publishes three archives — `spoofiq-X.Y.Z-linux-gcc-15.tar.gz`, `spoofiq-X.Y.Z-linux-clang-22-libstdcxx.tar.gz` and `spoofiq-X.Y.Z-windows-msvc.zip`, each with the executable and a `README-INSTALL.txt` — plus `checksums.txt` (SHA-256); it then tags `vX.Y.Z` and opens the GitHub Release with those files and the notes. Everything but that last step was rehearsed in a dry run
