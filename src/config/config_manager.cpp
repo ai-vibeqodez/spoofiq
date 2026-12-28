@@ -1,4 +1,5 @@
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <nlohmann/json.hpp>
 #include <cstdlib>
 #include <filesystem>
@@ -6,6 +7,7 @@
 #include <format>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <type_traits>
 #include <utility>
@@ -27,6 +29,14 @@ std::string path_text(const std::filesystem::path& path) noexcept {
     } catch (...) {
         return {};
     }
+}
+
+/* The `language` setting is saved and compared in the canonical spelling of core::I18n
+   ("zh-cn" becomes "zh-CN"); what the application cannot show starts as English. The
+   default object is written when the file is created, so it is normalized like the rest. */
+std::string normalized_language(const std::string_view code) {
+    const std::string normalized = core::I18n::normalize_language_code(code);
+    return core::I18n::is_supported_language(normalized) ? normalized : std::string("en");
 }
 
 /* LensModel the way an iPhone writes it — "<model> back triple camera <focal length>mm f/<f-number>"
@@ -59,6 +69,7 @@ AppSettings default_settings() {
     settings.accent_color[1] = 0.74f;
     settings.accent_color[2] = 0.97f;
     settings.ui_scale = 1.0f;
+    settings.language = "en";
     settings.presets = default_presets();
     return settings;
 }
@@ -154,6 +165,10 @@ void read_settings(const nlohmann::json& j, AppSettings& settings, std::vector<s
     read_field(j, "selected_preset_id", settings.selected_preset_id, problems, nowhere);
     read_field(j, "theme", settings.theme, problems, nowhere);
     read_field(j, "ui_scale", settings.ui_scale, problems, nowhere);
+    /* A string of the right type is not a problem whatever it says (a typo, an alias):
+       the language is only brought into its canonical form or back to English. */
+    read_field(j, "language", settings.language, problems, nowhere);
+    settings.language = normalized_language(settings.language);
 
     const auto color = j.find("accent_color");
     if (color != j.end()) {
@@ -227,6 +242,7 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
         {"theme", s.theme},
         {"accent_color", nlohmann::json::array({s.accent_color[0], s.accent_color[1], s.accent_color[2]})},
         {"ui_scale", s.ui_scale},
+        {"language", normalized_language(s.language)},
         {"presets", s.presets}};
 }
 

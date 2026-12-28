@@ -44,6 +44,11 @@ struct AppSettings {
     std::string theme = "Dark";                    // "Dark", "Light", "Midnight"
     float accent_color[3] = {0.22f, 0.74f, 0.97f}; // RGB 0.0-1.0
     float ui_scale = 1.0f;                         // 0.8-1.5
+    /// Language of the interface: one of the codes of core::I18n ("en", "ru", "de",
+    /// "zh-CN", "ja", "ko"), always in its canonical form. An alias such as "zh-cn" is
+    /// normalized when the file is read; a code the application does not know starts
+    /// as "en".
+    std::string language = "en";
 
     std::vector<DevicePreset> presets; // ConfigManager::load() fills in the built-in presets
 };

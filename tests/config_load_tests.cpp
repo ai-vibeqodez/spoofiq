@@ -242,6 +242,31 @@ TEST_CASE("accent_color has to be an array of three numbers", "[config][load]") 
     }
 }
 
+/* The language of the interface (todo/i18n.md): an alias comes back in the canonical
+   spelling, a code the application does not know is English, and only a value that is not
+   a string at all is a problem. */
+TEST_CASE("The language is read in its canonical spelling and saved back that way", "[config][load][i18n]") {
+    ConfigFile config;
+    config.write(R"({ "language": "zh-cn" })");
+    auto result = config.load();
+    CHECK(result.problems.empty());
+    CHECK(result.settings.language == "zh-CN");
+    REQUIRE(ConfigManager::save(result.settings));
+    CHECK(aw::spoofiq::tests::support::read_json(config.path())["language"] == "zh-CN");
+
+    config.write(R"({ "language": "klingon" })");
+    result = config.load();
+    CHECK(result.problems.empty());
+    CHECK(result.note.empty());
+    CHECK(result.settings.language == "en");
+
+    config.write(R"({ "language": 7 })");
+    result = config.load();
+    REQUIRE(result.problems.size() == 1);
+    CHECK(mentions(result.problems, "language: expected a string, found an integer"));
+    CHECK(result.settings.language == "en");
+}
+
 TEST_CASE("from_json never throws on malformed input", "[config][load]") {
     using nlohmann::json;
 

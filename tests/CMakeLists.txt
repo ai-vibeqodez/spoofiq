@@ -71,3 +71,15 @@ target_link_libraries(spoofiq_tests PRIVATE spoofiq_ui)
 # the test reads the string literals of the UI sources under SPOOFIQ_SOURCE_DIR and the built-in
 # presets, and fails on a character outside printable ASCII. Needs nothing but spoofiq_core.
 target_sources(spoofiq_tests PRIVATE ui_ascii_tests.cpp)
+
+# ── Localization tests (todo/i18n.md): tests/i18n_tests.cpp reads the embedded locales through the
+# I18n core: the six languages, the English fallback, every English key in every locale with the
+# same placeholders, every format key filled, and the English locale printable ASCII.
+target_sources(spoofiq_tests PRIVATE i18n_tests.cpp)
+
+# The tests are sources of this project too: on MSVC they read and write UTF-8 like every
+# other target of it (CMakeLists.txt, "Character set of the sources"); tests/cli_tests.cpp and
+# tests/font_manager_tests.cpp hold non-ASCII text.
+if(MSVC)
+    target_compile_options(spoofiq_tests PRIVATE /utf-8)
+endif()
