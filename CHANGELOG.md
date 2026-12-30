@@ -24,6 +24,7 @@ The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](
 ### Changed
 - UI strings in C++ are keys (`core::tr("tab.batch")`): the text lives in the locale files only, and the ASCII guard of #15 checks the keys
 - Widgets with translated labels keep a stable ImGui ID whatever the language, so the selected tab and the widget state survive a switch; buttons take the width of their text, labeled controls wrap or stack in a narrow window, and the presets tab goes to one column when two do not fit
+- CI: the test suite runs under ASan + UBSan and under TSan on every pull request and push to `main`, as in the weekly run, and the batch tests twenty more times per sanitizer; a new test floods one event inbox from six concurrent batches while the consumer drains (#18, [todo/code-quality.md](todo/code-quality.md) → CODE-28)
 
 ## [Unreleased]
 

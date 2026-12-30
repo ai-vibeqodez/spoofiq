@@ -108,6 +108,21 @@ make tsan                                # gcc-15-tsan
 make coverage                            # gcc-15-coverage -> build/coverage/
 ```
 
+**A machine without GL/X11** (no development packages, no display) builds only the headless targets, with stand-ins for what is missing: a stub `FindOpenGL.cmake` on `CMAKE_MODULE_PATH`, a stub source directory as `FETCHCONTENT_SOURCE_DIR_GLFW`, and GLFW 3.4's real headers as `GLFW_REAL_HEADERS`; `-DGLFW_INCLUDE_NONE` keeps the ImGui backend from including `<GL/gl.h>`. For `gcc-15-debug` that is `-DCMAKE_CXX_FLAGS=-DGLFW_INCLUDE_NONE` (the preset leaves the variable empty). **Never replace the flags of a preset that sets `CMAKE_CXX_FLAGS`** (`gcc-15-tsan`, `gcc-15-asan`, `gcc-15-coverage`): a `-D` on the command line replaces the preset's value, so the define is added to the preset's own flags, spelled as in `CMakePresets.json`, and on every configure of that tree — `cmake --preset` applies the preset's cache variables again, and `make build`, `make configure`, `make asan` and `make tsan` run one:
+
+```bash
+STANDINS="-DCMAKE_MODULE_PATH=<glstub> -DFETCHCONTENT_SOURCE_DIR_GLFW=<glfwstub> -DGLFW_REAL_HEADERS=<glfw-3.4>/include"
+TSAN="-DCMAKE_CXX_FLAGS=-O1 -g -fno-omit-frame-pointer -fsanitize=thread -DGLFW_INCLUDE_NONE"
+ASAN="-DCMAKE_CXX_FLAGS=-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -DGLFW_INCLUDE_NONE"
+cmake --preset gcc-15-tsan $STANDINS "$TSAN"
+cmake --build build/gcc-15-tsan --parallel --target spoofiq_core spoofiq_ui spoofiq_overlay spoofiq_tests
+setarch "$(uname -m)" -R ctest --preset gcc-15-tsan --output-on-failure     # what make tsan runs
+# gcc-15-asan: the same with "$ASAN". Through the Makefile the quotes nest:
+CMAKE_ARGS='-DCMAKE_CXX_FLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=thread -DGLFW_INCLUDE_NONE"' make build PRESET=gcc-15-tsan
+```
+
+A build that only links the sanitizer runtime (`CMAKE_EXE_LINKER_FLAGS` keeps `-fsanitize=...`) reports races that do not exist, because every ordering by an atomic is invisible to it ([todo/code-quality.md](todo/code-quality.md) → CODE-28); a coverage build without `--coverage` measures nothing. `grep CMAKE_CXX_FLAGS: build/<preset>/CMakeCache.txt` says what a tree was configured with, and a sanitizer report whose stacks end after three frames is the sign of the one without the instrumentation.
+
 Tests are built when `SPOOFIQ_BUILD_TESTS` is ON (the `*-debug`, coverage and sanitizer presets, `msvc-debug` included) and need no window. They cover:
 - Configuration: `AppSettings`/`DevicePreset` JSON, loading (a malformed file never throws), atomic saving, the shared `AppContext`
 - The EXIF writer and the JPEG metadata reader (`tests/metadata_io_tests.cpp`), checked with a test-only TIFF parser
