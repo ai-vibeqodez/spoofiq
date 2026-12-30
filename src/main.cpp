@@ -29,6 +29,7 @@
 #include <aw/spoofiq/ui/ui.hpp>
 #include <aw/spoofiq/ui/app_context.hpp>
 #include <aw/spoofiq/ui/appearance.hpp>
+#include <aw/spoofiq/ui/font_manager.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
@@ -36,6 +37,7 @@
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/event_bus/event_bus_manager.hpp>
 #include <aw/spoofiq/core/events.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/proc/task_executor.hpp>
 
 namespace {
@@ -234,6 +236,16 @@ int main(int argc, char* argv[]) {
 
     /* Load application settings: one object, shared by every panel */
     aw::spoofiq::ui::AppContext app_context;
+
+    /* The interface starts in the saved language: the font atlas is built for that language
+       alone (Cyrillic or CJK glyphs are loaded only where they are needed) and its
+       translations are switched on with it, before any panel draws. */
+    auto& font_manager = aw::spoofiq::ui::FontManager::instance();
+    font_manager.set_texture_reset_callback([] { ImGui_ImplOpenGL3_DestroyFontsTexture(); });
+    if (!font_manager.initialize(app_context.settings().language)) {
+        std::cerr << "Warning: the font atlas of the interface could not be built\n";
+    }
+
     const std::string theme_name = app_context.settings().theme;
     bool dark_mode = true; // Default to dark
     if (theme_name == "Light") {
@@ -284,6 +296,17 @@ int main(int argc, char* argv[]) {
             show_style_editor = !show_style_editor;
         }
 #endif
+
+        /* A language chosen in the Appearance tab is applied here, between two frames: the
+           atlas is rebuilt and the translations are switched together, so no frame shows
+           the new words in the old glyphs. */
+        const std::string previous_language = aw::spoofiq::core::I18n::instance().language();
+        if (font_manager.apply_pending()) {
+            const std::string language = aw::spoofiq::core::I18n::instance().language();
+            if (language != previous_language) {
+                event_bus->publish(aw::spoofiq::core::LanguageChangeEvent{language});
+            }
+        }
 
         /* Start ImGui frame */
         ImGui_ImplOpenGL3_NewFrame();

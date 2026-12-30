@@ -26,17 +26,49 @@ TEST_CASE("AppSettings JSON serialization", "[config]") {
     settings.export_to_subfolder = true;
     settings.subfolder_name = "out";
     settings.manual_start_index = 42;
+    settings.language = "de";
     settings.presets = {{"id1", "Name1", "Make1", "Model1", "OS1", "Lens1", 1.0f, 2.0f, 3.0f, 50, 37.0, -122.0}};
 
     json j = settings;
     REQUIRE(j["manual_start_index"] == 42);
     REQUIRE(j["export_to_subfolder"] == true);
+    REQUIRE(j["language"] == "de");
     REQUIRE(j["presets"].size() == 1);
 
     AppSettings loaded = j.get<AppSettings>();
     REQUIRE(loaded.manual_start_index == 42);
     REQUIRE(loaded.subfolder_name == "out");
+    REQUIRE(loaded.language == "de");
     REQUIRE(loaded.presets[0].id == "id1");
+}
+
+/* The language of the interface is stored in the canonical spelling of the six embedded
+   locales; anything else is English. */
+TEST_CASE("AppSettings normalizes language codes", "[config][i18n]") {
+    json j = json::object();
+    j["language"] = "zh-cn";
+    REQUIRE(j.get<AppSettings>().language == "zh-CN");
+
+    j["language"] = "KO";
+    REQUIRE(j.get<AppSettings>().language == "ko");
+
+    j["language"] = "not-a-language";
+    REQUIRE(j.get<AppSettings>().language == "en");
+
+    j["language"] = "";
+    REQUIRE(j.get<AppSettings>().language == "en");
+
+    j.erase("language");
+    REQUIRE(j.get<AppSettings>().language == "en");
+
+    /* Whatever an AppSettings object holds, the file only ever gets a language the
+       interface can show. */
+    AppSettings settings;
+    settings.language = "ja_jp"; // not one of the embedded locales
+    const json written = settings;
+    CHECK(written["language"] == "en");
+    settings.language = "RU";
+    CHECK(json(settings)["language"] == "ru");
 }
 
 TEST_CASE("ConfigManager::get_config_path returns valid", "[config]") {

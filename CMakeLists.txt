@@ -236,12 +236,37 @@ aw_add_library(TARGET spoofiq_core_task_executor TYPE OBJECT
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS spoofiq_core_types spoofiq_core_logging aw::tpl)
 
+# ── Modular spoofiq_core: I18n (the locales of locales/*.json, embedded) ──────
+# cmake/embed_locales.cmake turns every locales/<code>.json into ASCII-escaped string
+# literals (one byte, one \xNN), so the translation unit compiles to the same bytes with
+# every compiler and MSVC needs no BOM or /utf-8 for it. The generated file is a source of
+# the object library, so it is regenerated before anything compiles it.
+file(GLOB SPOOFIQ_LOCALE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/locales/*.json")
+list(SORT SPOOFIQ_LOCALE_FILES)
+set(SPOOFIQ_EMBEDDED_LOCALES_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_locales.cpp")
+add_custom_command(
+    OUTPUT "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+        "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/locales"
+        "-DOUTPUT_FILE=${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_locales.cmake"
+    DEPENDS ${SPOOFIQ_LOCALE_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_locales.cmake"
+    COMMENT "Embedding the locale files"
+    VERBATIM)
+
+aw_add_library(TARGET spoofiq_core_i18n TYPE OBJECT
+    SOURCES
+        src/core/i18n.cpp
+        "${SPOOFIQ_EMBEDDED_LOCALES_CPP}"
+    PUBLIC_INCLUDE_DIRS include
+    PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
+
 # ── Modular spoofiq_core: Config Manager (Alpha 2) ───────────────────────────
 aw_add_library(TARGET spoofiq_core_config TYPE OBJECT
     SOURCES
         src/config/config_manager.cpp
     PUBLIC_INCLUDE_DIRS include
-    PUBLIC_LINKS spoofiq_core_types nlohmann_json::nlohmann_json)
+    PUBLIC_LINKS spoofiq_core_types spoofiq_core_i18n nlohmann_json::nlohmann_json)
 
 # ── Modular spoofiq_core: CLI Parser and Runner ──────────────────────────────
 aw_add_library(TARGET spoofiq_core_cli TYPE OBJECT
@@ -289,6 +314,7 @@ aw_add_library(TARGET spoofiq_core TYPE STATIC ALIAS aw::spoofiq::core
         spoofiq_core_async_batch_processor
         spoofiq_core_task_executor
         spoofiq_core_config
+        spoofiq_core_i18n
         spoofiq_core_cli
         spoofiq_core_logging
         spoofiq_core_event_bus
@@ -301,6 +327,7 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         src/ui/ui.cpp
         src/ui/appearance.cpp
         src/ui/error_dialog.cpp
+        src/ui/font_manager.cpp
         src/ui/panels/batch_spoofer_panel.cpp
         src/ui/panels/presets_panel.cpp
         src/ui/panels/console_panel.cpp
@@ -308,6 +335,9 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     HEADERS
         include/aw/spoofiq/ui/ui.hpp
         include/aw/spoofiq/ui/appearance.hpp
+        include/aw/spoofiq/ui/font_manager.hpp
+        include/aw/spoofiq/ui/labels.hpp
+        include/aw/spoofiq/ui/widgets.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui)
 
@@ -411,6 +441,24 @@ if(SPOOFIQ_WARNINGS_AS_ERRORS)
         get_target_property(spoofiq_target_type ${spoofiq_target} TYPE)
         if(spoofiq_target MATCHES "^spoofiq_" AND NOT spoofiq_target_type STREQUAL "INTERFACE_LIBRARY")
             aw_configure_compiler(TARGET ${spoofiq_target} STRICT_WARNINGS)
+        endif()
+    endforeach()
+endif()
+
+# ── Character set of the sources (MSVC) ───────────────────────────────────────
+# MSVC reads a source file in the code page of the machine unless told otherwise, and on a
+# machine whose code page is not UTF-8 a non-ASCII byte becomes another character or warning
+# C4819, an error under /WX. Every source here is UTF-8, so the targets of this project read
+# and write UTF-8: a path or a text that ends up in a C++ file is the bytes its author wrote.
+# Same targets as the warnings above, and for the same reason the third-party code compiled
+# here keeps its own flags. The embedded locales are ASCII-escaped (cmake/embed_locales.cmake)
+# and would need nothing on their own. spoofiq_tests follows in tests/CMakeLists.txt.
+if(MSVC)
+    get_property(spoofiq_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(spoofiq_target IN LISTS spoofiq_targets)
+        get_target_property(spoofiq_target_type ${spoofiq_target} TYPE)
+        if(spoofiq_target MATCHES "^spoofiq_" AND NOT spoofiq_target_type STREQUAL "INTERFACE_LIBRARY")
+            target_compile_options(${spoofiq_target} PRIVATE /utf-8)
         endif()
     endforeach()
 endif()

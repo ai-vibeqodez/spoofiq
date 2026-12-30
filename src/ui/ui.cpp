@@ -1,17 +1,25 @@
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/labels.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/core/types.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
 #include <aw/spoofiq/ui/error_dialog.hpp>
-#include <format>
 
 #include <imgui.h>
 
 namespace aw::spoofiq {
 
+/* The tabs are looked up by ID, never by their translated name. The tab labels carry a
+   stable "###id" (ui::stable_label) so that the selected tab survives a language switch:
+   ImGui derives a tab's identity from its label. */
+
 UiRoot::UiRoot(PanelRegistry& registry)
     : registry_(registry) {}
 
 void UiRoot::render() {
+    using core::tr;
+    using core::tr_format;
+
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
@@ -34,48 +42,48 @@ void UiRoot::render() {
         ImGui::PushFont(ImGui::GetFont());
         ImGui::Text("spoofiq");
         ImGui::SameLine();
-        /* ASCII only: the default font (ProggyClean) has no glyph for an em dash and draws '?'
-           for it (tests/ui_ascii_tests.cpp). */
+        /* ASCII only: without a font of its own the interface falls back to ImGui's default
+           font (ProggyClean), which has no glyph for an em dash and draws '?' for it. */
         ImGui::TextDisabled("-");
         ImGui::SameLine();
-        ImGui::TextDisabled("Batch Media Metadata Spoofer");
+        ImGui::TextDisabled("%s", tr("app.subtitle").c_str());
         ImGui::PopFont();
 
         ImGui::Separator();
         ImGui::Spacing();
 
         if (ImGui::BeginTabBar("MainTabs", ImGuiTabBarFlags_None)) {
-            if (ImGui::BeginTabItem("Batch Spoofer")) {
-                for (const auto& panel : registry_.panels()) {
-                    if (panel->name() == "Batch Spoofer") {
-                        panel->render();
-                        break;
-                    }
+            const std::string batch_tab = ui::stable_label(tr("tab.batch_spoofer"), "tab_batch_spoofer");
+            if (ImGui::BeginTabItem(batch_tab.c_str())) {
+                if (auto panel = registry_.get_panel(PanelId::BatchSpoofer)) {
+                    panel->render();
                 }
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Presets & Devices")) {
+            const std::string presets_tab = ui::stable_label(tr("tab.presets_devices"), "tab_presets_devices");
+            if (ImGui::BeginTabItem(presets_tab.c_str())) {
                 if (auto presets_panel = registry_.get_panel(PanelId::PresetsDevices)) {
                     presets_panel->render();
                 } else {
-                    ImGui::TextWrapped("Presets & Devices panel not registered.");
+                    ImGui::TextWrapped("%s", tr("panel.presets.not_registered").c_str());
                 }
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Appearance")) {
+            const std::string appearance_tab = ui::stable_label(tr("tab.appearance"), "tab_appearance");
+            if (ImGui::BeginTabItem(appearance_tab.c_str())) {
                 if (auto appearance_panel = registry_.get_panel(PanelId::Appearance)) {
                     appearance_panel->render();
                 } else {
-                    ImGui::TextWrapped("Appearance panel not registered.");
+                    ImGui::TextWrapped("%s", tr("panel.appearance.not_registered").c_str());
                 }
                 ImGui::EndTabItem();
             }
 
             /* Pump the console before its tab is drawn: events arrive on pool threads and are
-               only turned into log lines here, so the unread count is current even when the tab
-               is not the active one. */
+                only turned into log lines here, so the unread count is current even when the tab
+                is not the active one. */
             ui::ConsolePanel* console = nullptr;
             if (auto console_panel = registry_.get_panel(PanelId::Console)) {
                 console = dynamic_cast<ui::ConsolePanel*>(console_panel.get());
@@ -84,8 +92,10 @@ void UiRoot::render() {
                 }
             }
 
-            int console_unread = console ? console->get_unread_count() : 0;
-            std::string console_label = console_unread > 0 ? std::format("Console ({})", console_unread) : "Console";
+            const int console_unread = console ? console->get_unread_count() : 0;
+            const std::string console_text =
+                console_unread > 0 ? tr_format("tab.console_unread", console_unread) : tr("tab.console");
+            const std::string console_label = ui::stable_label(console_text, "tab_console");
 
             if (ImGui::BeginTabItem(console_label.c_str())) {
                 if (auto console_panel = registry_.get_panel(PanelId::Console)) {
@@ -94,7 +104,7 @@ void UiRoot::render() {
                     }
                     console_panel->render();
                 } else {
-                    ImGui::TextWrapped("Console panel not registered.");
+                    ImGui::TextWrapped("%s", tr("panel.console.not_registered").c_str());
                 }
                 ImGui::EndTabItem();
             }

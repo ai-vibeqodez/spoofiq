@@ -3,6 +3,7 @@
 
 #include <aw/spoofiq/core/types.hpp>
 #include <aw/spoofiq/core/events.hpp>
+#include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/event_bus/batch_event_inbox.hpp>
 #include <aw/tobus/tobus.hpp>
 #include <imgui.h>
@@ -24,7 +25,7 @@ public:
     ~ConsolePanel() override;
     void render() override;
     PanelId id() const override;
-    std::string name() const override { return "Console"; }
+    std::string name() const override { return core::tr("tab.console"); }
 
     /// Moves the batch events that arrived since the last call into the log
     /// buffer. Call it once per frame on the UI thread, whether or not the tab

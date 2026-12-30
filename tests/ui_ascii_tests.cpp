@@ -1,9 +1,14 @@
-/* CODE-27: the interface draws with ImGui's default font (ProggyClean), which has glyphs for
-   ASCII and Latin-1 only and shows '?' for everything else — the em dash of the title over the
-   tabs read "spoofiq ?". The interface therefore shows ASCII only. This guard reads the UI
-   sources when the tests run: a string literal with a character outside printable ASCII fails
-   here with its file and line (a comment may hold any character). The built-in presets are
-   checked as data: the Presets tab shows them, and the batch writes them into EXIF. */
+/* CODE-27: the interface used to draw with ImGui's default font (ProggyClean) only, which has
+   glyphs for ASCII and Latin-1 and shows '?' for everything else — the em dash of the title over
+   the tabs read "spoofiq ?". Since the localization (v1.1.0) the interface loads a font for its
+   language (src/ui/font_manager.cpp), but a machine may have none of the fonts it looks for and
+   get the default font again, and the other languages are only drawn with their own font. So the
+   rule for the C++ sources of the interface is unchanged, ASCII only; the text comes from
+   the JSON files of locales/ through core::tr(). This guard reads the UI sources when the tests run: a
+   string literal with a character outside printable ASCII fails here with its file and line (a
+   comment may hold any character). The built-in presets are checked as data: the Presets tab
+   shows them, and the batch writes them into EXIF. The English locale is checked as data in
+   tests/i18n_tests.cpp, the glyphs of the other locales in tests/font_manager_tests.cpp. */
 
 #include <aw/spoofiq/config/config_manager.hpp>
 

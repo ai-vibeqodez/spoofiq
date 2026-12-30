@@ -8,12 +8,13 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 **Platforms**: Windows and Linux. macOS is not supported in 1.0.x (no preset, no CI job, never run there).
 
-**What is verified, and where** (state of 2026-12-26: the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), its first run on `main`, [run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800), and the `dry_run` of the release workflow from [PR #13](https://github.com/ai-warevo/spoofiq/pull/13), [run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639) on `ubuntu-26.04` containers and runners and `windows-latest`; the tests since 2026-12-27, with the ASCII guard: the CI of [PR #15](https://github.com/ai-warevo/spoofiq/pull/15), [run 52066144739](https://github.com/ai-warevo/spoofiq/actions/runs/52066144739)):
+**What is verified, and where** (state of 2026-12-26: the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), its first run on `main`, [run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800), and the `dry_run` of the release workflow from [PR #13](https://github.com/ai-warevo/spoofiq/pull/13), [run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639) on `ubuntu-26.04` containers and runners and `windows-latest`; the tests since 2026-12-27, with the ASCII guard: the CI of [PR #15](https://github.com/ai-warevo/spoofiq/pull/15), [run 52066144739](https://github.com/ai-warevo/spoofiq/actions/runs/52066144739); the localization since 2026-12-28: the CI of [PR #16](https://github.com/ai-warevo/spoofiq/pull/16), [run 52296656712](https://github.com/ai-warevo/spoofiq/actions/runs/52296656712)):
 
 - ✅ Linux, GCC 15 and Clang 22 (with libstdc++ and with libc++), Debug and Release: every target, `spoofiq_app` included, builds from a fresh clone with 0 warnings (warnings are errors)
-- ✅ Tests: 88 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC
+- ✅ Tests: 110 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC (the real-font check is skipped there without its two variables; the Linux baseline job runs it)
 - ✅ Windows MSVC (Visual Studio 2026), Debug and Release: `spoofiq_app.exe` builds with `/W4 /WX`, `spoofiq_tests.exe` passes in Debug
 - ✅ ASan + UBSan and TSan: the test suite runs clean on a hosted runner, in the sanitizer jobs of the release workflow's dry run and of the first weekly run on `main` ([run 52231056432](https://github.com/ai-warevo/spoofiq/actions/runs/52231056432), 2026-12-28; both sanitizers green, nothing reported)
+- ✅ Localization (PR #16): the six languages are embedded and complete (every English key in every locale, the placeholders equal, the English locale ASCII), the window opens in each of them under Xvfb on Ubuntu 22.04 and 24.04 (frames in the artifact `gui-first-frame` of the run above), and every translation rasterizes with the DejaVu Sans and Noto Sans CJK of those containers (`spoofiq_tests "[fonts-real]"`). Coverage 83.3 % of the lines. Sanitizers, locally and headless only: ASan + UBSan clean in three runs; TSan clean in one of three runs of the batch tests, and what it reports in the others is in the batch pipeline, on `main` as well ([todo/code-quality.md](todo/code-quality.md) → CODE-28)
 - ✅ Release workflow, everything but its last job: the version and the notes come from `CHANGELOG.md`, the three Release archives are built with `checksums.txt`, and the Linux binaries answer `spoofiq_app --version` with the version CI wrote
 - 🚧 `spoofiq_app` has never been **used** by hand: CI builds it and, since the ubuntu-22.04 baseline, opens its window headlessly under Xvfb (Mesa's software renderer, on Ubuntu 22.04 and 24.04; the first frames are the workflow artifact `gui-first-frame`), but nobody has clicked through it. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
 - 🚧 Never run: the last job of the release workflow (tag and GitHub Release: it waits for the owner's dispatch), and the Windows executable at all
@@ -32,7 +33,8 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **CLI mode**: for scripts and automation, with exit codes and a JSON report
 - **Input validation**: folder existence, preset selection, file format checks
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
-- 88 passing test cases (Catch2 v3.6.0)
+- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language
+- 110 passing test cases (Catch2 v3.6.0; the real-font check is skipped unless two font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
 - Video processing (MP4/MOV metadata injection)
@@ -48,10 +50,10 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 1. **Batch Spoofer**: choose the input folder and a device preset, start the batch, follow per-file progress, cancel
 2. **Presets & Devices**: manage camera/phone metadata profiles
-3. **Appearance**: theme, accent color, UI scale
+3. **Appearance**: theme, accent color, UI scale, language
 4. **Console**: real-time log viewer with filtering and search
 
-Press **ESC** to quit. A batch that is running when the window is closed stops after the file it is writing. In debug builds, **F12** toggles the ImGui style editor.
+The language of the interface is English, Russian, German, Simplified Chinese, Japanese or Korean (v1.1.0 work; see [Localization](#development)). Press **ESC** to quit. A batch that is running when the window is closed stops after the file it is writing. In debug builds, **F12** toggles the ImGui style editor.
 
 ---
 
@@ -124,7 +126,7 @@ One `ctest` test (`spoofiq_tests`): 88 test cases, 9107 assertions (Catch2 v3.6.
 
 `.github/workflows/` calls the reusable workflows of `ai-warevo/.github`:
 
-- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, a coverage report with a floor of 80 % of the lines (82.5 % measured; nothing is deployed), and the *Linux baseline* check of the release binaries (below) with GCC
+- Every pull request to `main` and every push to `main` (`on_pr__main.yml`, `on_push__main.yml`): `make lint` (clang-format 22, the tree is formatted with it), the eight presets of the table above built in the org's `ubuntu-26.04` containers and on `windows-latest` — `spoofiq_app` included — with the tests of the Debug presets, a coverage report with a floor of 80 % of the lines (83.3 % measured with the localization, 82.5 % before; nothing is deployed), and the *Linux baseline* check of the release binaries (below) with GCC
 - Every Monday 00:00 UTC and by hand (`on_schedule__weekly_deep.yml`): the tests under ASan + UBSan and under TSan, and coverage with the same floor. First run on `main` on 2026-12-28 ([run 52231056432](https://github.com/ai-warevo/spoofiq/actions/runs/52231056432)): both sanitizers and the coverage report green
 - By hand on `main` (`on_wfd__release.yml`): makes a release from this CHANGELOG — see [Release procedure](#release-procedure). Rehearsed end to end except for its last job ([run 52044635856](https://github.com/ai-vibeqodez/spoofiq/actions/runs/52044635856), on a fork)
 
@@ -193,6 +195,7 @@ Launch `spoofiq_app` with no arguments to open the GUI:
 3. Output files: `IMG_0001.jpg`, `IMG_0002.jpg`, etc. — from the start index, by default the next free index after the highest `IMG_XXXX.jpg` in the output folder
 4. Press **CANCEL** to stop after the current file
 5. Check **Console** tab for detailed logs
+6. In the **Appearance** tab, the language selector under the theme switches the whole interface (English, Russian, German, Simplified Chinese, Japanese, Korean); the choice is saved to `config.json` as `language`
 
 The overwrite policy is the same as in CLI mode (see below).
 
@@ -262,6 +265,7 @@ spoofiq_app --cli \
 | `Could NOT find OpenGL` in CI or `make deps` changes nothing | the org's `ci-cpp23` images have no OpenGL/X11 headers | the Linux jobs run `make deps` first; a GUI image exists only for `gcc-15` (`ci-cpp23-gui`) |
 | `make lint` reports formatting differences | the tree is formatted with clang-format 22, which CI uses; other versions differ on a few constructs | `make format` with clang-format 22 (`CLANG_FORMAT=<path>` picks another binary) |
 | Home directory read-only | the settings cannot be saved to `~/.spoofiq/` | the app still runs on the defaults and says so in the log; start it with a writable `HOME`, e.g. `HOME=/tmp ./spoofiq_app` |
+| Russian, Chinese, Japanese or Korean text shows as `?` | no font of that language was found (the interface then draws with ImGui's default font) | install the fonts of the table under [Localization](#development) (Linux: `fonts-noto-cjk`, `fonts-dejavu-core`), or start the app with `SPOOFIQ_FONT_PATH=<latin font> SPOOFIQ_CJK_FONT_PATH=<cjk font> ./spoofiq_app` |
 
 ---
 
@@ -283,9 +287,26 @@ spoofiq_app --cli \
 - spdlog is pinned to v1.17.0 because v1.14.1 (bundled fmt 10.2.1) does not compile with Clang 22
 
 **Testing:**
-- Catch2 v3.6.0 with 88 test cases / 9107 assertions, run as one `ctest` test
+- Catch2 v3.6.0 with 110 test cases, run as one `ctest` test; one of them, the real-font check, is skipped unless `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` are set
 - Run via `make test PRESET=gcc-15-debug`, `ctest --preset gcc-15-debug` or `./build/gcc-15-debug/tests/spoofiq_tests`
 - `make asan` and `make tsan` build and run the same tests under ASan + UBSan and under TSan, `make coverage` measures them (needs `gcovr` and `gcov-15`; report in `build/coverage/`)
+
+**Localization:**
+- The interface is translated into six languages — `locales/en.json`, `de.json`, `ja.json`, `ko.json`, `ru.json` and `zh-CN.json` — which `cmake/embed_locales.cmake` embeds into the executable at build time as ASCII-escaped string literals (one `\xNN` per byte: every compiler produces the same bytes, and MSVC needs no BOM for them). `en.json` is the reference: every other locale defines every English key with the same `{}` placeholders, and tests fail otherwise
+- Every string the GUI shows goes through `core::tr("key")` or `core::tr_format("key", args...)` (`include/aw/spoofiq/core/i18n.hpp`); a key missing from a language falls back to English, and a key missing everywhere is shown as the key. A string literal in a UI source that is not printable ASCII fails `tests/ui_ascii_tests.cpp`, so the translated text lives in the JSON files only. The CLI output and the log file stay English
+- Widgets with translated labels take the visible text and a stable ImGui ID apart (`ui::stable_label()`, the `labeled_*` helpers of `include/aw/spoofiq/ui/widgets.hpp`), so the selected tab, the focus and the widget state survive a language switch. Buttons take the width of their text, and labeled controls wrap or stack in a narrow window
+- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, with Cyrillic or CJK glyph ranges only where they are needed, and the atlas and the translations switch together between two frames. The fonts come from the system, in this order:
+
+  | Languages | Linux | Windows |
+  |------------|-------|---------|
+  | Latin and Cyrillic (`en`, `de`, `ru`) | Noto Sans, DejaVu Sans, Liberation Sans | Segoe UI, Tahoma, Arial |
+  | `zh-CN` | Noto Sans CJK SC, WenQuanYi Zen Hei, AR PL UMing | Microsoft YaHei, SimHei, SimSun |
+  | `ja` | Noto Sans CJK JP, Takao P Gothic, IPAGothic | Meiryo, Yu Gothic, MS Gothic |
+  | `ko` | Noto Sans CJK KR, Nanum Gothic | Malgun Gothic, Batang, Gulim |
+
+  On a machine that has none of the fonts of its language, the interface falls back to ImGui's default font, which draws `?` for everything outside Latin-1. `SPOOFIQ_FONT_PATH` (a Latin or Cyrillic font file) and `SPOOFIQ_CJK_FONT_PATH` (a CJK font file, for `zh-CN`, `ja` and `ko`) point it at files of your own. No font is bundled: whether a subset of Noto Sans CJK should be is an open decision ([todo/i18n.md](todo/i18n.md) → I18N-6); on Linux, `fonts-noto-cjk` and `fonts-dejavu-core` are enough. In CI the Linux baseline job installs those two packages in its rendering container only (the release archives ship no font): with them every translation rasterizes (`spoofiq_tests "[fonts-real]"`) and the first frame of every language is kept as the workflow artifact `gui-first-frame`. The translations have not been looked at on a real display, and nothing of this was run on Windows (I18N-4)
+- Locale overrides: `SPOOFIQ_LOCALE_DIR=<dir>` loads every `<code>.json` of that directory over the embedded ones, in any build; debug builds also read `./locales` from the working directory, so a translation can be edited without a rebuild. Release builds do not read the working directory
+- Real-font check (skipped unless both variables are set): `SPOOFIQ_FONT_PATH=<latin font> SPOOFIQ_CJK_FONT_PATH=<cjk font> ./build/gcc-15-debug/tests/spoofiq_tests "[fonts-real]"` rasterizes every translation of every language with those fonts and fails on a missing glyph
 
 ---
 
@@ -310,6 +331,7 @@ A field of the wrong type, or invalid JSON, does not crash the application: the 
   "theme": "Dark",
   "accent_color": [0.22, 0.74, 0.97],
   "ui_scale": 1.0,
+  "language": "en",
   "presets": [
     {
       "id": "iphone_16_pro_max",
@@ -334,9 +356,10 @@ A field of the wrong type, or invalid JSON, does not crash the application: the 
 **Appearance settings**:
 - `theme`: "Dark", "Light", or "Midnight"
 - `accent_color`: RGB array [0.0–1.0] for button/header tints
-- `ui_scale`: 0.8–1.5 for DPI-friendly scaling
+- `ui_scale`: 0.8-1.5 for DPI-friendly scaling
+- `language`: one of `en`, `ru`, `de`, `zh-CN`, `ja`, `ko`. An alias such as `zh-cn` or `ja_jp` is brought into that spelling when the file is read; a value that is none of these (or a value that is not a string) starts as `en`
 
-These three are applied when the application starts, not only after a change in the **Appearance** tab. A `theme` that is none of the three starts as "Dark", and a `ui_scale` outside 0.8–1.5 in the file is brought back into that range, so that a typo there cannot make the text unreadable.
+These four are applied when the application starts, not only after a change in the **Appearance** tab. A `theme` that is none of the three starts as "Dark", and a `ui_scale` outside 0.8–1.5 in the file is brought back into that range, so that a typo there cannot make the text unreadable.
 
 ---
 
@@ -368,10 +391,10 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 - **Nothing was run on Windows by hand**: the MSVC build and the tests pass in CI, but `spoofiq_app.exe --cli`, `--help` and `--version` printing to the console that started them is untested (QA-2 in [todo/testing-qa.md](todo/testing-qa.md))
 - **The Windows executable is not code-signed** (no certificate yet): signing is opt-in at build time (`-DSPOOFIQ_CODE_SIGNING=ON`), and the release archive ships it unsigned ([todo/ci-release.md](todo/ci-release.md) → REL-2)
 - **The Linux release binaries need glibc 2.35**: they are built on an Ubuntu 22.04 baseline with libstdc++ and libgcc linked in, so they start where glibc is 2.35 or newer — Ubuntu 22.04 and 24.04 (tried in CI, in containers, with only the runtime packages), Debian 12, Fedora 37 and newer and RHEL 10 (by their glibc version; not tried) — and not on RHEL 9, Amazon Linux 2023 or Alpine (glibc 2.34, 2.34, none). They also need the runtime packages of the GUI (`libopengl0 libglx0 libgl1 libglu1-mesa libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6`), which the archive's `README-INSTALL.txt` names ([todo/ci-release.md](todo/ci-release.md) → REL-8)
-- **No localization until v1.1.0**: the interface is English-only and drawn with ImGui's default font, which has ASCII and Latin-1 glyphs only; any other character — in a preset you type, in a file name — is shown as `?`. The interface's own strings and the built-in presets are ASCII ([todo/i18n.md](todo/i18n.md))
+- **The translations have not been seen on a real display** (I18N-4): the interface is translated into six languages and CI opens its window in each of them under Xvfb on Ubuntu 22.04 and 24.04 (first frames in the workflow artifact `gui-first-frame`), but nobody has clicked through a language switch yet, and the fonts come from the system: a machine without a font of the language draws `?` (the real-font test names a missing glyph). Whether a CJK font should be bundled is an open decision (I18N-6)
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned ([todo/code-quality.md](todo/code-quality.md) → CODE-4)
 - **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`
-- **CI has not run everything yet**: the last job of the release workflow (tag and GitHub Release) has never run (REL-3), and coverage is measured on every PR and push — it fails under 80 % of the lines, 82.5 % measured — but published nowhere: no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
+- **CI has not run everything yet**: the last job of the release workflow (tag and GitHub Release) has never run (REL-3), and coverage is measured on every PR and push — it fails under 80 % of the lines, 83.3 % measured — but published nowhere: no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
 
 ---
 
