@@ -177,10 +177,10 @@ TEST_CASE("tr_format fills the placeholders of every formatted key", "[i18n]") {
 }
 
 /* The English interface was ASCII before there were fonts (#15, tests/ui_ascii_tests.cpp) and
-   stays so: on a machine with none of the fonts FontManager looks for, the interface falls
-   back to ImGui's default font, which draws '?' for anything outside Latin-1. The other
-   locales may use their script; tests/font_manager_tests.cpp checks that their glyphs are in
-   the ranges loaded for them. */
+   stays so: it is the fallback of every other locale and what ImGui's default font draws on a
+   machine without a font of its own (a locale of SPOOFIQ_LOCALE_DIR has no bundled font). The
+   other locales may use their script; tests/font_manager_tests.cpp builds the atlas of every
+   language from the bundled fonts and checks that their glyphs are there. */
 TEST_CASE("The English locale is printable ASCII, so the default font can draw it", "[i18n]") {
     auto& i18n = I18n::instance();
     i18n.clear();

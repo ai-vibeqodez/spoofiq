@@ -5,9 +5,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace aw::spoofiq;
 using namespace aw::spoofiq::core;
@@ -31,57 +35,235 @@ std::string env_or_empty(const char* name) {
 #endif
 }
 
-/* Every non-control codepoint of the text must have a glyph in the built font. */
-bool font_renders_text(ImFont& font, std::string_view text) {
-    for (std::size_t i = 0; i < text.size();) {
-        const auto lead = static_cast<unsigned char>(text[i]);
-        std::uint32_t codepoint = lead;
-        std::size_t extra = 0;
-        if ((lead & 0xE0) == 0xC0) {
-            codepoint = lead & 0x1Fu;
-            extra = 1;
-        } else if ((lead & 0xF0) == 0xE0) {
-            codepoint = lead & 0x0Fu;
-            extra = 2;
-        } else if ((lead & 0xF8) == 0xF0) {
-            codepoint = lead & 0x07u;
-            extra = 3;
-        }
-        for (std::size_t k = 1; k <= extra && i + k < text.size(); ++k) {
-            codepoint = (codepoint << 6) | (static_cast<unsigned char>(text[i + k]) & 0x3Fu);
-        }
-        i += extra + 1;
-        /* Line breaks and other control characters are not expected to have glyphs. */
-        if (codepoint < 0x20 || codepoint == 0x7F) {
-            continue;
-        }
-        if (codepoint > 0xFFFF || font.FindGlyph(static_cast<ImWchar>(codepoint)) == nullptr) {
-            return false;
+void set_env(const char* name, const std::string& value) {
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    if (value.empty()) {
+        unsetenv(name);
+    } else {
+        setenv(name, value.c_str(), 1);
+    }
+#endif
+}
+
+/* Sets a variable for a scope and puts back what was there. */
+class ScopedEnv {
+public:
+    ScopedEnv(const char* name, const std::string& value)
+        : name_(name),
+          previous_(env_or_empty(name)) {
+        set_env(name, value);
+    }
+    ~ScopedEnv() { set_env(name_, previous_); }
+    ScopedEnv(const ScopedEnv&) = delete;
+    ScopedEnv& operator=(const ScopedEnv&) = delete;
+
+private:
+    const char* name_;
+    std::string previous_;
+};
+
+/* A font file for a variable to point at: the bytes of a bundled font, or whatever is
+   given, in a file that goes away with the object. */
+class TempFontFile {
+public:
+    explicit TempFontFile(std::string_view bytes) {
+        static int counter = 0;
+        path_ = std::filesystem::temp_directory_path() / ("spoofiq-font-test-" + std::to_string(counter++) + ".otf");
+        std::ofstream out(path_, std::ios::binary | std::ios::trunc);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    }
+    ~TempFontFile() {
+        std::error_code ec;
+        std::filesystem::remove(path_, ec);
+    }
+    TempFontFile(const TempFontFile&) = delete;
+    TempFontFile& operator=(const TempFontFile&) = delete;
+    [[nodiscard]] std::string path() const { return path_.string(); }
+
+private:
+    std::filesystem::path path_;
+};
+
+const FontManager::BundledFont& bundled(std::string_view script) {
+    for (const FontManager::BundledFont& font : FontManager::bundled_fonts()) {
+        if (font.script == script) {
+            return font;
         }
     }
-    return true;
+    FAIL("no bundled font with the script " << script);
+    static const FontManager::BundledFont none{};
+    return none;
+}
+
+std::string font_bytes(const FontManager::BundledFont& font) {
+    return {reinterpret_cast<const char*>(font.data.data()), font.data.size()};
+}
+
+std::vector<std::string> every_text_of(const I18n& i18n, std::string_view language) {
+    /* The translations of the language, the English text every language falls back on,
+       and the ASCII labels of the language selector. */
+    std::vector<std::string> texts;
+    for (const auto& key : i18n.keys("en")) {
+        texts.push_back(i18n.tr_for_locale(language, key));
+    }
+    if (language != "en") {
+        for (const auto& key : i18n.keys("en")) {
+            texts.push_back(i18n.tr_for_locale("en", key));
+        }
+    }
+    for (const auto& info : I18n::supported_languages()) {
+        texts.push_back(info.ascii_label());
+    }
+    return texts;
+}
+
+/* Every non-control codepoint of the text has a glyph in the built font. FindGlyph() never
+   answers null (it hands out the '?' fallback glyph), FindGlyphNoFallback() does: a
+   translation drawn as "?" is what this test is here to catch. */
+void require_glyphs(ImFont& font, const I18n& i18n, std::string_view language) {
+    for (const auto& text : every_text_of(i18n, language)) {
+        INFO("language=" << language << " text=" << text);
+        std::size_t index = 0;
+        std::uint32_t codepoint = 0;
+        while (index < text.size()) {
+            const auto lead = static_cast<unsigned char>(text[index]);
+            codepoint = lead;
+            std::size_t extra = 0;
+            if ((lead & 0xE0) == 0xC0) {
+                codepoint = lead & 0x1Fu;
+                extra = 1;
+            } else if ((lead & 0xF0) == 0xE0) {
+                codepoint = lead & 0x0Fu;
+                extra = 2;
+            } else if ((lead & 0xF8) == 0xF0) {
+                codepoint = lead & 0x07u;
+                extra = 3;
+            }
+            for (std::size_t k = 1; k <= extra && index + k < text.size(); ++k) {
+                codepoint = (codepoint << 6) | (static_cast<unsigned char>(text[index + k]) & 0x3Fu);
+            }
+            index += extra + 1;
+            /* Line breaks and other control characters are not expected to have glyphs. */
+            if (codepoint < 0x20 || codepoint == 0x7F) {
+                continue;
+            }
+            INFO("language=" << language << " U+" << std::hex << codepoint << std::dec << " text=" << text);
+            REQUIRE(codepoint <= 0xFFFF);
+            REQUIRE(font.FindGlyphNoFallback(static_cast<ImWchar>(codepoint)) != nullptr);
+        }
+    }
+}
+
+bool glyph_has_ink(const ImFontGlyph& glyph, const ImFontAtlas& atlas) {
+    const auto x0 = static_cast<int>(glyph.U0 * static_cast<float>(atlas.TexWidth));
+    const auto y0 = static_cast<int>(glyph.V0 * static_cast<float>(atlas.TexHeight));
+    const auto x1 = std::min(static_cast<int>(glyph.U1 * static_cast<float>(atlas.TexWidth)), atlas.TexWidth - 1);
+    const auto y1 = std::min(static_cast<int>(glyph.V1 * static_cast<float>(atlas.TexHeight)), atlas.TexHeight - 1);
+    if (atlas.TexPixelsAlpha8 == nullptr || x1 < x0 || y1 < y0) {
+        return false;
+    }
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            if (atlas.TexPixelsAlpha8[static_cast<std::size_t>(y) * static_cast<std::size_t>(atlas.TexWidth) +
+                                      static_cast<std::size_t>(x)] != 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* A glyph that is in the atlas but blank (a font the rasterizer cannot read) would pass
+   require_glyphs(); so the glyphs of the texts are looked at in the texture as well. */
+void require_ink(ImFont& font, const I18n& i18n, std::string_view language) {
+    const ImFontAtlas& atlas = *ImGui::GetIO().Fonts;
+    int checked = 0;
+    for (const auto& text : every_text_of(i18n, language)) {
+        std::size_t index = 0;
+        std::uint32_t codepoint = 0;
+        while (index < text.size()) {
+            const auto lead = static_cast<unsigned char>(text[index]);
+            codepoint = lead;
+            std::size_t extra = 0;
+            if ((lead & 0xE0) == 0xC0) {
+                codepoint = lead & 0x1Fu;
+                extra = 1;
+            } else if ((lead & 0xF0) == 0xE0) {
+                codepoint = lead & 0x0Fu;
+                extra = 2;
+            } else if ((lead & 0xF8) == 0xF0) {
+                codepoint = lead & 0x07u;
+                extra = 3;
+            }
+            for (std::size_t k = 1; k <= extra && index + k < text.size(); ++k) {
+                codepoint = (codepoint << 6) | (static_cast<unsigned char>(text[index + k]) & 0x3Fu);
+            }
+            index += extra + 1;
+            /* Spaces (U+0020, U+3000) are blank on purpose. */
+            if (codepoint < 0x21 || codepoint == 0x7F || codepoint == 0x3000) {
+                continue;
+            }
+            const ImFontGlyph* glyph = font.FindGlyphNoFallback(static_cast<ImWchar>(codepoint));
+            INFO("language=" << language << " U+" << std::hex << codepoint << std::dec << " text=" << text);
+            REQUIRE(glyph != nullptr);
+            REQUIRE(glyph_has_ink(*glyph, atlas));
+            ++checked;
+        }
+    }
+    REQUIRE(checked > 500);
 }
 
 } // namespace
 
-TEST_CASE("FontManager exposes font candidates for all scripts", "[fonts]") {
+TEST_CASE("FontManager bundles one font per script and knows which draws a language", "[fonts]") {
+    const auto fonts = FontManager::bundled_fonts();
+    REQUIRE(fonts.size() == 4);
+
+    std::vector<std::string_view> scripts;
+    for (const FontManager::BundledFont& font : fonts) {
+        scripts.push_back(font.script);
+        INFO("script=" << font.script);
+        REQUIRE(font.file == "spoofiq-ui-" + std::string(font.script) + ".otf");
+        /* An OpenType file with CFF outlines starts with 'OTTO'; the ranges are inclusive
+           pairs in ascending order that do not overlap. */
+        REQUIRE(font.data.size() > 1000);
+        REQUIRE(font.data[0] == 0x4F);
+        REQUIRE(font.data[1] == 0x54);
+        REQUIRE(font.data[2] == 0x54);
+        REQUIRE(font.data[3] == 0x4F);
+        REQUIRE_FALSE(font.ranges.empty());
+        REQUIRE(font.ranges.size() % 2 == 0);
+        for (std::size_t i = 0; i + 1 < font.ranges.size(); i += 2) {
+            REQUIRE(font.ranges[i] <= font.ranges[i + 1]);
+            if (i + 2 < font.ranges.size()) {
+                REQUIRE(font.ranges[i + 1] < font.ranges[i + 2]);
+            }
+        }
+    }
+    REQUIRE(scripts == std::vector<std::string_view>{"latn-cyrl", "jpan", "kore", "hans"});
+
+    REQUIRE(FontManager::bundled_font_for_language("ja")->script == "jpan");
+    REQUIRE(FontManager::bundled_font_for_language("ko")->script == "kore");
+    REQUIRE(FontManager::bundled_font_for_language("zh-CN")->script == "hans");
+    REQUIRE(FontManager::bundled_font_for_language("zh-cn")->script == "hans");
+    REQUIRE(FontManager::bundled_font_for_language("ru")->script == "latn-cyrl");
+    REQUIRE(FontManager::bundled_font_for_language("de")->script == "latn-cyrl");
+    REQUIRE(FontManager::bundled_font_for_language("en")->script == "latn-cyrl");
+    /* A locale of SPOOFIQ_LOCALE_DIR has no bundled font: the system is asked. */
+    REQUIRE(FontManager::bundled_font_for_language("fr") == nullptr);
+}
+
+TEST_CASE("FontManager keeps a system font for the Latin languages", "[fonts]") {
     const auto base = FontManager::base_font_candidates();
     REQUIRE_FALSE(base.empty());
     for (const auto& candidate : base) {
         REQUIRE_FALSE(candidate.empty());
     }
-
-    const auto zh = FontManager::language_font_candidates("zh-CN");
-    const auto ja = FontManager::language_font_candidates("ja");
-    const auto ko = FontManager::language_font_candidates("ko");
-    REQUIRE_FALSE(zh.empty());
-    REQUIRE_FALSE(ja.empty());
-    REQUIRE_FALSE(ko.empty());
-
-    // Latin/Cyrillic languages rely on the base UI font, not a CJK fallback.
-    REQUIRE(FontManager::language_font_candidates("en").empty());
-    REQUIRE(FontManager::language_font_candidates("de").empty());
-    REQUIRE(FontManager::language_font_candidates("ru").empty());
+    /* SPOOFIQ_FONT_PATH is the first candidate, whatever the platform holds. */
+    ScopedEnv override_font("SPOOFIQ_FONT_PATH", "/nowhere/at-all/font.ttf");
+    REQUIRE(FontManager::base_font_candidates().front() == "/nowhere/at-all/font.ttf");
 }
 
 TEST_CASE("FontManager glyph ranges cover every locale's translations", "[fonts]") {
@@ -127,7 +309,97 @@ TEST_CASE("Language selector labels are ASCII and render with base font", "[font
     }
 }
 
+/* The fonts the interface ships with, through FontManager as the application loads them,
+   with no system font and no variable: every codepoint of every translation of every
+   language has a glyph, and the glyph has ink. A translation with a character its
+   bundled font lacks fails here (tools/subset_fonts.py makes the fonts). */
+TEST_CASE("FontManager draws every language from the bundled fonts", "[fonts]") {
+    const ScopedEnv no_latin("SPOOFIQ_FONT_PATH", "");
+    const ScopedEnv no_cjk("SPOOFIQ_CJK_FONT_PATH", "");
+
+    auto& i18n = I18n::instance();
+    i18n.clear();
+    i18n.load_embedded_locales();
+
+    ImGui::CreateContext();
+    auto& manager = FontManager::instance();
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+
+    for (const auto& language : I18n::available_languages()) {
+        INFO("language=" << language);
+        REQUIRE(manager.rebuild_now(language));
+        REQUIRE(atlas->IsBuilt());
+        REQUIRE(atlas->Fonts.Size == 1);
+        ImFont& font = *atlas->Fonts[0];
+
+        /* The script of the language comes from the bundled font; English and German may
+           take a font of the system instead, which is theirs to do. */
+        const bool may_use_system_font = language == "en" || language == "de";
+        if (!may_use_system_font) {
+            REQUIRE(manager.resolved_font_path() ==
+                    "bundled:" + std::string(FontManager::bundled_font_for_language(language)->file));
+        }
+        /* ImGui's '?' for a codepoint without a glyph, and the ellipsis it truncates with
+           (U+2026: the font has it, so one glyph instead of three dots). */
+        REQUIRE(font.FindGlyphNoFallback('?') != nullptr);
+        REQUIRE(font.FallbackGlyph != nullptr);
+        REQUIRE(font.EllipsisChar == 0x2026);
+        REQUIRE(font.EllipsisCharCount == 1);
+
+        require_glyphs(font, i18n, language);
+        require_ink(font, i18n, language);
+
+        /* A few hundred glyphs per language, not the tens of thousands of whole blocks. */
+        REQUIRE(font.Glyphs.Size < 1000);
+        REQUIRE(atlas->TexWidth * atlas->TexHeight <= 512 * 512);
+    }
+
+    ImGui::DestroyContext();
+    i18n.set_language("en");
+}
+
+/* The same, straight from the embedded bytes: what a machine without any font gets in
+   English and German too. */
+TEST_CASE("Every bundled font has a glyph for every codepoint of its language", "[fonts]") {
+    auto& i18n = I18n::instance();
+    i18n.clear();
+    i18n.load_embedded_locales();
+
+    for (const auto& language : I18n::available_languages()) {
+        const FontManager::BundledFont& bundled_font = *FontManager::bundled_font_for_language(language);
+        INFO("language=" << language << " font=" << bundled_font.file);
+        ImGui::CreateContext();
+        ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+        ImVector<ImWchar> ranges;
+        for (std::size_t i = 0; i + 1 < bundled_font.ranges.size(); i += 2) {
+            ranges.push_back(static_cast<ImWchar>(bundled_font.ranges[i]));
+            ranges.push_back(static_cast<ImWchar>(bundled_font.ranges[i + 1]));
+        }
+        ranges.push_back(0);
+        ImFontConfig config;
+        config.FontDataOwnedByAtlas = false;
+        ImFont* font =
+            atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(bundled_font.data.data()),
+                                        static_cast<int>(bundled_font.data.size()), 16.0f, &config, ranges.Data);
+        REQUIRE(font != nullptr);
+        REQUIRE(atlas->Build());
+        /* One glyph per code point of the ranges, and the tab ImGui adds when the font has none. */
+        std::size_t codepoints = 0;
+        for (std::size_t i = 0; i + 1 < bundled_font.ranges.size(); i += 2) {
+            codepoints += bundled_font.ranges[i + 1] - bundled_font.ranges[i] + 1;
+        }
+        REQUIRE(font->Glyphs.Size == static_cast<int>(codepoints) + 1);
+
+        require_glyphs(*font, i18n, language);
+        ImGui::DestroyContext();
+    }
+    i18n.set_language("en");
+}
+
 TEST_CASE("FontManager defers and applies language atlas rebuilds", "[fonts]") {
+    const ScopedEnv no_latin("SPOOFIQ_FONT_PATH", "");
+    const ScopedEnv no_cjk("SPOOFIQ_CJK_FONT_PATH", "");
+
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     auto& manager = FontManager::instance();
@@ -144,47 +416,78 @@ TEST_CASE("FontManager defers and applies language atlas rebuilds", "[fonts]") {
     REQUIRE(manager.language() == "ru");
     REQUIRE(I18n::instance().language() == "ru");
     REQUIRE(io.Fonts->IsBuilt());
+    REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-latn-cyrl.otf");
     REQUIRE_FALSE(manager.apply_pending());
 
     ImGui::DestroyContext();
 }
 
-#if !defined(_WIN32) && !defined(__APPLE__)
-TEST_CASE("Linux CJK font candidates prefer region-specific files over generic TTC", "[fonts]") {
-    const auto index_of = [](const std::vector<std::string>& candidates, std::string_view needle) {
-        const auto it = std::find_if(candidates.begin(), candidates.end(), [needle](const std::string& value) {
-            return value.find(needle) != std::string::npos;
-        });
-        return it == candidates.end() ? candidates.size() : static_cast<std::size_t>(it - candidates.begin());
+/* The two variables replace a part of the bundled font. The files here are the bundled
+   fonts written to disk, and a file that is no font at all. */
+TEST_CASE("The font variables replace a part of the bundled font", "[fonts]") {
+    auto& i18n = I18n::instance();
+    i18n.clear();
+    i18n.load_embedded_locales();
+
+    const TempFontFile latin(font_bytes(bundled("latn-cyrl")));
+    const TempFontFile japanese(font_bytes(bundled("jpan")));
+    const TempFontFile not_a_font(std::string_view("this is not a font, but it is a file"));
+
+    ImGui::CreateContext();
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    auto& manager = FontManager::instance();
+    const auto rebuild_ja = [&] {
+        REQUIRE(manager.rebuild_now("ja"));
+        REQUIRE(atlas->Fonts.Size == 1);
+        require_glyphs(*atlas->Fonts[0], i18n, "ja");
     };
 
-    /* SPOOFIQ_CJK_FONT_PATH, when set, is the first candidate whatever it is: the user's
-       choice, not the order built in, so it is left out of the comparison. */
-    const std::string override_font = env_or_empty("SPOOFIQ_CJK_FONT_PATH");
-    const auto built_in = [&](std::vector<std::string> candidates) {
-        std::erase(candidates, override_font);
-        return candidates;
-    };
+    DYNAMIC_SECTION("no variable: the bundled font alone") {
+        const ScopedEnv no_latin("SPOOFIQ_FONT_PATH", "");
+        const ScopedEnv no_cjk("SPOOFIQ_CJK_FONT_PATH", "");
+        rebuild_ja();
+        REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-jpan.otf");
+    }
+    DYNAMIC_SECTION("SPOOFIQ_CJK_FONT_PATH gives the script, the bundle keeps the Latin") {
+        const ScopedEnv no_latin("SPOOFIQ_FONT_PATH", "");
+        const ScopedEnv cjk("SPOOFIQ_CJK_FONT_PATH", japanese.path());
+        rebuild_ja();
+        REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-jpan.otf + " + japanese.path());
+    }
+    DYNAMIC_SECTION("SPOOFIQ_FONT_PATH gives the Latin, the bundle keeps the script") {
+        const ScopedEnv latin_font("SPOOFIQ_FONT_PATH", latin.path());
+        const ScopedEnv no_cjk("SPOOFIQ_CJK_FONT_PATH", "");
+        rebuild_ja();
+        REQUIRE(manager.resolved_font_path() == latin.path() + " + bundled:spoofiq-ui-jpan.otf");
+    }
+    DYNAMIC_SECTION("both: the two files, as before the bundle") {
+        const ScopedEnv latin_font("SPOOFIQ_FONT_PATH", latin.path());
+        const ScopedEnv cjk("SPOOFIQ_CJK_FONT_PATH", japanese.path());
+        rebuild_ja();
+        REQUIRE(manager.resolved_font_path() == latin.path() + " + " + japanese.path());
+    }
+    DYNAMIC_SECTION("a file that is no font leaves its part to the bundle") {
+        const ScopedEnv latin_font("SPOOFIQ_FONT_PATH", not_a_font.path());
+        const ScopedEnv cjk("SPOOFIQ_CJK_FONT_PATH", not_a_font.path());
+        rebuild_ja();
+        REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-jpan.otf");
+        REQUIRE(manager.rebuild_now("ru"));
+        REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-latn-cyrl.otf");
+        require_glyphs(*atlas->Fonts[0], i18n, "ru");
+    }
 
-    const auto zh = built_in(FontManager::language_font_candidates("zh-CN"));
-    REQUIRE(index_of(zh, "NotoSansCJKsc-Regular.otf") < index_of(zh, "NotoSansCJK-Regular.ttc"));
-
-    const auto ja = built_in(FontManager::language_font_candidates("ja"));
-    REQUIRE(index_of(ja, "NotoSansCJKjp-Regular.otf") < index_of(ja, "NotoSansCJK-Regular.ttc"));
-
-    const auto ko = built_in(FontManager::language_font_candidates("ko"));
-    REQUIRE(index_of(ko, "NotoSansCJKkr-Regular.otf") < index_of(ko, "NotoSansCJK-Regular.ttc"));
+    ImGui::DestroyContext();
+    i18n.set_language("en");
 }
-#endif
 
-/* End-to-end check with real font files: the selected fonts plus the per-language glyph ranges
-   must rasterize every translated string and every language selector label. CI machines cannot
-   rely on system fonts, so the test is opt-in via environment variables. */
-TEST_CASE("FontManager rasterizes every translation with real fonts", "[fonts][fonts-real]") {
+/* End-to-end check with font files of your own, through the two variables: every
+   translation and every language selector label must have its glyphs, whichever font each
+   part of the atlas comes from. Opt-in, for a machine with fonts to point at. */
+TEST_CASE("FontManager rasterizes every translation with the given font files", "[fonts][fonts-real]") {
     const std::string base_font = env_or_empty("SPOOFIQ_FONT_PATH");
     const std::string cjk_font = env_or_empty("SPOOFIQ_CJK_FONT_PATH");
-    if (base_font.empty() || cjk_font.empty()) {
-        SKIP("Set SPOOFIQ_FONT_PATH (Latin/Cyrillic font) and SPOOFIQ_CJK_FONT_PATH (CJK font) to run");
+    if (base_font.empty() && cjk_font.empty()) {
+        SKIP("Set SPOOFIQ_FONT_PATH (a Latin font) and/or SPOOFIQ_CJK_FONT_PATH (a CJK font) to run");
     }
 
     auto& i18n = I18n::instance();
@@ -200,18 +503,8 @@ TEST_CASE("FontManager rasterizes every translation with real fonts", "[fonts][f
         REQUIRE(manager.rebuild_now(language));
         REQUIRE(atlas->IsBuilt());
         REQUIRE(atlas->Fonts.Size > 0);
-        ImFont& font = *atlas->Fonts[0];
-
-        /* Selector labels are ASCII so they render with the active language's font. */
-        for (const auto& info : I18n::supported_languages()) {
-            INFO("label=" << info.ascii_label());
-            REQUIRE(font_renders_text(font, info.ascii_label()));
-        }
-        for (const auto& key : i18n.keys("en")) {
-            const std::string text = i18n.tr_for_locale(language, key);
-            INFO("key=" << key << " text=" << text);
-            REQUIRE(font_renders_text(font, text));
-        }
+        INFO("fonts=" << manager.resolved_font_path());
+        require_glyphs(*atlas->Fonts[0], i18n, language);
     }
 
     ImGui::DestroyContext();
