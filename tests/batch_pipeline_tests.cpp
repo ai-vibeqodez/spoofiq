@@ -537,6 +537,150 @@ TEST_CASE("Events delivered after their inbox died are dropped and other subscri
     CHECK(received);
 }
 
+TEST_CASE("Events of several concurrent batches reach one inbox whole and once each while the consumer keeps draining",
+          "[batch][inbox]") {
+    /* The hand-over itself, under load. Several batches publish at once, each from its own thread, as
+       concurrent batches would from the pool; every event becomes one delivery task on the pool, which
+       copies it and moves it into the inbox under the lock. The consumer drains in a tight loop, one
+       frame each, like BatchSpooferPanel::render() once per frame. Every event has to arrive exactly
+       once with its payload whole; the order is restored by the sequence number, as the panel does. */
+    const EventBus bus = aw::spoofiq::EventBusManager::get();
+    const auto inbox = std::make_shared<BatchEventInbox>();
+    BatchEventSubscription subscription(bus, inbox);
+
+    constexpr int batches = 6;
+    constexpr int files = 300;
+    constexpr std::uint64_t per_batch = 2 * static_cast<std::uint64_t>(files) + 3;
+    constexpr std::size_t expected = static_cast<std::size_t>(batches) * per_batch;
+
+    /* One batch the way AsyncBatchProcessor publishes it: progress before every file and once more at
+       the end, a file-finished event per file, then completed (even numbers) or cancelled (odd). The
+       payload carries the batch and the file, so that a torn or duplicated hand-over shows. */
+    const auto play_batch = [&bus](std::uint64_t batch, bool cancelled) {
+        std::uint64_t sequence = 0;
+        bus->publish(progress_event(batch, ++sequence, files));
+        for (std::uint64_t file = 1; file <= files; ++file) {
+            const std::string name = std::format("photo_{}_{}.jpg", batch, file);
+            ProgressEvent progress;
+            progress.batch_id = batch;
+            progress.sequence = ++sequence;
+            progress.total_files = files;
+            progress.processed_count = static_cast<int>(file - 1);
+            progress.current_filename = name;
+            bus->publish(progress);
+
+            FileFinishedEvent finished;
+            finished.batch_id = batch;
+            finished.sequence = ++sequence;
+            finished.file_index = static_cast<int>(file);
+            finished.total_files = files;
+            finished.input_filename = name;
+            finished.output_filename = aw::spoofiq::tests::support::output_name(static_cast<int>(file));
+            finished.success = true;
+            bus->publish(finished);
+        }
+        ProgressEvent last;
+        last.batch_id = batch;
+        last.sequence = ++sequence;
+        last.total_files = files;
+        last.processed_count = files;
+        last.progress_percent = 100.0f;
+        bus->publish(last);
+        if (cancelled) {
+            BatchCancelledEvent event;
+            event.batch_id = batch;
+            event.sequence = ++sequence;
+            event.total_files = files;
+            event.processed_count = files / 2;
+            bus->publish(event);
+        } else {
+            BatchCompletedEvent event;
+            event.batch_id = batch;
+            event.sequence = ++sequence;
+            event.total_images = files;
+            bus->publish(event);
+        }
+    };
+
+    std::vector<std::thread> publishers;
+    for (std::uint64_t batch = 1; batch <= batches; ++batch) {
+        publishers.emplace_back([&play_batch, batch] { play_batch(batch, batch % 2 == 1); });
+    }
+
+    std::vector<BatchEvent> seen;
+    seen.reserve(expected);
+    const auto deadline = std::chrono::steady_clock::now() + 30s;
+    while (seen.size() < expected && std::chrono::steady_clock::now() < deadline) {
+        for (auto& event : inbox->drain()) {
+            seen.push_back(std::move(event));
+        }
+    }
+    for (auto& publisher : publishers) {
+        publisher.join();
+    }
+    REQUIRE(seen.size() == expected);
+
+    /* Once each: the sequence numbers of a batch are exactly 1 .. per_batch. */
+    std::vector<std::vector<std::uint64_t>> sequences(static_cast<std::size_t>(batches) + 1);
+    std::vector<int> finished_files(static_cast<std::size_t>(batches) + 1, 0);
+    std::vector<int> terminal_events(static_cast<std::size_t>(batches) + 1, 0);
+    for (const BatchEvent& event : seen) {
+        const std::uint64_t batch = aw::spoofiq::batch_id_of(event);
+        REQUIRE(batch >= 1);
+        REQUIRE(batch <= batches);
+        const std::size_t index = static_cast<std::size_t>(batch);
+        sequences[index].push_back(aw::spoofiq::sequence_of(event));
+
+        /* Whole: what a handler reads is what was published. */
+        if (const auto* progress = std::get_if<ProgressEvent>(&event)) {
+            CHECK(progress->total_files == files);
+            if (progress->current_filename.empty()) {
+                /* Before the first file and after the last: the first and the last event but one. */
+                const bool first = progress->sequence == 1;
+                const bool last = progress->sequence == per_batch - 1;
+                CHECK((first || last));
+            } else {
+                CHECK(progress->current_filename ==
+                      std::format("photo_{}_{}.jpg", batch, progress->processed_count + 1));
+            }
+        }
+        if (const auto* finished = std::get_if<FileFinishedEvent>(&event)) {
+            ++finished_files[index];
+            CHECK(finished->total_files == files);
+            CHECK(finished->success);
+            CHECK(finished->input_filename == std::format("photo_{}_{}.jpg", batch, finished->file_index));
+            CHECK(finished->output_filename == aw::spoofiq::tests::support::output_name(finished->file_index));
+        }
+        if (const auto* completed = std::get_if<BatchCompletedEvent>(&event)) {
+            ++terminal_events[index];
+            CHECK(batch % 2 == 0); // the even batches completed
+            CHECK(completed->total_images == files);
+            CHECK(completed->sequence == per_batch); // published last
+        }
+        if (const auto* cancelled = std::get_if<BatchCancelledEvent>(&event)) {
+            ++terminal_events[index];
+            CHECK(batch % 2 == 1); // the odd ones were cancelled
+            CHECK(cancelled->processed_count == files / 2);
+            CHECK(cancelled->sequence == per_batch);
+        }
+    }
+    std::vector<std::uint64_t> wanted;
+    for (std::uint64_t n = 1; n <= per_batch; ++n) {
+        wanted.push_back(n);
+    }
+    for (std::uint64_t batch = 1; batch <= batches; ++batch) {
+        const std::size_t index = static_cast<std::size_t>(batch);
+        std::ranges::sort(sequences[index]);
+        CHECK(sequences[index] == wanted);
+        CHECK(finished_files[index] == files);
+        CHECK(terminal_events[index] == 1);
+    }
+
+    /* The deliveries are over before the subscription goes: nothing else arrives. */
+    bus->drain().wait();
+    CHECK(inbox->drain().empty());
+}
+
 TEST_CASE("The console sink can be read and cleared while other threads log", "[batch][logging]") {
     aw::spoofiq::Logger::init();
     const auto sink = aw::spoofiq::Logger::console_sink();
