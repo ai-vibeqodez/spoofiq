@@ -74,9 +74,10 @@ target_sources(spoofiq_tests PRIVATE ui_ascii_tests.cpp)
 
 # ── Localization tests (todo/i18n.md): tests/i18n_tests.cpp reads the embedded locales through
 # the I18n core, tests/ui_i18n_tests.cpp draws the translated widgets in an ImGui context and
-# tests/font_manager_tests.cpp checks the glyph ranges and the atlas rebuilds; the last two need
-# spoofiq_ui, linked above. "[fonts-real]" is opt-in: with SPOOFIQ_FONT_PATH and
-# SPOOFIQ_CJK_FONT_PATH set it rasterizes every translation with those fonts.
+# tests/font_manager_tests.cpp builds the atlas of every language from the bundled fonts
+# (assets/fonts/) and fails on a translation its font has no glyph for; the last two need
+# spoofiq_ui, linked above, and no system font. "[fonts-real]" is opt-in: with SPOOFIQ_FONT_PATH
+# and/or SPOOFIQ_CJK_FONT_PATH set it goes through those files instead.
 target_sources(spoofiq_tests PRIVATE
     i18n_tests.cpp
     font_manager_tests.cpp
@@ -89,3 +90,4 @@ target_sources(spoofiq_tests PRIVATE
 if(MSVC)
     target_compile_options(spoofiq_tests PRIVATE /utf-8)
 endif()
+

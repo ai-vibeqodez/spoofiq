@@ -1,0 +1,17 @@
+Spoofiq UI fonts: spoofiq-ui-latn-cyrl.otf, spoofiq-ui-jpan.otf, spoofiq-ui-kore.otf, spoofiq-ui-hans.otf
+
+Copyright (c) 2014-2021 Adobe (http://www.adobe.com/).
+Noto is a trademark of Google Inc.
+
+These files are Modified Versions of Noto Sans CJK, https://github.com/notofonts/noto-cjk,
+release Sans2.004 (27 January 2022), asset 00_NotoSansCJK.ttc.zip
+  SHA-256 of the asset:                 a56077736038875f3a5b1e6715b2713a2bd049cc0bf0dfdf645927b070d38bfc
+  SHA-256 of NotoSansCJK.ttc inside it: 063cdb343dc88ecb20d4b3dfa047327441af7f7f327dcd5be56812521c83f554
+cut with fontTools (tools/subset_fonts.py) to the code points the interface of Spoofiq needs
+and given names of their own: the Latin and Cyrillic font and the Japanese one from the face
+NotoSansCJKjp-Regular, the Korean one from NotoSansCJKkr-Regular, the Simplified Chinese one
+from NotoSansCJKsc-Regular. The layout tables (GSUB, GPOS, GDEF) and the vertical metrics
+were dropped; Dear ImGui applies none of them.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1. The license is
+in LICENSE.txt next to this notice and in the name table of every file.
