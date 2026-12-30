@@ -321,6 +321,44 @@ aw_add_library(TARGET spoofiq_core TYPE STATIC ALIAS aw::spoofiq::core
         spoofiq_core_state
         aw::tpl aw::tobus Threads::Threads stb)
 
+# ── The bundled fonts (assets/fonts/*.otf, embedded) ──────────────────────────────
+# The interface draws Japanese, Korean, Simplified Chinese and Russian from subsets of Noto
+# Sans CJK that are compiled into the executable (assets/fonts/README.md; the owner's
+# decision on I18N-6), so no font has to be on the machine and the archives carry none.
+# cmake/embed_fonts.cmake turns each into a source with its bytes and its code points, as
+# cmake/embed_locales.cmake does with the locales: a source of this object library, so it is
+# regenerated before anything compiles it when a font changes. An asset with its license
+# (OFL 1.1), not code, which is what the rule against vendored code is about.
+set(SPOOFIQ_EMBEDDED_FONT_IDENTS LatnCyrl Jpan Kore Hans)
+set(SPOOFIQ_EMBEDDED_FONT_SCRIPTS latn-cyrl jpan kore hans)
+set(SPOOFIQ_EMBEDDED_FONT_CPP "")
+foreach(index RANGE 3)
+    list(GET SPOOFIQ_EMBEDDED_FONT_IDENTS ${index} spoofiq_font_ident)
+    list(GET SPOOFIQ_EMBEDDED_FONT_SCRIPTS ${index} spoofiq_font_script)
+    set(spoofiq_font_file "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/spoofiq-ui-${spoofiq_font_script}.otf")
+    set(spoofiq_ranges_file "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/spoofiq-ui-${spoofiq_font_script}.ranges")
+    set(spoofiq_font_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_font_${spoofiq_font_script}.cpp")
+    add_custom_command(
+        OUTPUT "${spoofiq_font_cpp}"
+        COMMAND ${CMAKE_COMMAND}
+            "-DFONT_FILE=${spoofiq_font_file}"
+            "-DRANGES_FILE=${spoofiq_ranges_file}"
+            "-DOUTPUT_FILE=${spoofiq_font_cpp}"
+            "-DIDENT=${spoofiq_font_ident}"
+            "-DSCRIPT=${spoofiq_font_script}"
+            "-DFILE_NAME=spoofiq-ui-${spoofiq_font_script}.otf"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_fonts.cmake"
+        DEPENDS "${spoofiq_font_file}" "${spoofiq_ranges_file}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_fonts.cmake"
+        COMMENT "Embedding spoofiq-ui-${spoofiq_font_script}.otf"
+        VERBATIM)
+    list(APPEND SPOOFIQ_EMBEDDED_FONT_CPP "${spoofiq_font_cpp}")
+endforeach()
+
+aw_add_library(TARGET spoofiq_ui_fonts TYPE OBJECT
+    SOURCES
+        ${SPOOFIQ_EMBEDDED_FONT_CPP}
+    PUBLIC_INCLUDE_DIRS include)
+
 # ── Target 2: spoofiq_ui (static lib, ImGui + spoofiq_core) ──────────────────────
 aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
     SOURCES
@@ -338,8 +376,9 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         include/aw/spoofiq/ui/font_manager.hpp
         include/aw/spoofiq/ui/labels.hpp
         include/aw/spoofiq/ui/widgets.hpp
+        include/aw/spoofiq/ui/detail/embedded_fonts.hpp
     PUBLIC_INCLUDE_DIRS include
-    PUBLIC_LINKS aw::spoofiq::core imgui)
+    PUBLIC_LINKS aw::spoofiq::core imgui spoofiq_ui_fonts)
 
 # Pass version from VERSION file as compile definition
 target_compile_definitions(spoofiq_ui PRIVATE
