@@ -134,7 +134,7 @@ stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 - `AppContext`: the one `AppSettings` object every panel shares
 - Panels: `BatchSpooferPanel` (starts batches, drains its inbox, progress, cancel), `PresetsPanel`, `ConsolePanel`, `AppearancePanel` (theme, accent color, UI scale and the language selector)
 - Every string the panels show is a key looked up with `core::tr()`; the text lives in `locales/*.json`. `labels.hpp` (`stable_label()`) and `widgets.hpp` (`labeled_*`) keep the ImGui ID of a widget apart from its translated label
-- `FontManager` (in `font_manager.cpp`): the font atlas for the active language, built from fonts found on the system; a language chosen in a panel is requested, not applied, and the main loop applies it between two frames together with the translations
+- `FontManager` (in `font_manager.cpp`): the font atlas for the active language, built from the font subsets the executable carries (`assets/fonts/`, embedded by `cmake/embed_fonts.cmake`; `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` replace a part with a file) and, for English and German, from a font of the system; a language chosen in a panel is requested, not applied, and the main loop applies it between two frames together with the translations
 
 ### Application (`spoofiq_app`) — `main.cpp`
 - Windows only: attaches to the parent console when given arguments, so `--cli`, `--help` and `--version` can print
