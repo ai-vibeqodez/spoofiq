@@ -1,6 +1,6 @@
-# Pull request to main: lint, the GCC / Clang / MSVC build matrix with tests, coverage, and the
-# Linux release binaries on their ubuntu-22.04 baseline with the check that they start on Ubuntu
-# 22.04 and 24.04.
+# Pull request to main: lint, the GCC / Clang / MSVC build matrix with tests, coverage, the test suite
+# under ASan+UBSan and TSan, and the Linux release binaries on their ubuntu-22.04 baseline with the
+# check that they start on Ubuntu 22.04 and 24.04.
 #
 # Calls the reusable workflows that ai-warevo/.github has today. Until CI-1 this file was
 # pr-build.yml + pr-test.yml, which called reusable-pr-fast.yml and reusable-matrix.yml, two
@@ -67,6 +67,25 @@ jobs:
         build/coverage/htmlcov/
       coverage_xml_path: coverage.xml
       coverage_html_path: htmlcov
+
+  # The whole test suite under ASan + UBSan and under TSan, in the two jobs of the reusable
+  # sanitizer workflow (PRESET=gcc-15-asan and gcc-15-tsan, the flags are in CMakePresets.json).
+  # Before, this ran weekly and in the release rehearsal only, so a race could live on main for a
+  # week (todo/testing-qa.md, TEST-8). The batch tests then run twenty more times per sanitizer: the
+  # hand-over of the batch events is where a race in the pipeline would show, and in some runs only
+  # (todo/code-quality.md, CODE-28). The reusable workflow installs GCC 15 itself and runs the tests
+  # under `setarch -R`.
+  sanitizers:
+    name: Sanitizers
+    uses: ai-warevo/.github/.github/workflows/reusable__common__sanitizers_cpp23.yml@main
+    with:
+      build_cmd: 'make build'
+      # The suite once through ctest, then the batch tests again: build/<preset>/tests/spoofiq_tests
+      # is the executable ctest ran, and PRESET is the matrix entry of the reusable workflow.
+      test_cmd: 'make test && for run in $(seq 1 20); do build/$PRESET/tests/spoofiq_tests "[batch]" || exit 1; done'
+      # Runs on a plain ubuntu runner: the OpenGL/X11 packages spoofiq_app needs on Linux.
+      apt_packages: 'libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev'
+      working_directory: '.'
 
   # REL-8: the Linux release archives are built in an ubuntu-22.04 image with the C++ runtime
   # linked statically, not taken from the matrix above (glibc 2.43). This is the same build and

@@ -1,5 +1,5 @@
-# Push to main: the same lint, build matrix, coverage and Linux baseline check as on a pull
-# request (CI-4; before, nothing built main itself).
+# Push to main: the same lint, build matrix, coverage, sanitizers and Linux baseline check as on a
+# pull request (CI-4; before, nothing built main itself).
 #
 # Coverage and badge deployment stay off until the owner decides where a badge lives
 # (todo/docs.md, DOC-6); turning them on needs contents: write above and true below.
@@ -51,6 +51,16 @@ jobs:
         build/coverage/htmlcov/
       coverage_xml_path: coverage.xml
       coverage_html_path: htmlcov
+
+  # ASan + UBSan and TSan on every push, as on a pull request (see on_pr__main.yml).
+  sanitizers:
+    name: Sanitizers
+    uses: ai-warevo/.github/.github/workflows/reusable__common__sanitizers_cpp23.yml@main
+    with:
+      build_cmd: 'make build'
+      test_cmd: 'make test && for run in $(seq 1 20); do build/$PRESET/tests/spoofiq_tests "[batch]" || exit 1; done'
+      apt_packages: 'libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev'
+      working_directory: '.'
 
   # REL-8: see on_pr__main.yml. This run also keeps the actions cache filled with the baseline
   # image for the pull requests to read: a cache is read by the branch that wrote it and by pull
