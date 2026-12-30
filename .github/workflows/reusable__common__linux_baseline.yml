@@ -19,8 +19,10 @@
 #   3. In the same two containers, the Release binary opens its window under Xvfb with Mesa's
 #      software renderer and is still drawing 8 s later, at its first start and once per
 #      language of locales/ (todo/i18n.md); the first frames are kept as the artifact
-#      gui-first-frame. Those containers also hold fonts-dejavu-core and fonts-noto-cjk, so
-#      that every translation rasterizes there ("[fonts-real]"); the archives ship no font.
+#      gui-first-frame. The containers hold no font package at all: since I18N-6 the
+#      executable carries subsets of Noto Sans CJK (assets/fonts/) and draws Japanese,
+#      Korean, Simplified Chinese and Russian from them, English and German from them too
+#      where the system has no font, so every glyph in those frames comes out of the binary.
 #      Nothing is clicked there (todo/testing-qa.md, QA-1 to QA-3).
 #
 # The release workflow calls this with both toolchains and keeps the binaries for its `package`
@@ -252,12 +254,12 @@ jobs:
       # the artifact gui-first-frame. Buttons, the batch, closing the window: not covered.
       # Since the localization (todo/i18n.md) the same is done once per language of locales/,
       # from a config file that holds nothing but `language`: the frame shows the tab labels
-      # and the Batch Spoofer tab in that language, drawn with the fonts the application finds
-      # on a plain Ubuntu (fonts-dejavu-core for Latin and Cyrillic, fonts-noto-cjk for
-      # Chinese, Japanese and Korean). Both packages go into this throw-away container only;
-      # the archives ship no font (I18N-6 is the decision on that). The opt-in font test of
-      # spoofiq_tests (tests/font_manager_tests.cpp, "[fonts-real]") runs there with the same
-      # two fonts: every translation and every language selector label must have its glyphs.
+      # and the Batch Spoofer tab in that language. No font package goes into this container
+      # (before I18N-6 it got fonts-dejavu-core and fonts-noto-cjk): the glyphs of every
+      # language come from the font subsets the executable carries (assets/fonts/), so a frame
+      # with every glyph in place is the proof that the bundle works on a system without CJK
+      # fonts. The glyph check of spoofiq_tests (tests/font_manager_tests.cpp, "[fonts]") runs
+      # against the same bundled fonts in the step above, in the same fontless containers.
       - name: The graphical interface opens its window in every language (Xvfb, software rendering)
         run: |
           set -euo pipefail
@@ -270,11 +272,10 @@ jobs:
             echo "::group::ubuntu:$release"
             docker run --rm -e RUNTIME_PACKAGES="$RUNTIME_PACKAGES" -e TOOLCHAINS="$TOOLCHAINS" \
               -e EXPECTED="$(cat VERSION)" -e RELEASE="$release" -e LANGUAGES="$languages" \
-              -e TESTS="/work/build/$TESTS_PRESET/tests/spoofiq_tests" \
               -v "$PWD:/work:ro" -v "$shots:/shots" "ubuntu:$release" bash -e -c '
               export DEBIAN_FRONTEND=noninteractive
               apt-get update -qq
-              apt-get install -y -qq --no-install-recommends $RUNTIME_PACKAGES xvfb libgl1-mesa-dri x11-utils x11-apps netpbm fonts-dejavu-core fonts-noto-cjk
+              apt-get install -y -qq --no-install-recommends $RUNTIME_PACKAGES xvfb libgl1-mesa-dri x11-utils x11-apps netpbm
               Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > /tmp/xvfb.log 2>&1 &
               for _ in 1 2 3 4 5 6 7 8 9 10; do DISPLAY=:99 xdpyinfo > /dev/null 2>&1 && break; sleep 0.5; done
               export DISPLAY=:99
@@ -313,14 +314,13 @@ jobs:
                 done
               done
 
-              latin_font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
-              cjk_font=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
-              ls -l "$latin_font" "$cjk_font"
-              SPOOFIQ_FONT_PATH="$latin_font" SPOOFIQ_CJK_FONT_PATH="$cjk_font" "$TESTS" "[fonts-real]"
+              # No font package is installed here, on purpose: this counts what a plain
+              # container holds, which is nothing, so every glyph above came out of the executable.
+              echo "font files under /usr/share/fonts in this container: $(find /usr/share/fonts -type f 2> /dev/null | wc -l)"
               '
             echo "::endgroup::"
           done
-          echo "The window of every Release binary opened under Xvfb on ubuntu:22.04 and ubuntu:24.04, at its first start and in each language of locales/, and every translation rasterized with the fonts of a plain Ubuntu (first frames: artifact gui-first-frame)" |
+          echo "The window of every Release binary opened under Xvfb on ubuntu:22.04 and ubuntu:24.04, at its first start and in each language of locales/, every glyph from the fonts the executable carries (no font package in the containers; first frames: artifact gui-first-frame)" |
             tee -a "$GITHUB_STEP_SUMMARY"
           ls -l "$shots"
 
