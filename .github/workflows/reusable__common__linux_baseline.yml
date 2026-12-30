@@ -19,11 +19,13 @@
 #   3. In the same two containers, the Release binary opens its window under Xvfb with Mesa's
 #      software renderer and is still drawing 8 s later, at its first start and once per
 #      language of locales/ (todo/i18n.md); the first frames are kept as the artifact
-#      gui-first-frame. The containers hold no font package at all: since I18N-6 the
-#      executable carries subsets of Noto Sans CJK (assets/fonts/) and draws Japanese,
-#      Korean, Simplified Chinese and Russian from them, English and German from them too
-#      where the system has no font, so every glyph in those frames comes out of the binary.
-#      Nothing is clicked there (todo/testing-qa.md, QA-1 to QA-3).
+#      gui-first-frame. No font package is installed for this, and no CJK font is in the
+#      container (only the DejaVu that fontconfig brings along as a dependency of the X
+#      stack): since I18N-6 the executable carries subsets of Noto Sans CJK (assets/fonts/)
+#      and draws Japanese, Korean, Simplified Chinese and Russian from them, so those frames
+#      show glyphs that exist nowhere on the system. English and German are drawn with the
+#      DejaVu of the container, the font of the system, as on any Linux. Nothing is clicked
+#      there (todo/testing-qa.md, QA-1 to QA-3).
 #
 # The release workflow calls this with both toolchains and keeps the binaries for its `package`
 # job, which needs this job: a binary that fails here is not archived. The pull request and push
@@ -254,12 +256,14 @@ jobs:
       # the artifact gui-first-frame. Buttons, the batch, closing the window: not covered.
       # Since the localization (todo/i18n.md) the same is done once per language of locales/,
       # from a config file that holds nothing but `language`: the frame shows the tab labels
-      # and the Batch Spoofer tab in that language. No font package goes into this container
-      # (before I18N-6 it got fonts-dejavu-core and fonts-noto-cjk): the glyphs of every
-      # language come from the font subsets the executable carries (assets/fonts/), so a frame
-      # with every glyph in place is the proof that the bundle works on a system without CJK
-      # fonts. The glyph check of spoofiq_tests (tests/font_manager_tests.cpp, "[fonts]") runs
-      # against the same bundled fonts in the step above, in the same fontless containers.
+      # and the Batch Spoofer tab in that language. No font package is asked for (before
+      # I18N-6 this got fonts-noto-cjk and fonts-dejavu-core): the glyphs of Japanese, Korean,
+      # Simplified Chinese and Russian come from the font subsets the executable carries
+      # (assets/fonts/), and the container has no CJK font, so those frames are the proof that
+      # the bundle works on a system without one. DejaVu Sans comes in anyway, as a dependency
+      # of fontconfig, and English and German are drawn with it, the font of the system. The
+      # glyph check of spoofiq_tests (tests/font_manager_tests.cpp, "[fonts]") runs in the
+      # step above, in containers that hold nothing but the runtime packages and no font.
       - name: The graphical interface opens its window in every language (Xvfb, software rendering)
         run: |
           set -euo pipefail
@@ -314,13 +318,14 @@ jobs:
                 done
               done
 
-              # No font package is installed here, on purpose: this counts what a plain
-              # container holds, which is nothing, so every glyph above came out of the executable.
-              echo "font files under /usr/share/fonts in this container: $(find /usr/share/fonts -type f 2> /dev/null | wc -l)"
+              # What the container holds by way of fonts: no CJK font, only what fontconfig
+              # brought along (DejaVu), so the Japanese, Korean and Chinese glyphs above came
+              # out of the executable.
+              echo "font files under /usr/share/fonts: $(find /usr/share/fonts -type f 2> /dev/null | wc -l), in: $(find /usr/share/fonts -mindepth 1 -type d 2> /dev/null | tr '\n' ' ')"
               '
             echo "::endgroup::"
           done
-          echo "The window of every Release binary opened under Xvfb on ubuntu:22.04 and ubuntu:24.04, at its first start and in each language of locales/, every glyph from the fonts the executable carries (no font package in the containers; first frames: artifact gui-first-frame)" |
+          echo "The window of every Release binary opened under Xvfb on ubuntu:22.04 and ubuntu:24.04, at its first start and in each language of locales/, Japanese, Korean, Simplified Chinese and Russian from the fonts the executable carries (no CJK font in the containers; first frames: artifact gui-first-frame)" |
             tee -a "$GITHUB_STEP_SUMMARY"
           ls -l "$shots"
 
