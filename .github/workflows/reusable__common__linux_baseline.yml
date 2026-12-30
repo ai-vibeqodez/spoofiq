@@ -321,7 +321,7 @@ jobs:
               # What the container holds by way of fonts: no CJK font, only what fontconfig
               # brought along (DejaVu), so the Japanese, Korean and Chinese glyphs above came
               # out of the executable.
-              echo "font files under /usr/share/fonts: $(find /usr/share/fonts -type f 2> /dev/null | wc -l), in: $(find /usr/share/fonts -mindepth 1 -type d 2> /dev/null | tr '\n' ' ')"
+              echo "font files under /usr/share/fonts: $(find /usr/share/fonts -type f 2> /dev/null | wc -l), in: $(find /usr/share/fonts -mindepth 1 -type d -printf "%f " 2> /dev/null)"
               '
             echo "::endgroup::"
           done
