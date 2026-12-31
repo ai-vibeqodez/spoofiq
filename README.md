@@ -4,7 +4,7 @@
 
 Spoofiq is a C++23 native desktop application for batch-processing images and embedding authentic Apple iPhone EXIF metadata. Built with Dear ImGui for a responsive, fullscreen dockable interface.
 
-**Current state**: v1.0.0 (2026-11-25) is shipped and taken as it is; v1.0.1 is in development. There are no release binaries yet for either version — build from source (see [Build](#build)).
+**Current state**: v1.1.0 (2026-12-31) — the fixes of the v1.0.1 scope (complete EXIF, working batch processing, safe writes), CI, the release pipeline and the localization in six languages. Binaries are published by the release workflow on the [Releases](../../releases) page; until a release is there, build from source (see [Build](#build)).
 
 **Platforms**: Windows and Linux. macOS is not supported in 1.0.x (no preset, no CI job, never run there).
 
@@ -399,9 +399,9 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 
 ## Roadmap
 
-The plan is a prioritized backlog in [`todo/`](todo/README.md). v1.0.1 is the next release (the P0 fixes, CI, the release pipeline and QA); after that ([todo/post-1.0.md](todo/post-1.0.md)):
+The plan is a prioritized backlog in [`todo/`](todo/README.md). v1.1.0 ships the P0 fixes, CI, the release pipeline and the localization; after that ([todo/post-1.0.md](todo/post-1.0.md)):
 
-- **v1.1.0**: Localization, GPS coordinate randomization, timestamp jitter and shifting
+- **v1.2.0**: GPS coordinate randomization, timestamp jitter and shifting, file browser
 - **v1.2.0**: File browser with native OS dialogs, drag-and-drop input
 - **v1.3.0**: Video processing (QuickTime atoms)
 - **v1.4.0+**: Bulk preset import/export, multi-threaded batch processing, overlay/WebRTC streaming mode
