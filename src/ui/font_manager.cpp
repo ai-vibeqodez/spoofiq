@@ -154,8 +154,11 @@ void build_glyph_ranges(ImFontAtlas& atlas, const std::string& language, ImVecto
     builder.BuildRanges(&out_ranges);
 }
 
-/* The glyph ranges Dear ImGui reads at Build() time: they have to outlive the fonts added
-   with them, so they live in rebuild_now() and the add_* functions fill them in. */
+/* The glyph ranges Dear ImGui reads at Build() time. The add_* functions fill them in.
+   They have to outlive the fonts added with them: Dear ImGui keeps the pointer in every
+   ImFontConfig for as long as the font lives (imgui.h: the array data needs to persist as
+   long as the font is alive) and reads it on every Build() of the atlas, so they do not
+   live on the stack of rebuild_now(); see there. */
 struct AtlasRanges {
     ImVector<ImWchar> base;           // what a Latin font file is asked for
     ImVector<ImWchar> script;         // what a script font file is asked for
@@ -498,7 +501,15 @@ bool FontManager::rebuild_now(std::string_view language_code) {
     ImFontAtlas* atlas = io.Fonts;
     atlas->Clear();
 
-    AtlasRanges ranges;
+    /* Not on this stack: Dear ImGui keeps their pointers in the atlas until its fonts are
+       cleared (AtlasRanges above), so they live for as long as the program, and every
+       rebuild replaces their content. */
+    static AtlasRanges ranges;
+    ranges.base.clear();
+    ranges.script.clear();
+    ranges.bundled.clear();
+    ranges.bundled_script.clear();
+
     build_glyph_ranges(*atlas, language, ranges.base);
     for (const auto& range : script_glyph_ranges(language)) {
         push_range(ranges.script, range.first, range.last);

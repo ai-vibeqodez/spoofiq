@@ -64,6 +64,29 @@ private:
     std::string previous_;
 };
 
+/* One ImGui context for the scope it is declared in, gone at the end of it even when a
+   REQUIRE throws. A context that outlives its test is more than a leak: Dear ImGui makes the
+   context of before current again when the next one is created (CreateContext() restores the
+   previous context), so the test after would add its fonts to the stale atlas of that one.
+   Hence the context made here is made current by hand too. What a rebuild left behind, the
+   language, goes back with it. */
+class ScopedImGuiContext {
+public:
+    ScopedImGuiContext()
+        : context_(ImGui::CreateContext()) {
+        ImGui::SetCurrentContext(context_);
+    }
+    ~ScopedImGuiContext() {
+        ImGui::DestroyContext(context_);
+        I18n::instance().set_language("en");
+    }
+    ScopedImGuiContext(const ScopedImGuiContext&) = delete;
+    ScopedImGuiContext& operator=(const ScopedImGuiContext&) = delete;
+
+private:
+    ImGuiContext* context_;
+};
+
 /* A font file for a variable to point at: the bytes of a bundled font, or whatever is
    given, in a file that goes away with the object. */
 class TempFontFile {
@@ -310,9 +333,11 @@ TEST_CASE("Language selector labels are ASCII and render with base font", "[font
 }
 
 /* The fonts the interface ships with, through FontManager as the application loads them,
-   with no system font and no variable: every codepoint of every translation of every
-   language has a glyph, and the glyph has ink. A translation with a character its
-   bundled font lacks fails here (tools/subset_fonts.py makes the fonts). */
+   with no variable: every codepoint of every translation of every language has a glyph, and
+   the glyph has ink. A translation with a character its bundled font lacks fails here
+   (tools/subset_fonts.py makes the fonts). What is the bundled font's own (the characters
+   Dear ImGui needs, the size of the atlas) is asserted where the atlas was built from it, so
+   that no number here depends on the fonts of the machine. */
 TEST_CASE("FontManager draws every language from the bundled fonts", "[fonts]") {
     const ScopedEnv no_latin("SPOOFIQ_FONT_PATH", "");
     const ScopedEnv no_cjk("SPOOFIQ_CJK_FONT_PATH", "");
@@ -321,7 +346,7 @@ TEST_CASE("FontManager draws every language from the bundled fonts", "[fonts]") 
     i18n.clear();
     i18n.load_embedded_locales();
 
-    ImGui::CreateContext();
+    const ScopedImGuiContext context;
     auto& manager = FontManager::instance();
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
 
@@ -335,31 +360,40 @@ TEST_CASE("FontManager draws every language from the bundled fonts", "[fonts]") 
         /* The script of the language comes from the bundled font; English and German may
            take a font of the system instead, which is theirs to do. */
         const bool may_use_system_font = language == "en" || language == "de";
+        const bool from_bundle = manager.resolved_font_path().starts_with("bundled:");
         if (!may_use_system_font) {
             REQUIRE(manager.resolved_font_path() ==
                     "bundled:" + std::string(FontManager::bundled_font_for_language(language)->file));
         }
-        /* ImGui's '?' for a codepoint without a glyph, and the ellipsis it truncates with
-           (U+2026: the font has it, so one glyph instead of three dots). */
+        /* ImGui's '?' for a codepoint without a glyph. */
         REQUIRE(font.FindGlyphNoFallback('?') != nullptr);
         REQUIRE(font.FallbackGlyph != nullptr);
-        REQUIRE(font.EllipsisChar == 0x2026);
-        REQUIRE(font.EllipsisCharCount == 1);
 
         require_glyphs(font, i18n, language);
         require_ink(font, i18n, language);
+
+        /* Only of an atlas built from the bundled font. With a font of the system for English
+           or German, its glyph count and texture size are that font's (the hosted CI runners'
+           font has 1362 glyphs in these ranges), and whether it has the ellipsis is its own
+           affair too. The bundled fonts are held to these numbers from their bytes, on every
+           machine, by "Every bundled font has a glyph for every codepoint of its language". */
+        if (!from_bundle) {
+            continue;
+        }
+        /* The ellipsis it truncates with (U+2026: the font has it, so one glyph instead of
+           three dots). */
+        REQUIRE(font.EllipsisChar == 0x2026);
+        REQUIRE(font.EllipsisCharCount == 1);
 
         /* A few hundred glyphs per language, not the tens of thousands of whole blocks. */
         REQUIRE(font.Glyphs.Size < 1000);
         REQUIRE(atlas->TexWidth * atlas->TexHeight <= 512 * 512);
     }
-
-    ImGui::DestroyContext();
-    i18n.set_language("en");
 }
 
 /* The same, straight from the embedded bytes: what a machine without any font gets in
-   English and German too. */
+   English and German too. Only the bytes and their ranges go in, so every number here is
+   the same on every machine. */
 TEST_CASE("Every bundled font has a glyph for every codepoint of its language", "[fonts]") {
     auto& i18n = I18n::instance();
     i18n.clear();
@@ -368,7 +402,7 @@ TEST_CASE("Every bundled font has a glyph for every codepoint of its language", 
     for (const auto& language : I18n::available_languages()) {
         const FontManager::BundledFont& bundled_font = *FontManager::bundled_font_for_language(language);
         INFO("language=" << language << " font=" << bundled_font.file);
-        ImGui::CreateContext();
+        const ScopedImGuiContext context;
         ImFontAtlas* atlas = ImGui::GetIO().Fonts;
         ImVector<ImWchar> ranges;
         for (std::size_t i = 0; i + 1 < bundled_font.ranges.size(); i += 2) {
@@ -390,17 +424,26 @@ TEST_CASE("Every bundled font has a glyph for every codepoint of its language", 
         }
         REQUIRE(font->Glyphs.Size == static_cast<int>(codepoints) + 1);
 
+        /* ImGui's '?' for a codepoint without a glyph, and the ellipsis it truncates with
+           (U+2026: the font has it, so one glyph instead of three dots). */
+        REQUIRE(font->FindGlyphNoFallback('?') != nullptr);
+        REQUIRE(font->FallbackGlyph != nullptr);
+        REQUIRE(font->EllipsisChar == 0x2026);
+        REQUIRE(font->EllipsisCharCount == 1);
+        /* A few hundred glyphs per font, not the tens of thousands of whole blocks, in a
+           texture of at most 512 x 512. */
+        REQUIRE(font->Glyphs.Size < 1000);
+        REQUIRE(atlas->TexWidth * atlas->TexHeight <= 512 * 512);
+
         require_glyphs(*font, i18n, language);
-        ImGui::DestroyContext();
     }
-    i18n.set_language("en");
 }
 
 TEST_CASE("FontManager defers and applies language atlas rebuilds", "[fonts]") {
     const ScopedEnv no_latin("SPOOFIQ_FONT_PATH", "");
     const ScopedEnv no_cjk("SPOOFIQ_CJK_FONT_PATH", "");
 
-    ImGui::CreateContext();
+    const ScopedImGuiContext context;
     ImGuiIO& io = ImGui::GetIO();
     auto& manager = FontManager::instance();
 
@@ -418,8 +461,6 @@ TEST_CASE("FontManager defers and applies language atlas rebuilds", "[fonts]") {
     REQUIRE(io.Fonts->IsBuilt());
     REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-latn-cyrl.otf");
     REQUIRE_FALSE(manager.apply_pending());
-
-    ImGui::DestroyContext();
 }
 
 /* The two variables replace a part of the bundled font. The files here are the bundled
@@ -433,7 +474,7 @@ TEST_CASE("The font variables replace a part of the bundled font", "[fonts]") {
     const TempFontFile japanese(font_bytes(bundled("jpan")));
     const TempFontFile not_a_font(std::string_view("this is not a font, but it is a file"));
 
-    ImGui::CreateContext();
+    const ScopedImGuiContext context;
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
     auto& manager = FontManager::instance();
     const auto rebuild_ja = [&] {
@@ -475,9 +516,6 @@ TEST_CASE("The font variables replace a part of the bundled font", "[fonts]") {
         REQUIRE(manager.resolved_font_path() == "bundled:spoofiq-ui-latn-cyrl.otf");
         require_glyphs(*atlas->Fonts[0], i18n, "ru");
     }
-
-    ImGui::DestroyContext();
-    i18n.set_language("en");
 }
 
 /* End-to-end check with font files of your own, through the two variables: every
@@ -494,7 +532,7 @@ TEST_CASE("FontManager rasterizes every translation with the given font files", 
     i18n.clear();
     i18n.load_embedded_locales();
 
-    ImGui::CreateContext();
+    const ScopedImGuiContext context;
     auto& manager = FontManager::instance();
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
 
@@ -506,7 +544,4 @@ TEST_CASE("FontManager rasterizes every translation with the given font files", 
         INFO("fonts=" << manager.resolved_font_path());
         require_glyphs(*atlas->Fonts[0], i18n, language);
     }
-
-    ImGui::DestroyContext();
-    i18n.set_language("en");
 }
