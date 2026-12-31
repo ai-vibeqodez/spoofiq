@@ -6,11 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New
 
 ---
 
-## [Unreleased]
+## [1.1.0] - 2026-12-31
 
-The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](todo/i18n.md)).
+Version 1.1.0 carries what was planned as the v1.0.1 fix release — complete EXIF, working batch processing, safe writes, CI and the release pipeline — and the localization of the interface in six languages.
 
 ### Added
+
 - Localization of the interface in English, Russian, German, Simplified Chinese, Japanese and Korean: the translations are JSON files under `locales/`, embedded into the executable at build time and looked up by key, with a fallback to English for a missing key. The tabs, panels, dialogs, status lines and Console log lines are translated; the CLI and the log file stay English. Nobody has looked at the translated interface on a real display yet: CI renders its first frame in every language under Xvfb (I18N-4)
 - A language selector in the **Appearance** tab, and a `language` setting in `config.json` (`en`, `ru`, `de`, `zh-CN`, `ja`, `ko`): an alias such as `zh-cn` is brought into that spelling when the file is read, and an unknown value starts as English
 - A font atlas per language, and the fonts to fill it: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, 224 760 bytes in all) are embedded into the executable like the translations, so no font has to be on the machine and the archives carry none. Japanese, Korean, Simplified Chinese and Russian are drawn from the subset of their script — Latin included, so one line is one typeface — and their atlas builds in 8 to 16 ms with 64 to 128 KB of texture, where the whole blocks of a system font took 0.5 to 1.3 s and 4 to 8 MB; English and German keep the font of the system and fall back to the subset where there is none. The atlas and the translations switch together between two frames
@@ -20,15 +21,6 @@ The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](
 - Tests of the localization: every English key in every locale with the same placeholders, every format key filled, the English locale printable ASCII, the `language` setting normalized, glyph ranges that cover every translation, atlas rebuilds deferred to the frame boundary, stable tab identities across languages, the labeled widgets inline in a wide window and wrapped in a narrow one; the atlas of every language built from the bundled fonts, with a glyph that has ink for every code point of every translation and of every selector label (a translation with a character its subset lacks fails the build, which is the signal to run the subset script), and the two font variables replacing a part of the bundle; and an opt-in check (`spoofiq_tests "[fonts-real]"`) that goes through font files from the environment
 - CI: the Linux baseline check opens the window once per language under Xvfb, at its first start and from a config file that holds nothing but `language`, and keeps the first frames as the artifact `gui-first-frame`; its rendering container gets no CJK font (DejaVu comes along with fontconfig), so the Japanese, Korean and Chinese frames show glyphs that exist nowhere on the system
 - Build: on MSVC the targets of the project compile with `/utf-8`
-
-### Changed
-- UI strings in C++ are keys (`core::tr("tab.batch")`): the text lives in the locale files only, and the ASCII guard of #15 checks the keys
-- Widgets with translated labels keep a stable ImGui ID whatever the language, so the selected tab and the widget state survive a switch; buttons take the width of their text, labeled controls wrap or stack in a narrow window, and the presets tab goes to one column when two do not fit
-- CI: the test suite runs under ASan + UBSan and under TSan on every pull request and push to `main`, as in the weekly run, and the batch tests twenty more times per sanitizer; a new test floods one event inbox from six concurrent batches while the consumer drains (#18, [todo/code-quality.md](todo/code-quality.md) → CODE-28)
-
-## [Unreleased]
-
-### Added
 - The Linux release binaries are built on an Ubuntu 22.04 baseline and tried where they have to start: `.github/docker/Dockerfile.release-linux-22.04` is built on the CI runner by `reusable__common__linux_baseline.yml`, which builds the Linux archives in it and fails unless every binary needs no glibc above 2.35 and no libstdc++ version, and — in plain `ubuntu:22.04` and `ubuntu:24.04` containers with only the runtime packages — loads, prints its version, converts an image with `--cli`, passes the test suite and opens its window under Xvfb (the first frames are kept as a workflow artifact). Every pull request and push to `main` runs the check with GCC; the release workflow runs it with both toolchains and takes its Linux archives from it
 - A release workflow, `on_wfd__release` (run by hand on `main`): takes the version and these notes from the top section of this file, builds every preset with the tests and the sanitizers, and publishes three archives — `spoofiq-X.Y.Z-linux-gcc-15.tar.gz`, `spoofiq-X.Y.Z-linux-clang-22-libstdcxx.tar.gz` and `spoofiq-X.Y.Z-windows-msvc.zip`, each with the executable and a `README-INSTALL.txt` — plus `checksums.txt` (SHA-256); it then tags `vX.Y.Z` and opens the GitHub Release with those files and the notes. Everything but that last step was rehearsed in a dry run
 - Continuous integration on every pull request and push to `main`: `make lint` (clang-format 22), eight builds — GCC 15 and Clang 22 (libstdc++ and libc++) on Linux, MSVC on Windows, each in Debug and Release — the tests of the Debug presets and a coverage floor of 80 % of the lines (82.5 % measured). A weekly run repeats the tests under ASan + UBSan and under TSan
@@ -42,6 +34,10 @@ The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](
 - `include/aw/spoofiq/event_bus/batch_event_inbox.hpp`: a thread-safe inbox that hands batch events to the UI thread in publication order
 
 ### Changed
+
+- UI strings in C++ are keys (`core::tr("tab.batch")`): the text lives in the locale files only, and the ASCII guard of #15 checks the keys
+- Widgets with translated labels keep a stable ImGui ID whatever the language, so the selected tab and the widget state survive a switch; buttons take the width of their text, labeled controls wrap or stack in a narrow window, and the presets tab goes to one column when two do not fit
+- CI: the test suite runs under ASan + UBSan and under TSan on every pull request and push to `main`, as in the weekly run, and the batch tests twenty more times per sanitizer; a new test floods one event inbox from six concurrent batches while the consumer drains (#18, [todo/code-quality.md](todo/code-quality.md) → CODE-28)
 - The Linux release archives need glibc 2.35 or newer instead of 2.43, and no libstdc++ version at all: they are no longer taken from the CI matrix, whose Ubuntu 26.04 containers produce binaries that start only on a system as new as theirs, but built on an Ubuntu 22.04 baseline with the new CMake option `SPOOFIQ_STATIC_CXX_RUNTIME` (OFF by default; GCC and Clang on Linux), which links libstdc++ and libgcc statically into `spoofiq_app` and `spoofiq_tests` while glibc, libGL and the X11 libraries stay dynamic. With it, the archives start on Ubuntu 22.04 and 24.04, Debian 12, Fedora 37 and newer and RHEL 10 — not on RHEL 9, whose glibc is 2.34. The archive names are unchanged; `README-INSTALL.txt` of a Linux archive states the glibc the binary needs and the distributions that have it, read from the binary
 - Overwrite and numbering policy, the same in the GUI and the CLI: an existing `IMG_XXXX.jpg` is never overwritten. With "Skip existing" (`--skip-existing`) the image goes to the next free index; without it that input fails with an error naming the file and the batch continues with the next input. A failed input takes no index, so the numbering has no gaps; inputs are processed in sorted name order whatever the file system returns, and hidden (dot-prefixed) files are not inputs
 - The CLI runs through the same batch orchestrator as the GUI, so it follows that policy and its `--start-index` and `--skip-existing` options
@@ -61,6 +57,7 @@ The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](
 - README, `AGENTS.md` and `docs/ARCHITECTURE.md` describe the code on `main` again: the build state, presets and dependency pins, the CLI options and exit codes, the settings file, the supported formats and the image pipeline, the module list, the threading model, the release procedure, the state of CI and the known limitations; the planning moved to a prioritized backlog under `todo/`
 
 ### Fixed
+
 - Every output image carries a complete, valid EXIF block: IFD0, an Exif IFD (ExifVersion, DateTimeOriginal/Digitized with their UTC offsets, FNumber, ISOSpeedRatings, FocalLength, FocalLengthIn35mmFilm, PixelXDimension/PixelYDimension, LensMake, LensModel) and a GPS IFD (GPSVersionID, latitude and longitude with their references), with every offset inside the segment and the entries of each directory sorted by tag; values that are not set are left out. Until now the block held only Make, Model, Orientation and Software followed by two IFD pointers into nothing, and the lens, exposure, date and GPS data of the preset never reached the file
 - The EXIF segment was placed in front of the JFIF APP0, and injecting into a JPEG that already had EXIF produced a second EXIF segment; the segment now follows a leading JFIF APP0 and replaces what it describes
 - Portrait photos came out sideways: the EXIF Orientation of a JPEG source (all eight values, mirrored ones included) is now applied to the pixels, so the output is upright and carries Orientation 1
@@ -91,10 +88,12 @@ The work for v1.1.0. It is not part of the v1.0.1 release below ([todo/i18n.md](
 - A CLI test looked on stdout for the warning about a default config that could not be created; the CLI writes warnings to stderr. The branch of that test runs only for a non-root user, which the CI containers never use, so it failed the first sanitizer runs on a hosted runner (ASan and TSan alike) and nothing else
 
 ### Removed
-- The options that did nothing: the CLI flags `--randomize-gps`, `--gps-radius`, `--custom-datetime`, `--shift-timestamp` and `--shift-seconds` (a script that still passes one gets an error that says so), the GUI controls for the current time, a custom datetime, the timestamp shift and the GPS embedding/randomization, and their settings fields. They come back in v1.1.0 as real features; a config file that still has their keys loads as before
+
+- The options that did nothing: the CLI flags `--randomize-gps`, `--gps-radius`, `--custom-datetime`, `--shift-timestamp` and `--shift-seconds` (a script that still passes one gets an error that says so), the GUI controls for the current time, a custom datetime, the timestamp shift and the GPS embedding/randomization, and their settings fields. They may come back in a later version as real features; a config file that still has their keys loads as before
 - `.tif`/`.tiff` as input formats: the decoder has no TIFF support, so such files were picked up and then failed with "Invalid image data". They are no longer inputs; the CLI reports how many TIFF files it ignored and the GUI shows them as not processed
 - `BatchOrchestrator::process_batch()` without `Options` (the overload that took a plain start index); callers use the `Options` overload
 - Outdated plan files: `PHASE_1_STATUS.md`, `PHASE_2_PLAN.md`, `PHASE_3_QA.md`, `RELEASE_PLAN.md`
+---
 
 ---
 

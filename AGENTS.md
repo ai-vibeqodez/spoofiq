@@ -79,7 +79,7 @@ Rules for working with spoofiq to prevent common mistakes.
 - `CHANGELOG.md` — Release notes source (required format: `## [X.Y.Z] - YYYY-MM-DD`)
 - `AGENTS.md` — This file (project-specific rules)
 - `README.md`, `docs/ARCHITECTURE.md` — must match the code (see Documentation)
-- `todo/` — The backlog: v1.0.1 exit criteria, one task per line, ticked with the PR number when done
+- `todo/` — The backlog: the exit criteria of the current release (v1.1.0), one task per line, ticked with the PR number when done
 - `include/aw/spoofiq/<module>/` and `src/<module>/` — one directory per module: `core`, `io`, `proc`, `config`, `cli`, `logging`, `event_bus`, `ui` (with `ui/panels/`) and `overlay` (`overlay_common.cpp`, `overlay_posix.cpp`, `overlay_win32.cpp`)
 - `locales/<code>.json` — The translations (`en`, `de`, `ja`, `ko`, `ru`, `zh-CN`; `en.json` is the reference), embedded into the executable at build time by `cmake/embed_locales.cmake` (the object library `spoofiq_core_i18n`)
 - `include/aw/spoofiq/core/i18n.hpp` — The lookup (`core::tr()`, `core::tr_format()`, the `language` code normalization); `include/aw/spoofiq/ui/font_manager.hpp` — the font atlas built per language; `include/aw/spoofiq/ui/widgets.hpp` and `labels.hpp` — widgets whose visible label and ImGui ID are apart
