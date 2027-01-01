@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New
 
 ---
 
+## [Unreleased]
+
+Nothing yet.
+
+---
+
 ## [1.1.0] - 2026-12-31
 
 Version 1.1.0 carries what was planned as the v1.0.1 fix release — complete EXIF, working batch processing, safe writes, CI and the release pipeline — and the localization of the interface in six languages.
