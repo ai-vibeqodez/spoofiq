@@ -1024,8 +1024,12 @@ TEST_CASE("The same seed writes the same files; a file's variation depends on it
             CHECK(result->success_count == 6);
         }
         for (int index = 1; index <= 6; ++index) {
-            CHECK(read_bytes(dir.path() / "first" / output_name(index)) ==
-                  read_bytes(dir.path() / "second" / output_name(index)));
+            /* Compared through a digest: a failure then says how the files differ, and does not
+               print a JPEG into Catch2's text layout. */
+            const std::string difference = aw::spoofiq::tests::support::file_difference(
+                dir.path() / "first" / output_name(index), dir.path() / "second" / output_name(index));
+            INFO(difference);
+            CHECK(difference.empty());
         }
     }
 
