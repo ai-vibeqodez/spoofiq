@@ -1,4 +1,8 @@
+/* Every case starts with the locales and the language as at startup and leaves them so,
+   whatever way it ended (tests/ui_test_support.hpp): by hand, at the end of the case, a failed
+   assertion would skip that. */
 #include <catch2/catch_test_macros.hpp>
+#include "ui_test_support.hpp"
 #include <aw/spoofiq/core/i18n.hpp>
 
 #include <algorithm>
@@ -7,6 +11,7 @@
 #include <vector>
 
 using namespace aw::spoofiq::core;
+using aw::spoofiq::tests::support::SharedStateScope;
 
 namespace {
 
@@ -34,6 +39,7 @@ std::vector<std::string> format_placeholders(std::string_view text) {
 } // namespace
 
 TEST_CASE("I18n ships all required languages", "[i18n]") {
+    const SharedStateScope state;
     const auto languages = I18n::available_languages();
     for (const std::string expected : {"en", "ru", "de", "zh-CN", "ja", "ko"}) {
         REQUIRE(std::find(languages.begin(), languages.end(), expected) != languages.end());
@@ -50,6 +56,7 @@ TEST_CASE("I18n ships all required languages", "[i18n]") {
 }
 
 TEST_CASE("I18n switches active language and falls back to English", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.set_language("en");
 
@@ -72,6 +79,7 @@ TEST_CASE("I18n switches active language and falls back to English", "[i18n]") {
 }
 
 TEST_CASE("I18n merges nested JSON and falls back per key", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.set_language("en");
 
@@ -98,6 +106,7 @@ TEST_CASE("I18n merges nested JSON and falls back per key", "[i18n]") {
 }
 
 TEST_CASE("All embedded locales define every English key", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.clear();
     i18n.load_embedded_locales();
@@ -116,6 +125,7 @@ TEST_CASE("All embedded locales define every English key", "[i18n]") {
 }
 
 TEST_CASE("Locales preserve format placeholders from English", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.clear();
     i18n.load_embedded_locales();
@@ -134,6 +144,7 @@ TEST_CASE("Locales preserve format placeholders from English", "[i18n]") {
    would otherwise come back as the raw text (tr_format never throws). The numbers stand for
    the arguments the interface passes: counts, indices and strings all format with "{}". */
 TEST_CASE("tr_format fills the placeholders of every formatted key", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.clear();
     i18n.load_embedded_locales();
@@ -182,6 +193,7 @@ TEST_CASE("tr_format fills the placeholders of every formatted key", "[i18n]") {
    other locales may use their script; tests/font_manager_tests.cpp builds the atlas of every
    language from the bundled fonts and checks that their glyphs are there. */
 TEST_CASE("The English locale is printable ASCII, so the default font can draw it", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.clear();
     i18n.load_embedded_locales();
@@ -202,6 +214,7 @@ TEST_CASE("The English locale is printable ASCII, so the default font can draw i
 }
 
 TEST_CASE("tr_format formats translations and tolerates malformed formats", "[i18n]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.set_language("en");
     REQUIRE(tr_format("batch.start_button", 3).find('3') != std::string::npos);
@@ -219,6 +232,7 @@ TEST_CASE("tr_format formats translations and tolerates malformed formats", "[i1
    language, and say something else than the English, since the block is in front of the user
    in every run. The glyphs are checked by tests/font_manager_tests.cpp. */
 TEST_CASE("The metadata variation keys are translated in every language", "[i18n][variation]") {
+    const SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.clear();
     i18n.load_embedded_locales();

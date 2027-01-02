@@ -2,10 +2,13 @@
    context frame by frame, its buttons are pressed through their ImGui IDs, the folder dialog
    is a scripted stand-in for the FolderPicker interface (the real one needs a display and is
    never opened here) and the paths of a drop go in through the same apply_drop() that UiRoot
-   calls. The classification itself is tested in tests/dropped_input_tests.cpp. */
+   calls. The classification itself is tested in tests/dropped_input_tests.cpp. Every case starts
+   with the state the application keeps in statics as at startup (tests/ui_test_support.hpp): the
+   notice of the case about a computer without a folder dialog stays open, and is closed again
+   before the next case. */
 #include <catch2/catch_test_macros.hpp>
 
-#include "batch_test_support.hpp"
+#include "ui_test_support.hpp"
 
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
@@ -14,7 +17,6 @@
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/ui/dropped_input.hpp>
 #include <aw/spoofiq/ui/error_dialog.hpp>
-#include <aw/spoofiq/ui/font_manager.hpp>
 #include <aw/spoofiq/ui/folder_picker.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/ui.hpp>
@@ -90,20 +92,12 @@ struct ExecutorScope {
     ExecutorScope& operator=(const ExecutorScope&) = delete;
 };
 
-/* An ImGui context with the atlas of English, as the application builds it. */
-struct ImGuiScope {
-    ImGuiScope() {
-        ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        io.DisplaySize = ImVec2(1280.0f, 1024.0f);
-        io.DeltaTime = 1.0f / 60.0f;
-        io.IniFilename = nullptr;
-        REQUIRE(aw::spoofiq::ui::FontManager::instance().initialize("en"));
-        REQUIRE(aw::spoofiq::core::I18n::instance().set_language("en") == "en");
-    }
-    ~ImGuiScope() { ImGui::DestroyContext(); }
-    ImGuiScope(const ImGuiScope&) = delete;
-    ImGuiScope& operator=(const ImGuiScope&) = delete;
+/* An ImGui context with the atlas of English, as the application builds it. The display is
+    1024 tall, as the window of the harness: the whole panel fits, and ImGui does not press a
+    button that is scrolled out of view. */
+struct ImGuiScope : aw::spoofiq::tests::support::HeadlessUi {
+    ImGuiScope()
+        : HeadlessUi(ImVec2(1280.0f, 1024.0f)) {}
 };
 
 DroppedInput drop(const std::vector<fs::path>& paths) {
@@ -535,7 +529,6 @@ TEST_CASE("The dialog gets a title and a start folder it can take literally", "[
     }
 }
 
-/* Last on purpose: the notice stays open, and ErrorDialog has no way to close it from here. */
 TEST_CASE("Without a folder dialog on the computer the Browse button says so and changes nothing",
           "[ui][batch-panel][dialog]") {
     TempDir dir("panel_nodialog");
@@ -561,4 +554,22 @@ TEST_CASE("Without a folder dialog on the computer the Browse button says so and
     CHECK(panel.input_folder() == a_text);
     CHECK(panel.input_count() == 2);
     CHECK(aw::spoofiq::ui::ErrorDialog::is_open()); // the typed path still works
+}
+
+/* The notice of a missing folder dialog stays open until OK is pressed, in the application as
+    in the case above, and nothing in the interface closes it without a frame. ErrorDialog::reset()
+    does: the scopes of tests/ui_test_support.hpp call it before and after a case, and this is
+    what it does. */
+TEST_CASE("ErrorDialog::reset closes the notice and forgets it, without a frame", "[ui][dialog]") {
+    using aw::spoofiq::ui::ErrorDialog;
+    const aw::spoofiq::tests::support::SharedStateScope state;
+
+    REQUIRE_FALSE(ErrorDialog::is_open());
+    ErrorDialog::reset(); // nothing open: nothing happens
+    CHECK_FALSE(ErrorDialog::is_open());
+
+    ErrorDialog::show("A title", "A message");
+    REQUIRE(ErrorDialog::is_open());
+    ErrorDialog::reset();
+    CHECK_FALSE(ErrorDialog::is_open());
 }

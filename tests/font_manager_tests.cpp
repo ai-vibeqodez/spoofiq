@@ -1,4 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
+
+#include "ui_test_support.hpp"
+
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/ui/font_manager.hpp>
 #include <imgui.h>
@@ -65,27 +68,11 @@ private:
 };
 
 /* One ImGui context for the scope it is declared in, gone at the end of it even when a
-   REQUIRE throws. A context that outlives its test is more than a leak: Dear ImGui makes the
-   context of before current again when the next one is created (CreateContext() restores the
-   previous context), so the test after would add its fonts to the stale atlas of that one.
-   Hence the context made here is made current by hand too. What a rebuild left behind, the
-   language, goes back with it. */
-class ScopedImGuiContext {
-public:
-    ScopedImGuiContext()
-        : context_(ImGui::CreateContext()) {
-        ImGui::SetCurrentContext(context_);
-    }
-    ~ScopedImGuiContext() {
-        ImGui::DestroyContext(context_);
-        I18n::instance().set_language("en");
-    }
-    ScopedImGuiContext(const ScopedImGuiContext&) = delete;
-    ScopedImGuiContext& operator=(const ScopedImGuiContext&) = delete;
-
-private:
-    ImGuiContext* context_;
-};
+   REQUIRE throws: a context that outlives its test is more than a leak, the test after would
+   add its fonts to the stale atlas of that one. What a rebuild left behind, the language, goes
+   back with it: the scope resets the state the application keeps in statics before and after
+   (tests/ui_test_support.hpp). */
+using ScopedImGuiContext = aw::spoofiq::tests::support::ImGuiContextScope;
 
 /* A font file for a variable to point at: the bytes of a bundled font, or whatever is
    given, in a file that goes away with the object. */
@@ -290,6 +277,7 @@ TEST_CASE("FontManager keeps a system font for the Latin languages", "[fonts]") 
 }
 
 TEST_CASE("FontManager glyph ranges cover every locale's translations", "[fonts]") {
+    const aw::spoofiq::tests::support::SharedStateScope state;
     auto& i18n = I18n::instance();
     i18n.clear();
     i18n.load_embedded_locales();

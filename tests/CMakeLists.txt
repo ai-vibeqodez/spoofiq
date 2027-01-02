@@ -105,3 +105,10 @@ target_sources(spoofiq_tests PRIVATE
 # of the tab's content back from the draw lists: nothing runs over the window border, text keeps a margin from it,
 # no hint sits on an input, and the hint under "Base time" is whole and keeps more than a row spacing from its field.
 target_sources(spoofiq_tests PRIVATE metadata_variation_layout_tests.cpp)
+
+# ── The scopes of the ui tests: tests/ui_test_support.hpp (header-only, so nothing is added here).
+# HeadlessUi is an ImGui context with the atlas of English, ImGuiContextScope a context without it,
+# SharedStateScope none: each puts the state the application keeps in statics (the notice of the error
+# dialog, the language and locales of I18n, the last language of FontManager, the console mirror and
+# buffer of the logger) back as at startup, before the case and after it, so that no case depends on
+# the one before it: the suite passes with --order rand (todo/testing-qa.md, TEST-13).

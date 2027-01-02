@@ -4,7 +4,7 @@
    frame, so all of this runs headless. */
 #include <catch2/catch_test_macros.hpp>
 
-#include "batch_test_support.hpp"
+#include "ui_test_support.hpp"
 
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <aw/spoofiq/ui/appearance.hpp>
@@ -25,17 +25,7 @@ using aw::spoofiq::tests::support::ScopedEnv;
 using aw::spoofiq::tests::support::TempDir;
 
 /* One ImGui context per test, gone at the end of it. It writes nothing to disk. */
-class Context {
-public:
-    Context() {
-        ImGui::CreateContext();
-        ImGui::GetIO().IniFilename = nullptr;
-        ImGui::GetIO().LogFilename = nullptr;
-    }
-    ~Context() { ImGui::DestroyContext(); }
-    Context(const Context&) = delete;
-    Context& operator=(const Context&) = delete;
-};
+using Context = aw::spoofiq::tests::support::ImGuiContextScope;
 
 const ImGuiStyle& style() {
     return ImGui::GetStyle();

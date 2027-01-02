@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include "ui_test_support.hpp"
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/core/types.hpp>
 #include <aw/spoofiq/ui/font_manager.hpp>
@@ -18,6 +19,8 @@ using namespace aw::spoofiq::core;
 using namespace aw::spoofiq::ui;
 
 namespace {
+
+using aw::spoofiq::tests::support::HeadlessUi;
 
 struct TabIdentity {
     ImGuiID id = 0;
@@ -65,15 +68,9 @@ std::vector<std::string> labels_of(const std::vector<TabIdentity>& tabs) {
 /* ImGui derives widget identity from the label text. Translated labels must therefore keep a
    stable "###id" suffix, otherwise switching languages resets the selected tab and widget state. */
 TEST_CASE("Main tab identities and selection survive language switches", "[ui][i18n]") {
+    const HeadlessUi ui(ImVec2(1280.0f, 720.0f));
     auto& i18n = I18n::instance();
     i18n.set_language("en");
-
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = ImVec2(1280.0f, 720.0f);
-    io.DeltaTime = 1.0f / 60.0f;
-    io.IniFilename = nullptr;
-    REQUIRE(FontManager::instance().initialize("en"));
 
     /* No panels are registered, so UiRoot only renders the tab bar and placeholder text
        without touching config.json or the event bus. */
@@ -104,7 +101,6 @@ TEST_CASE("Main tab identities and selection survive language switches", "[ui][i
     }
 
     i18n.set_language("en");
-    ImGui::DestroyContext();
 }
 
 TEST_CASE("Stable labels keep translated widget text out of ImGui IDs", "[ui][i18n]") {
@@ -120,16 +116,6 @@ TEST_CASE("Stable labels keep translated widget text out of ImGui IDs", "[ui][i1
 /* ── The labeled widgets of include/aw/spoofiq/ui/widgets.hpp, in one headless window ── */
 
 namespace {
-
-/* A context with the atlas of English, built by FontManager as the application does: without
-   a renderer backend nothing else builds it, and a frame asserts on an atlas that is not. */
-void create_widget_context() {
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.DeltaTime = 1.0f / 60.0f;
-    io.IniFilename = nullptr;
-    REQUIRE(FontManager::instance().initialize("en"));
-}
 
 /* One frame of a window `width` pixels wide and tall enough for no scrollbar, in which `draw`
    places its items as the first ones. `start` is where the first row of the content begins and
@@ -170,7 +156,10 @@ bool near(float a, float b) {
    lower down has it above. */
 TEST_CASE("Labeled widgets put the label inline in a wide window and above the widget in a narrow one",
           "[ui][i18n][widgets]") {
-    create_widget_context();
+    /* A context with the atlas of English, built by FontManager as the application does:
+       without a renderer backend nothing else builds it, and a frame asserts on an atlas that
+       is not built. */
+    const HeadlessUi ui;
 
     char text[64] = "text";
     char lens[512] = "lens";
@@ -241,14 +230,12 @@ TEST_CASE("Labeled widgets put the label inline in a wide window and above the w
     CHECK(wrapped_label.size.y >= line_height);          // a text item, wrapping as it needs
     CHECK(wrapped_label.size.x < inline_box.size.x);     // narrower than the unwrapped text
     CHECK(inline_box.size.x > frame_height * 2.0f);
-
-    ImGui::DestroyContext();
 }
 
 /* The wrapped label is a text item of its own; the helper makes a click on it toggle the value
    like the label of an ordinary checkbox would. */
 TEST_CASE("The wrapped label of a checkbox toggles it", "[ui][i18n][widgets]") {
-    create_widget_context();
+    const HeadlessUi ui;
     ImGuiIO& io = ImGui::GetIO();
 
     bool checked = false;
@@ -272,12 +259,10 @@ TEST_CASE("The wrapped label of a checkbox toggles it", "[ui][i18n][widgets]") {
 
     CHECK(changed);
     CHECK(checked);
-
-    ImGui::DestroyContext();
 }
 
 TEST_CASE("same_line_if_fits keeps a row only while the next item fits", "[ui][i18n][widgets]") {
-    create_widget_context();
+    const HeadlessUi ui;
 
     ImVec2 start;
     float content = 0.0f;
@@ -300,12 +285,10 @@ TEST_CASE("same_line_if_fits keeps a row only while the next item fits", "[ui][i
         ImGui::Text("Info");
     });
     CHECK(near(after, before)); // nothing fits: the next item goes on the next row
-
-    ImGui::DestroyContext();
 }
 
 TEST_CASE("The width helpers measure the text and nothing else", "[ui][i18n][widgets]") {
-    create_widget_context();
+    const HeadlessUi ui;
 
     ImVec2 start;
     float content = 0.0f;
@@ -322,6 +305,4 @@ TEST_CASE("The width helpers measure the text and nothing else", "[ui][i18n][wid
         wrapped_label("");
         CHECK(ImGui::GetItemRectMin().y == before.y);
     });
-
-    ImGui::DestroyContext();
 }

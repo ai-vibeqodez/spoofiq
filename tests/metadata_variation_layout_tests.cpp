@@ -13,7 +13,7 @@
    window sizes CI never opens. */
 #include <catch2/catch_test_macros.hpp>
 
-#include "batch_test_support.hpp"
+#include "ui_test_support.hpp"
 
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
@@ -395,21 +395,10 @@ std::optional<ImRect> lowest_button(const std::vector<Shape>& shapes, float fram
 }
 
 /* An ImGui context with the atlas of English, built by FontManager as the application builds
-    it: without a renderer backend nothing else builds it, and a frame asserts on an atlas that
-    is not. It goes with the scope. */
-struct HeadlessUi {
-    HeadlessUi() {
-        ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.DeltaTime = 1.0f / 60.0f;
-        io.DisplaySize = ImVec2(1280.0f, 720.0f); // the window the application opens
-        REQUIRE(aw::spoofiq::ui::FontManager::instance().initialize("en"));
-    }
-    ~HeadlessUi() { ImGui::DestroyContext(); }
-    HeadlessUi(const HeadlessUi&) = delete;
-    HeadlessUi& operator=(const HeadlessUi&) = delete;
-};
+    it, for the 1280x720 window the application opens; and the state the application keeps in
+    statics (the notice of the error dialog among it, which a case before may have left open)
+    put back as at startup, before the scope and after it. */
+using HeadlessUi = aw::spoofiq::tests::support::HeadlessUi;
 
 /* Presses the OK button of the error dialog, as a click would; the frame after it has no
    dialog. The dialog has to be in the frame before: a test may have left the notice of a
