@@ -8,7 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- GPS randomization and timestamp shifting for a batch (F-1, F-2), as real functions on both paths: the options of v1.0.0 that did nothing and were removed in #8 are back. `proc::MetadataVariation` (`include/aw/spoofiq/proc/metadata_variation.hpp`) is the model and `BatchOrchestrator` applies it to every file before the image pipeline. **GPS**: with `--randomize-gps` the file at `IMG_{index}` gets a random point inside `--gps-radius` (1 to 5000 m) of the preset's position, uniform over the disc. **Time**: the file at `index` carries the base time (`--custom-datetime <ISO-8601>`, local time; the moment the batch started without it) plus `--shift-seconds` for every index after the start index of the batch (`--shift-timestamp`; negative goes back) plus a random whole number of seconds in ±`--timestamp-jitter` (1 to 3600); the three EXIF times, their UTC offsets and `gps_datetime` follow. Every random choice is a pure function of the seed and the output index, so `--gps-seed <N>` writes the same files again whatever path the batch takes and whatever files failed before (the variation follows the index); without a seed the batch draws one from the clock and the log says which. Nothing enabled: the output is that of v1.1.0
+- The CLI refuses a variation option that would change nothing instead of ignoring it: `--randomize-gps` needs `--gps-radius` (nothing is guessed) and the other way round, `--shift-timestamp` and `--shift-seconds` need each other and the shift must not be 0, `--timestamp-jitter 0` is an error, and `--gps-seed` is an error without `--randomize-gps` or `--timestamp-jitter`. The "removed option" error is gone. A base time that does not exist (February 30th, before 1970) is an error with the expected format in the message
+- A **"3. Metadata variation"** block in the Batch Spoofer tab, between the quick settings and the run: *Vary GPS position* with its radius, *Base time* (typed; empty is the moment of processing), *Shift timestamp per file* with a signed slider, *Jitter* and the seed. A variation the batch cannot use is said when START is pressed. Ten strings in the six languages; the run section is "4. Execution & Progress" now
+- A `metadata_variation` object in `config.json` (`randomize_gps`, `gps_radius_meters`, `base_datetime`, `shift_timestamp`, `shift_seconds`, `jitter_seconds`, `seed`), off by default: a file of v1.1.0 has no such key and loads unchanged, and the keys of the v1.0.0 options stay ignored
+- Core library API: `proc::MetadataVariation`, `BatchOrchestrator::Options::variation`, `BatchOrchestrator::metadata_for()`, `io::MetadataIO::format_local_datetime()` and `io::MetadataIO::parse_local_datetime()` (strict: a time that does not exist is `nullopt`)
+- Tests of all of it: 20 test cases (133 in all) — the default path tag for tag and byte for byte against v1.1.0's construction, exact and bounded shifts and jitter, positions inside the radius through the EXIF writer, byte-identical runs from one seed on the batch path and on the panel's path, the CLI options with every error message, the config object, and the new keys in every language
+
+### Changed
+
+- The Japanese, Korean and Simplified Chinese font subsets are cut again (`tools/subset_fonts.py`, after reproducing the committed ones byte for byte) so that the new translations have their glyphs: 78 684, 50 444 and 77 040 bytes, 234 288 in all (were 76 028, 48 764, 71 848 and 224 760)
+- README's roadmap has one `v1.2.0` bullet; REL-3 is recorded as done (released as v1.1.0 on 2027-01-01), and CODE-2 and F-1/F-2 are ticked in `todo/`
+
+### Fixed
+
+- `ExifData::gps_datetime` said `2024:09:30 14:23:45` for every file since v1.0.0, a constant from the Python prototype. It is the date of the file's timestamp now: a batch that gives a file its time sets it with the three EXIF times; otherwise it is empty, since the writer stamps the moment of processing. It was never written as a tag and still is not
 
 ---
 
