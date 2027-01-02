@@ -91,3 +91,11 @@ if(MSVC)
     target_compile_options(spoofiq_tests PRIVATE /utf-8)
 endif()
 
+# ── Input of the batch panel (F-4): tests/dropped_input_tests.cpp sorts the paths of a drop
+# without a window, tests/batch_panel_input_tests.cpp draws the panel into an ImGui context,
+# presses its buttons through their ImGui IDs and starts a batch from dropped files. The folder
+# dialog is a scripted FolderPicker: the real one needs a display and is never opened here.
+target_sources(spoofiq_tests PRIVATE
+    dropped_input_tests.cpp
+    batch_panel_input_tests.cpp
+)
