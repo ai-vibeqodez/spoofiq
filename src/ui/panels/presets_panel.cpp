@@ -25,6 +25,18 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 
 namespace {
 
+/* The line under the title of the list and of the editor. ImGui::Separator() would be the same
+   line outside the Columns() of a wide window, but inside them it spans every column, from the
+   left edge of the content to the right border of the window, whatever padding the window
+   keeps; this one ends where the content of its column does. */
+void title_separator() {
+    const ImVec2 from = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImGui::GetWindowDrawList()->AddRectFilled(from, ImVec2(from.x + width, from.y + 1.0f),
+                                              ImGui::GetColorU32(ImGuiCol_Separator));
+    ImGui::Dummy(ImVec2(width, 0.0f));
+}
+
 /* Whether the buttons of a row, at the width of their translated text, fit on one line. They
    used to have fixed widths that the longer translations overflow. */
 bool buttons_fit_on_one_row(const std::vector<std::string>& labels) {
@@ -94,7 +106,7 @@ void PresetsPanel::render_preset_list(float child_height) {
     using core::tr;
 
     ImGui::TextWrapped("%s", tr("presets.saved").c_str());
-    ImGui::Separator();
+    title_separator();
 
     ImGui::BeginChild("PresetList", ImVec2(0, child_height), true);
     for (int i = 0; i < static_cast<int>(settings_.presets.size()); ++i) {
@@ -142,7 +154,7 @@ void PresetsPanel::render_preset_editor() {
     }
 
     ImGui::TextWrapped("%s", tr("presets.parameters").c_str());
-    ImGui::Separator();
+    title_separator();
 
     ImGui::BeginChild("PresetEditor", ImVec2(0, -100), true);
 

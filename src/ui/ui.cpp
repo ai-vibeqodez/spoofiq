@@ -65,14 +65,20 @@ void UiRoot::render() {
                                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
                                     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
 
+    /* Begin() locks the padding of a window to the style it sees at that moment, so the 16 px
+       that the content keeps from the border of the window are pushed before it. They stay
+       pushed while the content is drawn, because the windows begun inside read them as well:
+       the framed lists of the Presets tab, the popups of the combos. The error dialog is drawn
+       after the last pop, with the padding of the theme, as before. Rounding and border size
+       are read for this window's Begin() alone (a child window and a popup have their own of
+       each), so they are pushed last and popped first, two off the top of the stack. */
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 16.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 
     if (ImGui::Begin("##MainWindow", nullptr, window_flags)) {
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleVar(2);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 16.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 8.0f));
 
         ImGui::PushFont(ImGui::GetFont());
@@ -148,11 +154,12 @@ void UiRoot::render() {
             ImGui::EndTabBar();
         }
 
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar();
     } else {
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleVar(2);
     }
     ImGui::End();
+    ImGui::PopStyleVar();
 
     ui::ErrorDialog::render();
 }
