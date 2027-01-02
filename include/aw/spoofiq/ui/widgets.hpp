@@ -66,6 +66,7 @@ inline void input_hint(std::string_view hint) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     wrapped_label(hint);
     ImGui::PopStyleColor();
+    ImGui::Spacing();
 }
 
 inline float checkbox_width(std::string_view label) {
