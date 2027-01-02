@@ -75,24 +75,24 @@ private:
 using ScopedImGuiContext = aw::spoofiq::tests::support::ImGuiContextScope;
 
 /* A font file for a variable to point at: the bytes of a bundled font, or whatever is
-   given, in a file that goes away with the object. */
+   given, in a directory of its own that goes away with the object. The name is nobody
+   else's: two runs of the suite on one machine (a seed loop next to a sanitizer run) used
+   to write and remove the same file in the temp directory, and one of them then read a
+   font that was gone and fell back to the bundle. */
 class TempFontFile {
 public:
-    explicit TempFontFile(std::string_view bytes) {
-        static int counter = 0;
-        path_ = std::filesystem::temp_directory_path() / ("spoofiq-font-test-" + std::to_string(counter++) + ".otf");
+    explicit TempFontFile(std::string_view bytes)
+        : dir_("font") {
+        path_ = dir_.path() / "font.otf";
         std::ofstream out(path_, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    }
-    ~TempFontFile() {
-        std::error_code ec;
-        std::filesystem::remove(path_, ec);
     }
     TempFontFile(const TempFontFile&) = delete;
     TempFontFile& operator=(const TempFontFile&) = delete;
     [[nodiscard]] std::string path() const { return path_.string(); }
 
 private:
+    aw::spoofiq::tests::support::TempDir dir_;
     std::filesystem::path path_;
 };
 
