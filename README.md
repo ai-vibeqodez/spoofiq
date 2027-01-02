@@ -39,7 +39,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **Folder picker and drag-and-drop**: pick the input folder in the dialog of the operating system (**Browse...**), or drop a folder or image files onto the window
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
 - **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (236 KB of Noto Sans CJK subsets), so no font has to be installed
-- 148 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
+- 149 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
 - Video processing (MP4/MOV metadata injection)
@@ -123,7 +123,7 @@ make test PRESET=gcc-15-debug               # ctest --preset
 ./build/gcc-15-debug/tests/spoofiq_tests    # the same tests, with the assertion count
 ```
 
-One `ctest` test (`spoofiq_tests`): 133 test cases, about 203 000 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON: in the `*-debug`, `gcc-15-coverage`, `gcc-15-asan`, `gcc-15-tsan` and `msvc-debug` presets and in a plain top-level build; the `*-release` presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`), the metadata variation of a batch (the default path against v1.1.0's output, exact shifts, bounded jitter, positions inside the radius, byte-identical runs from one seed), the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window) and the text of the interface (the string literals of the UI sources and the built-in presets are printable ASCII, and the atlas of every language has a glyph with ink for every code point of its translations, built from the bundled fonts); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
+One `ctest` test (`spoofiq_tests`): 149 test cases, about 230 000 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON: in the `*-debug`, `gcc-15-coverage`, `gcc-15-asan`, `gcc-15-tsan` and `msvc-debug` presets and in a plain top-level build; the `*-release` presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`), the metadata variation of a batch (the default path against v1.1.0's output, exact shifts, bounded jitter, positions inside the radius, byte-identical runs from one seed), the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window), the text of the interface (the string literals of the UI sources and the built-in presets are printable ASCII, and the atlas of every language has a glyph with ink for every code point of its translations, built from the bundled fonts), the input of the batch panel (a drop classified without a window, the panel drawn in an ImGui context with its buttons pressed through their ImGui IDs) and the layout of the Batch Spoofer tab (its frame read back from the draw lists at three window sizes and in two narrow ones with wide text); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
 
 ## Continuous integration
 
@@ -328,7 +328,7 @@ spoofiq_app --cli \
 - spdlog is pinned to v1.17.0 because v1.14.1 (bundled fmt 10.2.1) does not compile with Clang 22
 
 **Testing:**
-- Catch2 v3.6.0 with 133 test cases, run as one `ctest` test; the font tests build the atlas of every language from the bundled fonts and need no font on the machine, and one opt-in check with font files of your own is skipped unless `SPOOFIQ_FONT_PATH` or `SPOOFIQ_CJK_FONT_PATH` is set
+- Catch2 v3.6.0 with 149 test cases, run as one `ctest` test; the font tests build the atlas of every language from the bundled fonts and need no font on the machine, and one opt-in check with font files of your own is skipped unless `SPOOFIQ_FONT_PATH` or `SPOOFIQ_CJK_FONT_PATH` is set
 - Run via `make test PRESET=gcc-15-debug`, `ctest --preset gcc-15-debug` or `./build/gcc-15-debug/tests/spoofiq_tests`
 - `make asan` and `make tsan` build and run the same tests under ASan + UBSan and under TSan, `make coverage` measures them (needs `gcovr` and `gcov-15`; report in `build/coverage/`)
 

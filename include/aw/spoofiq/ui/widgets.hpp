@@ -55,9 +55,9 @@ inline void wrapped_label(std::string_view label) {
 }
 
 /* A grey line under the input before it that says what goes into the input. Wrapped like a
-   label, and a row spacing away from what is above and below it: a line that follows a field
-   at the plain row spacing sits closer to the frame than the frame's own text does, and reads
-   as the bottom of the frame. */
+   label, and a row spacing more than usual above and below it: a line that follows a field at
+   the plain row spacing lies as near to the frame as one row lies to the next, and under a
+   field as wide as the window it read as the bottom of the frame. */
 inline void input_hint(std::string_view hint) {
     if (hint.empty()) {
         return;
