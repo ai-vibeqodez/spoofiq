@@ -736,15 +736,6 @@ TEST_CASE("All panels share one settings object: a theme change does not roll ba
 
 /* ---------- the metadata variation on the panel's path (F-1, F-2) ---------- */
 
-namespace {
-
-std::string file_bytes(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-} // namespace
-
 /* The panel's path goes through process_one() file by file, with the options copied into
    every pool task: it has to write the same files as process_batch(), from one seed and one
    base time for the whole batch, not one per file. */
@@ -777,11 +768,14 @@ TEST_CASE("A batch on the panel's path varies its files exactly like process_bat
     CHECK(panel.last<BatchCompletedEvent>()->total_images == 4);
     CHECK(panel.last<BatchCompletedEvent>()->total_errors == 0);
 
-    /* The same files to the byte, whichever path wrote them. */
+    /* The same files to the byte, whichever path wrote them; compared through a digest, so
+       that a failure says how they differ instead of printing a JPEG. */
     for (int index = 1; index <= 4; ++index) {
         const std::string name = aw::spoofiq::tests::support::output_name(index);
-        INFO(name);
-        CHECK(file_bytes(folders.out / name) == file_bytes(sync_out / name));
+        const std::string difference =
+            aw::spoofiq::tests::support::file_difference(folders.out / name, sync_out / name);
+        INFO(difference);
+        CHECK(difference.empty());
     }
 }
 

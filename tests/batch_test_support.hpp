@@ -300,6 +300,54 @@ inline nlohmann::json read_json(const fs::path& path) {
     return nlohmann::json::parse(text, nullptr, false);
 }
 
+/* The bytes of a file; `readable` is false when it could not be opened, which is not the
+   same as empty. */
+struct FileBytes {
+    bool readable = false;
+    std::vector<unsigned char> bytes;
+};
+
+inline FileBytes read_file_bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) {
+        return {};
+    }
+    return {true, {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()}};
+}
+
+/* FNV-1a over the bytes: enough to tell two files apart in a message, nothing more. */
+inline std::uint64_t digest_of(const std::vector<unsigned char>& bytes) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const unsigned char byte : bytes) {
+        hash = (hash ^ byte) * 1099511628211ULL;
+    }
+    return hash;
+}
+
+/* Empty when the two files hold the same bytes, else one line that names them, their sizes,
+   a digest of each and the offset of the first differing byte. Compare output files through
+   this, never as strings in a CHECK: a JPEG's bytes crash Catch2's text layout
+   (catch_textflow.cpp, unadvance), and the failure the CHECK should report is lost. */
+inline std::string file_difference(const fs::path& a, const fs::path& b) {
+    const FileBytes left = read_file_bytes(a);
+    const FileBytes right = read_file_bytes(b);
+    if (!left.readable) {
+        return std::format("{} cannot be read", a.string());
+    }
+    if (!right.readable) {
+        return std::format("{} cannot be read", b.string());
+    }
+    const auto [left_at, right_at] = std::ranges::mismatch(left.bytes, right.bytes);
+    if (left_at == left.bytes.end() && right_at == right.bytes.end()) {
+        return {};
+    }
+    const auto offset = static_cast<std::size_t>(left_at - left.bytes.begin());
+    return std::format("{} and {} differ: {} and {} bytes, FNV-1a {:#016x} and {:#016x}, first differing byte at "
+                       "offset {}",
+                       a.string(), b.string(), left.bytes.size(), right.bytes.size(), digest_of(left.bytes),
+                       digest_of(right.bytes), offset);
+}
+
 /// True when `folder` holds exactly IMG_0001.jpg .. IMG_count.jpg and each decodes as a complete image.
 inline bool is_contiguous_output(const fs::path& folder, int count) {
     for (int index = 1; index <= count; ++index) {

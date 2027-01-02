@@ -992,6 +992,20 @@ Arguments command_with(const Arguments& command, const std::vector<std::string>&
     return arguments;
 }
 
+/* What the log of a run without --gps-seed names after `hint`: the seed it drew. */
+std::string seed_after(const Run& run, const std::string_view hint) {
+    const auto at = run.out.find(hint);
+    INFO(run.out);
+    REQUIRE(at != std::string::npos);
+    std::string number;
+    for (std::size_t i = at + hint.size(); i < run.out.size() && std::isdigit(static_cast<unsigned char>(run.out[i]));
+         ++i) {
+        number += run.out[i];
+    }
+    REQUIRE_FALSE(number.empty());
+    return number;
+}
+
 } // namespace
 
 TEST_CASE("The variation options parse in both spellings and fill the variation", "[cli][parser][variation]") {
@@ -1197,9 +1211,14 @@ TEST_CASE("A run with the variation options writes varied files and the same rep
 
 TEST_CASE("A run without --gps-seed names the seed it drew, and that seed writes the same files again",
           "[cli][run][variation]") {
+    using aw::spoofiq::tests::support::file_difference;
     using aw::spoofiq::tests::support::output_name;
     Scenario scenario;
     scenario.make_images(3);
+    /* Every run counts from one base time. A run with the GPS varied and no --custom-datetime
+       leaves the three EXIF times empty, and the writer stamps each file with the second in
+       which it was written (resolve_datetimes, src/io/metadata_io.cpp): two runs with one seed
+       whose writes fall into different seconds write different files (TEST-12). */
     const auto run_into = [&](const fs::path& out, const std::optional<std::string>& seed) {
         Arguments arguments("spoofiq");
         arguments.add("--cli")
@@ -1210,42 +1229,44 @@ TEST_CASE("A run without --gps-seed names the seed it drew, and that seed writes
             .add("--preset=iphone_16_pro_max")
             .add("--randomize-gps")
             .add("--gps-radius")
-            .add("100");
+            .add("100")
+            .add("--custom-datetime")
+            .add("2024-09-30T14:23:45");
         if (seed) {
             arguments.add("--gps-seed").add(*seed);
         }
         return run_command(arguments);
     };
 
+    constexpr std::string_view hint = "the same files again: --gps-seed ";
     const fs::path first = scenario.out() / "first";
     const Run drawn = run_into(first, std::nullopt);
     REQUIRE(drawn.exit_code == 0);
-    const std::string hint = "the same files again: --gps-seed ";
-    const auto at = drawn.out.find(hint);
-    REQUIRE(at != std::string::npos);
-    std::string number;
-    for (std::size_t i = at + hint.size();
-         i < drawn.out.size() && std::isdigit(static_cast<unsigned char>(drawn.out[i])); ++i) {
-        number += drawn.out[i];
-    }
-    REQUIRE_FALSE(number.empty());
+    const std::string number = seed_after(drawn, hint);
     CHECK(drawn.out.contains("seed " + number));
 
+    /* The same files to the byte, compared through file_difference(): the bytes themselves
+       must not reach a CHECK, where they crash Catch2's text layout. */
     const fs::path second = scenario.out() / "second";
     const Run repeated = run_into(second, number);
     REQUIRE(repeated.exit_code == 0);
     CHECK_FALSE(repeated.out.contains(hint));
     for (int index = 1; index <= 3; ++index) {
-        CHECK(file_text(first / output_name(index)) == file_text(second / output_name(index)));
+        const std::string difference = file_difference(first / output_name(index), second / output_name(index));
+        INFO(difference);
+        CHECK(difference.empty());
     }
 
-    /* A run that draws its own seed again gets other points. */
+    /* A run that draws its own seed again names another one, and its batch is another one's.
+       Not every file has to differ: the position is a float, and at this radius two seeds give
+       the file at one index the same point about once in 100 000. */
     const fs::path third = scenario.out() / "third";
     const Run other = run_into(third, std::nullopt);
     REQUIRE(other.exit_code == 0);
-    bool identical = true;
+    CHECK(seed_after(other, hint) != number);
+    int same = 0;
     for (int index = 1; index <= 3; ++index) {
-        identical = identical && file_text(first / output_name(index)) == file_text(third / output_name(index));
+        same += file_difference(first / output_name(index), third / output_name(index)).empty() ? 1 : 0;
     }
-    CHECK_FALSE(identical);
+    CHECK(same < 3);
 }
