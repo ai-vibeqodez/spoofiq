@@ -61,9 +61,14 @@ void UiRoot::render() {
     ImGui::SetNextWindowSize(viewport->WorkSize);
     ImGui::SetNextWindowViewport(viewport->ID);
 
-    ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                    ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
-                                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
+    /* No decoration but the scrollbar: a tab taller than the window (the Batch Spoofer tab at
+       1280x720 is) is seen to continue below the edge, and the wheel is not the only way down.
+       The bar is shown by ImGui only then; it takes the outer 14 px of the padding of the
+       window, and the content ends before it. */
+    ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                    ImGuiWindowFlags_NoNavFocus;
 
     /* Begin() locks the padding of a window to the style it sees at that moment, so the 16 px
        that the content keeps from the border of the window are pushed before it. They stay

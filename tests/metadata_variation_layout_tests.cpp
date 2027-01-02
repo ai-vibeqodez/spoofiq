@@ -25,6 +25,7 @@
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
 #include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -124,11 +125,13 @@ float tab_bar_top(const ImGuiWindow& main) {
    a pixel beyond each end: they are left out. A glyph is two triangles, and its upper one
    spans the whole quad: it stands for both. The background of the window is left out as well:
    Begin() fills the window from border to border with it, whatever padding the window has, and
-   it is no content of the tab. */
-std::vector<Shape> shapes_of(const ImGuiWindow& main, float top) {
+   it is no content of the tab. Neither is the scrollbar of the window, which is there when a
+   tab is taller than the window. */
+std::vector<Shape> shapes_of(ImGuiWindow& main, float top) {
     ImGuiContext& g = *GImGui;
     const ImVec2 white = main.DrawList->_Data->TexUvWhitePixel;
     const ImU32 background_color = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const ImRect scrollbar = main.ScrollbarY ? ImGui::GetWindowScrollbarRect(&main, ImGuiAxis_Y) : ImRect();
     /* The piece of the font texture that the anti-aliased lines sample, a texel larger on every side. */
     ImRect line_texture{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
     for (int n = 0; n < IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 2; ++n) {
@@ -178,7 +181,7 @@ std::vector<Shape> shapes_of(const ImGuiWindow& main, float top) {
                 const bool background = filled && corner[0]->col == background_color && rect.Min.x <= main.Pos.x &&
                                         rect.Min.y <= main.Pos.y && rect.Max.x >= main.Rect().Max.x &&
                                         rect.Max.y >= main.Rect().Max.y;
-                if (line || background) {
+                if (line || background || (main.ScrollbarY && scrollbar.Contains(rect))) {
                     continue;
                 }
                 const bool text = !filled && corner[0]->uv.y == corner[1]->uv.y;
@@ -523,18 +526,23 @@ TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside th
             ++checked;
 
             /* The main window has its padding: Begin() locked it to 16 px, and the work rect, where
-               the tabs are drawn, is the window less it on every side. Until CODE-29 the padding
-               was pushed after Begin() and the content ran from border to border. */
+               the tabs are drawn, begins a padding in from the left and the top and ends a padding
+               before the right border, less the scrollbar of the window where the tab is taller
+               than the window (as every one of these tabs is). That the content ends a padding
+               above the bottom border, at the end of the scroll, is what the case after this one
+               reads. Until CODE-29 the padding was pushed after Begin() and the content ran from
+               border to border. */
             const ImRect window = main->Rect();
             INFO(language << " " << size.name << ": window x " << window.Min.x << " .. " << window.Max.x << ", y "
                           << window.Min.y << " .. " << window.Max.y << ", work rect x " << left << " .. " << right
                           << ", y " << main->WorkRect.Min.y << " .. " << main->WorkRect.Max.y);
             CHECK(main->WindowPadding.x == kWindowPadding);
             CHECK(main->WindowPadding.y == kWindowPadding);
-            CHECK(left >= window.Min.x + kWindowPadding - 0.5f);
-            CHECK(right <= window.Max.x - kWindowPadding + 0.5f);
-            CHECK(main->WorkRect.Min.y >= window.Min.y + kWindowPadding - 0.5f);
-            CHECK(main->WorkRect.Max.y <= window.Max.y - kWindowPadding + 0.5f);
+            CHECK(std::abs(left - (window.Min.x + kWindowPadding)) <= 0.5f);
+            /* On the right the scrollbar of the window comes before the padding when the tab is
+               taller than the window: every one of these tabs is. */
+            CHECK(std::abs(right - (window.Max.x - kWindowPadding - main->ScrollbarSizes.x)) <= 0.5f);
+            CHECK(std::abs(main->WorkRect.Min.y - (window.Min.y + kWindowPadding)) <= 0.5f);
             /* The header, above the tab bar, begins at the padding as well. (The arrows that
                scroll the tab bar in a narrow window are drawn beside the bar, into the padding
                of the window, which is why the check is on the header and not on the frame.) */
@@ -611,11 +619,11 @@ TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside th
 }
 
 /* The padding takes 32 px of the width and of the height of the window from every tab. A tab
-   taller than the window is not lost below its edge: the main window shows no scrollbar (it is
-   the window of the operating system, without decoration), but the wheel over it scrolls it,
-   and at the end of the scroll the START button, the last item of the tab, lies whole inside
-   the window and ends at the padding. With the settings of a first start, as the frames of CI
-   show the tab, and in the six languages of the interface. */
+   taller than the window is not lost below its edge: the main window, which shows no decoration,
+   shows a scrollbar then and only then, in the padding of the window, covering nothing; the
+   wheel over the tab scrolls it as well, and at the end of the scroll the START button, the last
+   item of the tab, lies whole inside the window and ends at the padding. With the settings of a
+   first start, as the frames of CI show the tab, and in the six languages of the interface. */
 TEST_CASE("A Batch Spoofer tab taller than the window is reached with the wheel, START whole above the padding",
           "[ui][layout][batch-panel]") {
     TempDir dir("tab_height");
@@ -673,7 +681,8 @@ TEST_CASE("A Batch Spoofer tab taller than the window is reached with the wheel,
 
             const ImRect window = main->Rect();
             const float room = window.Max.y - kWindowPadding; // where the content of the window ends
-            const float tab_bottom = bounds_of(shapes_of(*main, tab_content_top(*main))).Max.y;
+            const std::vector<Shape> shapes = shapes_of(*main, tab_content_top(*main));
+            const float tab_bottom = bounds_of(shapes).Max.y;
             /* On a display the renderer cuts the frame off at the window; here what does not fit
                ends beyond the edge, and an item beyond it entirely is not in the frame at all. */
             const bool taller = main->ScrollMax.y > 0.0f;
@@ -682,7 +691,29 @@ TEST_CASE("A Batch Spoofer tab taller than the window is reached with the wheel,
                           << (taller ? "the window scrolls by "
                                      : "the whole tab is in view; the window would scroll by ")
                           << main->ScrollMax.y << " px");
+            /* The scrollbar of the window is there when the tab is taller than the window, and
+               then only. It is what takes the outer style.ScrollbarSize pixels of the window;
+               the content ends a padding before it, as before the bar from the border. */
+            CHECK(main->ScrollbarY == taller);
+            INFO("scrollbar " << (main->ScrollbarY ? "" : "(none) ") << main->ScrollbarSizes.x << " px wide, content x "
+                              << main->WorkRect.Min.x << " .. " << main->WorkRect.Max.x << " of window x "
+                              << window.Min.x << " .. " << window.Max.x);
+            CHECK(main->ScrollbarSizes.x == (taller ? ImGui::GetStyle().ScrollbarSize : 0.0f));
+            CHECK(std::abs(main->WorkRect.Max.x - (window.Max.x - kWindowPadding - main->ScrollbarSizes.x)) <= 0.5f);
             if (taller) {
+                /* The bar lies in the padding of the window, and covers nothing: the tab keeps
+                   the margin of its text from it. (Without the bar the checks above failed;
+                   the rectangle of one that is not there may not be asked for.) */
+                if (main->ScrollbarY) {
+                    const ImRect bar = ImGui::GetWindowScrollbarRect(main, ImGuiAxis_Y);
+                    CHECK(bar.Min.x >= window.Max.x - kWindowPadding);
+                    CHECK(std::abs(bar.Max.x - window.Max.x) <= 0.5f);
+                    CHECK(bar.Min.y >= window.Min.y);
+                    CHECK(bar.Max.y <= window.Max.y + 0.5f);
+                    CHECK(bounds_of(shapes_of(*main, -FLT_MAX)).Max.x <= bar.Min.x);
+                    CHECK(bounds_of(shapes).Max.x <= bar.Min.x - aw::spoofiq::ui::text_edge_margin());
+                }
+
                 /* The wheel over the tab scrolls the window, as it does for the user: the pointer
                    arrives in one frame, the wheel in the next, the scroll in the one after. */
                 io.AddMousePosEvent(size.width * 0.5f, window.Min.y + kWindowPadding + 40.0f);
@@ -712,7 +743,7 @@ TEST_CASE("A Batch Spoofer tab taller than the window is reached with the wheel,
                 CHECK(std::abs(start->Max.y - room) <= 1.0f);
             }
             CHECK(start->Min.x >= window.Min.x + kWindowPadding - 1.0f);
-            CHECK(start->Max.x <= window.Max.x - kWindowPadding + 1.0f);
+            CHECK(start->Max.x <= window.Max.x - kWindowPadding - main->ScrollbarSizes.x + 1.0f);
         }
     }
     io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
@@ -765,7 +796,7 @@ TEST_CASE("The windows inside the tabs keep their padding and lie inside the con
         frame();
         frame();
 
-        const ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
+        ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
         REQUIRE(main != nullptr);
         const std::string name = ImGui::TabBarGetTabName(bar, &bar->Tabs[tab]);
         const ImRect content = main->WorkRect;
@@ -814,8 +845,8 @@ TEST_CASE("The windows inside the tabs keep their padding and lie inside the con
     aw::spoofiq::ui::ErrorDialog::show("A title", "A message");
     frame();
     frame();
-    const ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
-    REQUIRE(main != nullptr);
+    const ImGuiWindow* host = ImGui::FindWindowByName("##MainWindow");
+    REQUIRE(host != nullptr);
     const ImGuiWindow* dialog = nullptr;
     for (ImGuiWindow* window : g.Windows) {
         if (window->LastFrameActive == g.FrameCount && (window->Flags & ImGuiWindowFlags_Modal) != 0) {
@@ -827,10 +858,10 @@ TEST_CASE("The windows inside the tabs keep their padding and lie inside the con
                          << " .. " << dialog->Pos.y + dialog->Size.y);
     CHECK(dialog->WindowPadding.x == theme_padding.x);
     CHECK(dialog->WindowPadding.y == theme_padding.y);
-    CHECK(dialog->Pos.x >= main->Rect().Min.x);
-    CHECK(dialog->Pos.x + dialog->Size.x <= main->Rect().Max.x);
-    CHECK(dialog->Pos.y >= main->Rect().Min.y);
-    CHECK(dialog->Pos.y + dialog->Size.y <= main->Rect().Max.y);
+    CHECK(dialog->Pos.x >= host->Rect().Min.x);
+    CHECK(dialog->Pos.x + dialog->Size.x <= host->Rect().Max.x);
+    CHECK(dialog->Pos.y >= host->Rect().Min.y);
+    CHECK(dialog->Pos.y + dialog->Size.y <= host->Rect().Max.y);
 
     /* Closed again, so that no test after this one starts with the modal in the way. */
     press_error_dialog_ok();
