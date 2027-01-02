@@ -9,11 +9,11 @@ the translations in `locales/`. The owner decided this on I18N-6 (todo/i18n.md).
 | File | Draws | Code points | Bytes | Cut from |
 |------|-------|-------------:|------:|----------|
 | `spoofiq-ui-latn-cyrl.otf` | `ru`; `en` and `de` where the system has no font | 339 | 28 120 | Noto Sans CJK JP Regular |
-| `spoofiq-ui-jpan.otf` | `ja` | 596 | 78 684 | Noto Sans CJK JP Regular |
-| `spoofiq-ui-kore.otf` | `ko` | 486 | 50 444 | Noto Sans CJK KR Regular |
-| `spoofiq-ui-hans.otf` | `zh-CN` | 593 | 77 040 | Noto Sans CJK SC Regular |
+| `spoofiq-ui-jpan.otf` | `ja` | 602 | 80 000 | Noto Sans CJK JP Regular |
+| `spoofiq-ui-kore.otf` | `ko` | 498 | 52 148 | Noto Sans CJK KR Regular |
+| `spoofiq-ui-hans.otf` | `zh-CN` | 615 | 81 396 | Noto Sans CJK SC Regular |
 
-Together 234 288 bytes (229 KB) on disk, the same in the executable (the generated source
+Together 241 664 bytes (236 KB) on disk, the same in the executable (the generated source
 is about five times that, and only the bytes reach the binary): `cmake/embed_fonts.cmake`
 turns each file and its `.ranges` (the code points it has, one inclusive pair a line) into a
 source of the object library `spoofiq_ui_fonts`, and `include/aw/spoofiq/ui/font_manager.hpp`

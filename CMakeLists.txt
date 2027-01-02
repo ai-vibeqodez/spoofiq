@@ -167,6 +167,33 @@ if(NOT TARGET stb)
     target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 endif()
 
+# tinyfiledialogs (the folder dialog behind the Browse button of the batch panel,
+# src/ui/folder_picker.cpp). Two C files under the zlib license and no build requirement:
+# Windows and macOS open the dialog of the system itself, Linux runs a dialog program at run
+# time (zenity, kdialog, matedialog, qarma, ...), so nothing is linked there and the release
+# archives are unchanged. Its home is the git repository on SourceForge that its own header
+# names (git clone https://git.code.sf.net/p/tinyfiledialogs/code): that repository has no
+# tags, and the GitHub mirrors are five years old (native-toolkit/libtinyfiledialogs holds
+# 2.9.3 of 2020), so it is fetched like stb above: pinned to a commit, with the full history,
+# because a shallow clone cannot check out a commit once upstream master has moved past it.
+if(NOT TARGET tinyfiledialogs)
+    FetchContent_Declare(
+        tinyfiledialogs
+        GIT_REPOSITORY https://git.code.sf.net/p/tinyfiledialogs/code
+        GIT_TAG 5a93c0931fd3d298f9e045ce1d4cd37fa1ed8b2f)  # v3.22.2 [Nov 20, 2026], master
+    FetchContent_MakeAvailable(tinyfiledialogs) # no CMakeLists.txt there: this only fetches
+
+    # The dialog is C. Compiled as it is, under a name of its own: the strict warnings of this
+    # project are for its own code (like imgui above).
+    enable_language(C)
+    add_library(tinyfiledialogs STATIC "${tinyfiledialogs_SOURCE_DIR}/tinyfiledialogs.c")
+    target_include_directories(tinyfiledialogs SYSTEM PUBLIC "${tinyfiledialogs_SOURCE_DIR}")
+    if(WIN32)
+        # What tinyfiledialogs.c calls on Windows: the shell folder browser, COM, the common dialogs.
+        target_link_libraries(tinyfiledialogs PUBLIC ole32 shell32 comdlg32 gdi32 user32)
+    endif()
+endif()
+
 # ── Catch2 (v3) - Testing framework ────────────────────────────────────────────
 # The only place Catch2 is fetched: tests/CMakeLists.txt uses the target created here (CODE-22
 # had a second fetch of v3.4.0 there, next to this v3.6.0).
@@ -365,6 +392,8 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         src/ui/ui.cpp
         src/ui/appearance.cpp
         src/ui/error_dialog.cpp
+        src/ui/folder_picker.cpp
+        src/ui/dropped_input.cpp
         src/ui/font_manager.cpp
         src/ui/panels/batch_spoofer_panel.cpp
         src/ui/panels/presets_panel.cpp
@@ -376,9 +405,15 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         include/aw/spoofiq/ui/font_manager.hpp
         include/aw/spoofiq/ui/labels.hpp
         include/aw/spoofiq/ui/widgets.hpp
+        include/aw/spoofiq/ui/folder_picker.hpp
+        include/aw/spoofiq/ui/dropped_input.hpp
         include/aw/spoofiq/ui/detail/embedded_fonts.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui spoofiq_ui_fonts)
+
+# The folder dialog of the Browse button. Only src/ui/folder_picker.cpp includes it: the panel
+# knows the FolderPicker interface and nothing of the library.
+target_link_libraries(spoofiq_ui PRIVATE tinyfiledialogs)
 
 # Pass version from VERSION file as compile definition
 target_compile_definitions(spoofiq_ui PRIVATE

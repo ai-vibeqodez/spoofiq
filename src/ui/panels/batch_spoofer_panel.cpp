@@ -30,9 +30,10 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 #endif
 }
 
-BatchSpooferPanel::BatchSpooferPanel(AppContext& context)
+BatchSpooferPanel::BatchSpooferPanel(AppContext& context, std::shared_ptr<const FolderPicker> picker)
     : context_(context),
-      input_folder_(context.settings().last_input_directory) {
+      input_folder_(context.settings().last_input_directory),
+      picker_(std::move(picker)) {
     sync_preset_list();
     Logger::info("Loaded config: {} presets available", context.settings().presets.size());
 
@@ -71,15 +72,82 @@ void BatchSpooferPanel::sync_preset_list() {
 }
 
 int BatchSpooferPanel::cached_input_count() {
+    /* Dropped files are the input: exactly those, nothing is scanned. */
+    if (uses_dropped_files()) {
+        return static_cast<int>(dropped_files_.size());
+    }
     if (scanned_folder_ == input_folder_) {
         return cached_file_count_;
     }
     scanned_folder_ = input_folder_;
     std::vector<std::filesystem::path> unsupported;
-    const auto files = proc::BatchOrchestrator::collect_image_files(std::filesystem::path(input_folder_), &unsupported);
+    const auto files = proc::BatchOrchestrator::collect_image_files(path_from_utf8(input_folder_), &unsupported);
     cached_file_count_ = files ? static_cast<int>(files->size()) : 0;
     cached_unsupported_count_ = static_cast<int>(unsupported.size());
     return cached_file_count_;
+}
+
+void BatchSpooferPanel::set_input_folder(std::string folder) {
+    input_folder_ = std::move(folder);
+    context_.settings().last_input_directory = input_folder_;
+    mark_settings_changed();
+}
+
+void BatchSpooferPanel::clear_dropped_files() {
+    dropped_files_.clear();
+    dropped_unsupported_count_ = 0;
+}
+
+void BatchSpooferPanel::choose_folder_with_dialog() {
+    /* The dialog opens on the folder of the field when that is a folder. Blocking: it returns
+       when the user has chosen one or closed it, and the window draws no frame meanwhile. */
+    const std::filesystem::path current = path_from_utf8(input_folder_);
+    const FolderPick pick = picker_->pick_folder(core::tr("batch.folder_dialog_title"), current);
+
+    switch (pick.status) {
+    case FolderPick::Status::chosen:
+        /* A folder chosen in the dialog is the input again, dropped files or not. */
+        clear_dropped_files();
+        set_input_folder(utf8_from_path(pick.folder));
+        Logger::info("Folder chosen in the dialog: {} ({})", input_folder_, pick.detail);
+        break;
+    case FolderPick::Status::cancelled:
+        break;
+    case FolderPick::Status::unavailable:
+        /* Said in the window, not only in the log: the click would look ignored otherwise.
+           The typed path works without a dialog. */
+        Logger::warn("The Browse button has no folder dialog on this computer ({})", pick.detail);
+        ErrorDialog::show(core::tr("batch.folder_dialog_missing_title"), core::tr("batch.folder_dialog_missing"));
+        break;
+    }
+}
+
+void BatchSpooferPanel::apply_drop(const DroppedInput& dropped) {
+    switch (dropped.kind) {
+    case DroppedInput::Kind::folder:
+        /* A dropped folder is a chosen folder: it replaces dropped files too. */
+        clear_dropped_files();
+        set_input_folder(utf8_from_path(dropped.folder));
+        Logger::info("Folder dropped onto the window: {}", input_folder_);
+        break;
+    case DroppedInput::Kind::files:
+        dropped_files_ = dropped.files;
+        dropped_unsupported_count_ = dropped.unsupported;
+        Logger::info("{} file(s) dropped onto the window, {} of them not processable", dropped_files_.size(),
+                     dropped_unsupported_count_);
+        break;
+    case DroppedInput::Kind::ignored:
+        /* Nothing changes, and the drop should not look ignored: say what was wrong with it. */
+        if (dropped.unsupported > 0) {
+            status_message_ = core::tr_format("batch.dropped_unsupported_note", dropped.unsupported,
+                                              proc::BatchOrchestrator::supported_extensions_text());
+        }
+        Logger::info("Drop onto the window ignored: {} path(s), none a folder or a supported image",
+                     dropped.unsupported);
+        break;
+    }
+    /* The Batch tab may not be drawn for a while: what a folder drop changed is saved now. */
+    save_settings_if_changed();
 }
 
 void BatchSpooferPanel::mark_settings_changed() {
@@ -175,17 +243,52 @@ void BatchSpooferPanel::render() {
     ImGui::TextWrapped("%s", tr("batch.section.source").c_str());
     ImGui::Separator();
 
-    /* Input folder */
+    /* Input folder: typed, picked with the dialog behind the button next to the field, or
+       dropped onto the window (UiRoot hands a drop over between two frames). While dropped
+       files are the input the field is shown but ignored: the row below says so and has the
+       way back. */
     ImGui::TextWrapped("%s", tr("batch.folder").c_str());
+    const std::string browse_text = tr("batch.browse");
+    const float browse_width = button_width(browse_text);
+    constexpr float kMinFolderFieldWidth = 160.0f;
+    /* SameLine() leaves ItemSpacing.x between the two: with the same arithmetic here the
+       button fits on the row exactly when the field was narrowed for it. */
+    const float room = ImGui::GetContentRegionAvail().x - browse_width - ImGui::GetStyle().ItemSpacing.x;
+    const bool field_disabled = uses_dropped_files();
+    if (field_disabled) {
+        ImGui::BeginDisabled();
+    }
     char folder_buf[512];
     safe_strncpy(folder_buf, sizeof(folder_buf), input_folder_.c_str());
-    ImGui::SetNextItemWidth(-1.0f);
+    /* The button sits on the row of the field while the field keeps a usable width, and goes
+       below it otherwise. */
+    ImGui::SetNextItemWidth(room >= kMinFolderFieldWidth ? room : -1.0f);
     if (ImGui::InputText("##input_folder", folder_buf, sizeof(folder_buf))) {
         input_folder_ = folder_buf;
         settings.last_input_directory = input_folder_;
     }
     save_on_release();
+    if (field_disabled) {
+        ImGui::EndDisabled();
+    }
+    same_line_if_fits(browse_width);
+    if (ImGui::Button(stable_label(browse_text, "batch_browse").c_str())) {
+        choose_folder_with_dialog();
+    }
     ImGui::TextDisabled("%s", tr("batch.folder_hint").c_str());
+
+    if (uses_dropped_files()) {
+        /* Exactly these files are the next batch, written next to them (in the folder of the
+           first one in name order), until they are cleared or a folder is chosen. */
+        const std::string clear_text = tr("batch.dropped_clear");
+        const std::string row = tr_format("batch.dropped_files", dropped_files_.size(),
+                                          utf8_from_path(dropped_files_.front().parent_path()));
+        ImGui::TextWrapped("%s", row.c_str());
+        same_line_if_fits(button_width(clear_text));
+        if (ImGui::Button(stable_label(clear_text, "batch_dropped_clear").c_str())) {
+            clear_dropped_files();
+        }
+    }
 
     checkbox(tr("batch.export_subfolder"), "batch_export_subfolder", settings.export_to_subfolder);
     if (settings.export_to_subfolder) {
@@ -258,11 +361,17 @@ void BatchSpooferPanel::render() {
         }
     }
 
-    if (!processing_ && cached_unsupported_count_ > 0) {
+    /* What the input holds that the batch cannot read: the TIFFs of the folder, or what the
+       drop brought besides images (TIFF, other files, a directory in a drop of several paths). */
+    const bool dropped = uses_dropped_files();
+    const int unsupported = dropped ? dropped_unsupported_count_ : cached_unsupported_count_;
+    if (!processing_ && unsupported > 0) {
         /* TIFF looks like an image to a user, but the decoder cannot read it: say so instead of
-        processing it into an error. */
-        const std::string note = tr_format("batch.unsupported_note", cached_unsupported_count_,
-                                           proc::BatchOrchestrator::supported_extensions_text());
+           processing it into an error. */
+        const std::string note = dropped ? tr_format("batch.dropped_unsupported_note", unsupported,
+                                                     proc::BatchOrchestrator::supported_extensions_text())
+                                         : tr_format("batch.unsupported_note", unsupported,
+                                                     proc::BatchOrchestrator::supported_extensions_text());
         ImGui::TextWrapped("%s", note.c_str());
     }
 
@@ -350,34 +459,50 @@ void BatchSpooferPanel::start_batch_processing() {
         return;
     }
 
-    /* Validation: check input folder */
-    if (input_folder_.empty()) {
-        ErrorDialog::show(tr("error.input_title"), tr("error.input_select_folder"));
-        return;
-    }
+    /* The input: the dropped files when there are any, otherwise the images directly inside the
+       folder of the field. Either way the outputs go to a folder: that of the first dropped
+       file in name order (the list is sorted), so that files dropped from several folders are
+       written together. */
+    std::filesystem::path input_folder;
+    std::vector<std::filesystem::path> input_files;
+    if (uses_dropped_files()) {
+        input_files = dropped_files_;
+        input_folder = input_files.front().parent_path();
+        if (input_folder.empty()) {
+            std::error_code cwd_ec;
+            input_folder = std::filesystem::current_path(cwd_ec);
+        }
+    } else {
+        /* Validation: check input folder */
+        if (input_folder_.empty()) {
+            ErrorDialog::show(tr("error.input_title"), tr("error.input_select_folder"));
+            return;
+        }
 
-    const std::filesystem::path input_folder(input_folder_);
-    std::error_code ec;
-    if (!std::filesystem::exists(input_folder, ec)) {
-        ErrorDialog::show(tr("error.input_title"), tr_format("error.input_folder_missing", input_folder_));
-        return;
-    }
-    if (!std::filesystem::is_directory(input_folder, ec)) {
-        ErrorDialog::show(tr("error.input_title"), tr_format("error.input_not_folder", input_folder_));
-        return;
-    }
+        input_folder = path_from_utf8(input_folder_);
+        std::error_code ec;
+        if (!std::filesystem::exists(input_folder, ec)) {
+            ErrorDialog::show(tr("error.input_title"), tr_format("error.input_folder_missing", input_folder_));
+            return;
+        }
+        if (!std::filesystem::is_directory(input_folder, ec)) {
+            ErrorDialog::show(tr("error.input_title"), tr_format("error.input_not_folder", input_folder_));
+            return;
+        }
 
-    /* Gather input files: sorted, and reported instead of thrown when the folder cannot be read */
-    auto input_files = proc::BatchOrchestrator::collect_image_files(input_folder);
-    if (!input_files) {
-        /* The message comes from the orchestrator and is English, like the CLI's. */
-        ErrorDialog::show(tr("error.input_title"), input_files.error());
-        return;
-    }
-    if (input_files->empty()) {
-        ErrorDialog::show(tr("error.input_title"),
-                          tr_format("error.input_no_files", proc::BatchOrchestrator::supported_extensions_text()));
-        return;
+        /* Gather input files: sorted, and reported instead of thrown when the folder cannot be read */
+        auto found = proc::BatchOrchestrator::collect_image_files(input_folder);
+        if (!found) {
+            /* The message comes from the orchestrator and is English, like the CLI's. */
+            ErrorDialog::show(tr("error.input_title"), found.error());
+            return;
+        }
+        if (found->empty()) {
+            ErrorDialog::show(tr("error.input_title"),
+                              tr_format("error.input_no_files", proc::BatchOrchestrator::supported_extensions_text()));
+            return;
+        }
+        input_files = std::move(*found);
     }
 
     /* Validation: check preset selected */
@@ -403,7 +528,7 @@ void BatchSpooferPanel::start_batch_processing() {
         std::filesystem::create_directories(output_dir, create_ec);
         if (create_ec) {
             ErrorDialog::show(tr("error.output_title"),
-                              tr_format("error.output_create_failed", output_dir.string(), create_ec.message()));
+                              tr_format("error.output_create_failed", utf8_from_path(output_dir), create_ec.message()));
             return;
         }
     }
@@ -419,10 +544,10 @@ void BatchSpooferPanel::start_batch_processing() {
     /* Reset the UI state */
     processing_ = true;
     cancel_requested_ = false;
-    total_files_ = static_cast<int>(input_files->size());
+    total_files_ = static_cast<int>(input_files.size());
     processed_count_ = 0;
     progress_percent_ = 0.0f;
-    status_message_ = tr_format("batch.processing_status", input_files->size());
+    status_message_ = tr_format("batch.processing_status", input_files.size());
 
     /* A fresh token per batch. The request owns its own copy of everything,
     so the batch never touches this panel or this stack. */
@@ -430,7 +555,7 @@ void BatchSpooferPanel::start_batch_processing() {
     active_batch_id_ = proc::AsyncBatchProcessor::new_batch_id();
 
     proc::BatchRequest request;
-    request.input_files = std::move(*input_files);
+    request.input_files = std::move(input_files);
     request.output_dir = std::move(output_dir);
     request.device_preset = *preset;
     request.options = options;
@@ -438,7 +563,8 @@ void BatchSpooferPanel::start_batch_processing() {
     request.stop_token = proc::TaskExecutor::stop_token();
     request.batch_id = active_batch_id_;
 
-    context_.settings().last_input_directory = input_folder_;
+    /* The folder this batch read, dropped files or not: where the next start and the dialog begin. */
+    context_.settings().last_input_directory = utf8_from_path(input_folder);
     context_.save();
 
     proc::TaskExecutor::spawn(proc::AsyncBatchProcessor::process_batch_async(std::move(request), event_bus_));

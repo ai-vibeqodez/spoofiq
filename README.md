@@ -11,12 +11,13 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 **What is verified, and where** (state of 2026-12-26: the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), its first run on `main`, [run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800), and the `dry_run` of the release workflow from [PR #13](https://github.com/ai-warevo/spoofiq/pull/13), [run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639) on `ubuntu-26.04` containers and runners and `windows-latest`; the tests since 2026-12-27, with the ASCII guard: the CI of [PR #15](https://github.com/ai-warevo/spoofiq/pull/15), [run 52066144739](https://github.com/ai-warevo/spoofiq/actions/runs/52066144739); the localization since 2026-12-28: the CI of [PR #16](https://github.com/ai-warevo/spoofiq/pull/16), [run 52296656712](https://github.com/ai-warevo/spoofiq/actions/runs/52296656712)):
 
 - ✅ Linux, GCC 15 and Clang 22 (with libstdc++ and with libc++), Debug and Release: every target, `spoofiq_app` included, builds from a fresh clone with 0 warnings (warnings are errors)
-- ✅ Tests: 133 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC (the metadata variation in the CI of [PR #23](https://github.com/ai-warevo/spoofiq/pull/23), [run 53249058580](https://github.com/ai-warevo/spoofiq/actions/runs/53249058580), which is green on all 14 jobs: the eight builds, ASan + UBSan, TSan, the coverage floor and the Linux baseline check; the same suite clean under both sanitizers on one headless machine); the font tests build the atlas of every language from the fonts the executable carries and need no font on the machine (the opt-in check with font files of your own, `[fonts-real]`, is skipped without its variables)
+- ✅ Tests: 148 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC (the metadata variation in the CI of [PR #23](https://github.com/ai-warevo/spoofiq/pull/23), [run 53249058580](https://github.com/ai-warevo/spoofiq/actions/runs/53249058580), which is green on all 14 jobs: the eight builds, ASan + UBSan, TSan, the coverage floor and the Linux baseline check; the same suite clean under both sanitizers on one headless machine); the font tests build the atlas of every language from the fonts the executable carries and need no font on the machine (the opt-in check with font files of your own, `[fonts-real]`, is skipped without its variables)
 - ✅ Windows MSVC (Visual Studio 2026), Debug and Release: `spoofiq_app.exe` builds with `/W4 /WX`, `spoofiq_tests.exe` passes in Debug
 - ✅ ASan + UBSan and TSan: the test suite runs clean on a hosted runner, in the sanitizer jobs of the release workflow's dry run and of the first weekly run on `main` ([run 52231056432](https://github.com/ai-warevo/spoofiq/actions/runs/52231056432), 2026-12-28; both sanitizers green, nothing reported)
 - ✅ Localization (PR #16): the six languages are embedded and complete (every English key in every locale, the placeholders equal, the English locale ASCII), the window opens in each of them under Xvfb on Ubuntu 22.04 and 24.04 (frames in the artifact `gui-first-frame` of the run above), and since PR #17 the Japanese, Korean, Simplified Chinese and Russian glyphs come from font subsets the executable carries: that CI checks glyph by glyph in containers that hold no font at all (`spoofiq_tests "[fonts]"`) and renders the frames in a container without a CJK font. Coverage 84.5 % of the lines. Sanitizers, locally and headless only: ASan + UBSan clean in three runs; TSan clean in one of three runs of the batch tests, and what it reports in the others is in the batch pipeline, on `main` as well ([todo/code-quality.md](todo/code-quality.md) → CODE-28)
 - ✅ Release workflow, everything but its last job: the version and the notes come from `CHANGELOG.md`, the three Release archives are built with `checksums.txt`, and the Linux binaries answer `spoofiq_app --version` with the version CI wrote
 - ✅ The "Metadata variation" block renders in the six languages in the first frame the Linux baseline job captures (PR #23, artifact `gui-first-frame`, Ubuntu 22.04 and 24.04): the new glyphs of the regenerated subsets are there; nothing of it was clicked (the controls are covered at the API level, the block not at all)
+- ✅ Folder picker and drag-and-drop (PR #22): the paths of a drop sorted without a window, the batch panel with dropped files, the Browse button and a batch started from dropped files pass headless with GCC 15, Clang 22 (libstdc++ and libc++), MSVC and under ASan + UBSan and TSan in the CI of PR #22 ([run 53249474399](https://github.com/ai-warevo/spoofiq/actions/runs/53249474399), 2027-01-02), and the window opens with the **Browse...** button on the row of the folder field in every language under Xvfb on Ubuntu 22.04 and 24.04 (frames in the artifact `gui-first-frame` of that run). The dialog of the operating system and a real drop were never used by hand (QA-1)
 - 🚧 `spoofiq_app` has never been **used** by hand: CI builds it and, since the ubuntu-22.04 baseline, opens its window headlessly under Xvfb (Mesa's software renderer, on Ubuntu 22.04 and 24.04; the first frames are the workflow artifact `gui-first-frame`), but nobody has clicked through it. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
 - ✅ The last job of the release workflow, on 2027-01-01 ([run 53111933596](https://github.com/ai-warevo/spoofiq/actions/runs/53111933596)): the tag `v1.1.0` and the GitHub Release with the three archives and `checksums.txt` ([todo/ci-release.md](todo/ci-release.md) → REL-3)
 - 🚧 Never run by hand: the Windows executable
@@ -35,13 +36,14 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **CLI mode**: for scripts and automation, with exit codes and a JSON report
 - **Input validation**: folder existence, preset selection, file format checks
 - **Metadata variation** (v1.2.0 work): each file of a batch can get a random position inside a radius around the preset's and a time of its own (a base time, a shift per file, a random jitter), reproducible from a seed; off by default
+- **Folder picker and drag-and-drop**: pick the input folder in the dialog of the operating system (**Browse...**), or drop a folder or image files onto the window
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
-- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (229 KB of Noto Sans CJK subsets), so no font has to be installed
-- 133 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
+- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (236 KB of Noto Sans CJK subsets), so no font has to be installed
+- 148 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
 - Video processing (MP4/MOV metadata injection)
-- File browser with native OS dialogs and drag-and-drop input
+
 
 ---
 
@@ -49,7 +51,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 **Four-tab fullscreen interface:**
 
-1. **Batch Spoofer**: choose the input folder and a device preset, optionally vary position and time per file, start the batch, follow per-file progress, cancel
+1. **Batch Spoofer**: choose the input (a folder: typed, picked with **Browse...** or dropped onto the window; or image files dropped onto the window) and a device preset, optionally vary position and time per file, start the batch, follow per-file progress, cancel
 2. **Presets & Devices**: manage camera/phone metadata profiles
 3. **Appearance**: theme, accent color, UI scale, language
 4. **Console**: real-time log viewer with filtering and search
@@ -201,6 +203,13 @@ Launch `spoofiq_app` with no arguments to open the GUI:
 
 The overwrite policy is the same as in CLI mode (see below).
 
+**Choosing the input without typing:**
+
+- **Browse...** opens the folder dialog of the operating system and puts the chosen folder into the field (it starts on the folder that is in the field). On Windows that is the shell's folder browser; on Linux it is a dialog program of the desktop, **zenity** (GNOME and most distributions), kdialog (KDE), matedialog or qarma: nothing is installed or linked for it. Without one the button opens a notice ("No folder dialog") instead, and the typed path works as before. The dialog is modal: the window draws nothing until it is closed.
+- **Drop a folder** anywhere on the window: it becomes the input folder, like one chosen with Browse.
+- **Drop image files** (`.jpg`, `.jpeg`, `.png`, `.bmp`, case-insensitive): they are exactly the input of the next batch, whatever the folder field says. The tab shows "N file(s) dropped. Output folder: ..." with a **Clear** button; the folder field is greyed out and ignored until you click Clear, choose a folder with Browse or drop one. The outputs are written into the folder of the first dropped file (in name order), or its subfolder with "Export to subfolder". A dropped file of another type (TIFF, video, anything else) is not processed and is counted, like the TIFFs of a folder. The list lasts for the session; it is not saved.
+- A drop can arrive while another tab is open: the input changes all the same, and the Batch Spoofer tab shows it when you go there.
+
 ### CLI Mode (Agents & Automation)
 
 Run `spoofiq_app` with `--cli` flag for headless batch processing without GUI:
@@ -327,7 +336,7 @@ spoofiq_app --cli \
 - The interface is translated into six languages — `locales/en.json`, `de.json`, `ja.json`, `ko.json`, `ru.json` and `zh-CN.json` — which `cmake/embed_locales.cmake` embeds into the executable at build time as ASCII-escaped string literals (one `\xNN` per byte: every compiler produces the same bytes, and MSVC needs no BOM for them). `en.json` is the reference: every other locale defines every English key with the same `{}` placeholders, and tests fail otherwise
 - Every string the GUI shows goes through `core::tr("key")` or `core::tr_format("key", args...)` (`include/aw/spoofiq/core/i18n.hpp`); a key missing from a language falls back to English, and a key missing everywhere is shown as the key. A string literal in a UI source that is not printable ASCII fails `tests/ui_ascii_tests.cpp`, so the translated text lives in the JSON files only. The CLI output and the log file stay English
 - Widgets with translated labels take the visible text and a stable ImGui ID apart (`ui::stable_label()`, the `labeled_*` helpers of `include/aw/spoofiq/ui/widgets.hpp`), so the selected tab, the focus and the widget state survive a language switch. Buttons take the width of their text, and labeled controls wrap or stack in a narrow window
-- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 234 288 bytes in all: Latin and Cyrillic 28 120, Japanese 78 684, Korean 50 444, Simplified Chinese 77 040), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
+- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 241 664 bytes in all: Latin and Cyrillic 28 120, Japanese 80 000, Korean 52 148, Simplified Chinese 81 396), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
 
   | Languages | Font of the atlas |
   |------------|-------------------|
@@ -444,6 +453,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 - **The Linux release binaries need glibc 2.35**: they are built on an Ubuntu 22.04 baseline with libstdc++ and libgcc linked in, so they start where glibc is 2.35 or newer — Ubuntu 22.04 and 24.04 (tried in CI, in containers, with only the runtime packages), Debian 12, Fedora 37 and newer and RHEL 10 (by their glibc version; not tried) — and not on RHEL 9, Amazon Linux 2023 or Alpine (glibc 2.34, 2.34, none). They also need the runtime packages of the GUI (`libopengl0 libglx0 libgl1 libglu1-mesa libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6`), which the archive's `README-INSTALL.txt` names ([todo/ci-release.md](todo/ci-release.md) → REL-8)
 - **The translations have not been seen on a real display** (I18N-4): the interface is translated into six languages and CI opens its window in each of them under Xvfb on Ubuntu 22.04 and 24.04 (first frames in the workflow artifact `gui-first-frame`), but nobody has clicked through a language switch yet. The glyphs come from font subsets the executable carries (I18N-6, done in PR #17): CI shows Japanese, Korean, Simplified Chinese and Russian rendered in a container without a CJK font, but nobody has seen it on a screen, and a character outside the subsets (an ideograph of a file name) is `?` unless `SPOOFIQ_CJK_FONT_PATH` points at a fuller font
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned ([todo/code-quality.md](todo/code-quality.md) → CODE-4)
+- **The folder dialog and drag-and-drop have never been used by hand**: the Browse button, the drop and the dropped-files row are covered by tests that script the dialog and feed the drop in through the same functions ([todo/testing-qa.md](todo/testing-qa.md) → QA-1). CI has no dialog program in its containers, which shows only that asking for one is harmless. The dialog blocks the window while it is open, and drag-and-drop goes through GLFW's X11 backend: in a Wayland session it depends on the compositor's XWayland bridge
 - **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`
 - **Coverage is published nowhere**: it is measured on every PR and push and fails under 80 % of the lines, but there is no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
 
@@ -453,7 +463,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 
 The plan is a prioritized backlog in [`todo/`](todo/README.md). v1.1.0 ships the P0 fixes, CI, the release pipeline and the localization; after that ([todo/post-1.0.md](todo/post-1.0.md)):
 
-- **v1.2.0**: file browser with native OS dialogs and drag-and-drop input (F-4), real-time progress events pushed to the UI (F-3); GPS randomization and timestamp shifting are done (#23)
+- **v1.2.0**: real-time progress events pushed to the UI (F-3); GPS randomization and timestamp shifting are done (#23), and so are the file browser with native OS dialogs and drag-and-drop input (#22)
 - **v1.3.0**: Video processing (QuickTime atoms)
 - **v1.4.0+**: Bulk preset import/export, multi-threaded batch processing, overlay/WebRTC streaming mode
 - **Maybe**: more input and output formats (TIFF, HEIC), macOS support
@@ -479,4 +489,5 @@ MIT License - see [LICENSE](LICENSE) for details.
 - **stb**: [nothings/stb](https://github.com/nothings/stb)
 - **nlohmann/json**: [nlohmann/json](https://github.com/nlohmann/json)
 - **spdlog**: [gabime/spdlog](https://github.com/gabime/spdlog)
+- **tinyfiledialogs**: [tinyfiledialogs on SourceForge](https://sourceforge.net/projects/tinyfiledialogs) (v3.22.2, the folder dialog behind **Browse...**; fetched at build time from its git repository there, pinned to commit `5a93c09`)
 - **ai-warevo**: Task scheduling (aw_tpl), event bus (aw_tobus), CMake modules (template_cpp)

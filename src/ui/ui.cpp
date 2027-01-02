@@ -2,6 +2,9 @@
 #include <aw/spoofiq/ui/labels.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/core/types.hpp>
+#include <aw/spoofiq/logging/logger.hpp>
+#include <aw/spoofiq/ui/dropped_input.hpp>
+#include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/panels/console_panel.hpp>
 #include <aw/spoofiq/ui/error_dialog.hpp>
 
@@ -16,9 +19,42 @@ namespace aw::spoofiq {
 UiRoot::UiRoot(PanelRegistry& registry)
     : registry_(registry) {}
 
+void UiRoot::queue_dropped_paths(const char* const* utf8_paths, std::size_t count) {
+    for (std::size_t i = 0; utf8_paths != nullptr && i < count; ++i) {
+        if (utf8_paths[i] != nullptr) {
+            queued_drops_.emplace_back(utf8_paths[i]);
+        }
+    }
+}
+
+void UiRoot::deliver_dropped_paths() {
+    if (queued_drops_.empty()) {
+        return;
+    }
+    std::vector<std::filesystem::path> paths;
+    paths.reserve(queued_drops_.size());
+    for (const std::string& utf8 : queued_drops_) {
+        paths.push_back(ui::path_from_utf8(utf8));
+    }
+    queued_drops_.clear();
+
+    /* The batch input is what a drop is for. Without the panel the paths are dropped with a
+       line in the log, as they would be on a window that has nothing to drop onto. */
+    auto* batch = dynamic_cast<ui::BatchSpooferPanel*>(registry_.get_panel(PanelId::BatchSpoofer).get());
+    if (batch == nullptr) {
+        Logger::info("Paths dropped onto the window, but there is no Batch Spoofer panel to give them to");
+        return;
+    }
+    batch->apply_drop(ui::classify_dropped_paths(paths));
+}
+
 void UiRoot::render() {
     using core::tr;
     using core::tr_format;
+
+    /* Before anything is drawn: what a drop brought goes into the panel's state here, between
+       two frames, never while a panel is being drawn. */
+    deliver_dropped_paths();
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
