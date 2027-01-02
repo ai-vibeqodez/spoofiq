@@ -12,6 +12,13 @@ public:
     static void render(); // Call from main render loop
     static bool is_open();
 
+    /* Closes the notice and forgets its title and message, as at startup: the state is static,
+       so without this it would outlive whatever opened it. Nothing in the application calls
+       this; the tests do, before and after a case, so that no case starts with a notice another
+       one left open. It draws no frame and needs no ImGui context: the window ImGui opened for
+       the notice goes with the ImGui context. */
+    static void reset();
+
 private:
     static inline bool open_ = false;
     static inline std::string title_;

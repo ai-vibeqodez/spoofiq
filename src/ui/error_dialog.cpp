@@ -20,6 +20,12 @@ bool ErrorDialog::is_open() {
     return open_;
 }
 
+void ErrorDialog::reset() {
+    open_ = false;
+    title_.clear();
+    message_.clear();
+}
+
 void ErrorDialog::render() {
     if (!open_) return;
 
