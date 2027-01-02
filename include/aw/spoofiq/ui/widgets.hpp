@@ -197,6 +197,29 @@ inline bool labeled_slider_int(std::string_view label, std::string_view id, int*
     return ImGui::SliderInt(hidden_label(id).c_str(), value, min_value, max_value);
 }
 
+/* A slider on the row of the item before it, the switch it belongs to, when its label and a
+    usable slider fit next to that item: the slider takes the rest of the row, a frame's padding
+    twice between the two, and its label ends a text_edge_margin() before the right edge of the
+    content. In a window too narrow for that it is on a row of its own, as labeled_slider_int()
+    draws it (a label beside the slider, or above it when that does not fit). The switch and its
+    slider being one row, turning the switch on does not move what is below it: START stays in
+    view at 1280x720 with both switches of the Batch Spoofer tab on (CODE-30). */
+inline bool labeled_slider_int_beside(std::string_view label, std::string_view id, int* value, int min_value,
+                                      int max_value) {
+    constexpr float kMinWidgetWidth = 140.0f;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float after_item = ImGui::GetItemRectMax().x + style.FramePadding.x * 2.0f;
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - text_edge_margin();
+    const float room = right - after_item - text_width(label) - style.ItemInnerSpacing.x;
+    if (room >= kMinWidgetWidth) {
+        ImGui::SameLine(0.0f, style.FramePadding.x * 2.0f);
+        ImGui::SetNextItemWidth(inline_widget_width(label, kMinWidgetWidth));
+        const std::string full_label = stable_label(std::string(label), id);
+        return ImGui::SliderInt(full_label.c_str(), value, min_value, max_value);
+    }
+    return labeled_slider_int(label, id, value, min_value, max_value);
+}
+
 inline bool labeled_slider_float(std::string_view label, std::string_view id, float* value, float min_value,
                                  float max_value, const char* format = "%.3f") {
     constexpr float kMinWidgetWidth = 140.0f;
