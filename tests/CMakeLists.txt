@@ -99,3 +99,9 @@ target_sources(spoofiq_tests PRIVATE
     dropped_input_tests.cpp
     batch_panel_input_tests.cpp
 )
+
+# ── The layout of the Batch Spoofer tab (the "Metadata variation" block): tests/metadata_variation_layout_tests.cpp
+# renders the tab through UiRoot at three window sizes and in two narrow ones with text at 130 %, and reads the ink
+# of the tab's content back from the draw lists: nothing runs over the window border, text keeps a margin from it,
+# no hint sits on an input, and the hint under "Base time" is whole and keeps more than a row spacing from its field.
+target_sources(spoofiq_tests PRIVATE metadata_variation_layout_tests.cpp)

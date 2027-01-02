@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New
 ### Fixed
 
 - `ExifData::gps_datetime` said `2024:09:30 14:23:45` for every file since v1.0.0, a constant from the Python prototype. It is the date of the file's timestamp now: a batch that gives a file its time sets it with the three EXIF times; otherwise it is empty, since the writer stamps the moment of processing. It was never written as a tag and still is not
+- The labels of the **3. Metadata variation** block in the Batch Spoofer tab ran to the right edge of the window and were cut off there ("Base time:", "Jitter (+/- s):", "Seed (0 = new each batch):"), in every language and at every window width, and the hint under *Base time* sat right under the field. The labels of a tab keep the inset of the text inside a frame from the window border now, and the hints under a field (*Base time* and the folder) have a row spacing more room above and below and wrap in a narrow window instead of being cut off
 
 ---
 
