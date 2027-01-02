@@ -41,8 +41,8 @@ public:
 [[nodiscard]] std::string dialog_safe_title(std::string_view title);
 
 /* Whether `path` can be handed to the dialog as its start folder as it is: tinyfiledialogs
-   quotes nothing, so a path with a character a shell reads (quotes, $, backticks, ...) would
-   come out wrong there. False for a path that is not a directory. */
+   quotes nothing, so a path with a quote, a $ or a backtick (and on Linux a backslash) would
+   come out wrong in the command line it builds. False for a path that is not a directory. */
 [[nodiscard]] bool is_dialog_safe_path(const std::filesystem::path& path);
 
 } // namespace aw::spoofiq::ui

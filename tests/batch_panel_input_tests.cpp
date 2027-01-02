@@ -448,7 +448,13 @@ TEST_CASE("The dialog gets a title and a start folder it can take literally", "[
         out << "x";
     }
     CHECK_FALSE(is_dialog_safe_path(file)); // not a folder
-    for (const char* name : {"it's", "a$b", "tick`mark", "semi;colon"}) {
+    /* Taken literally inside the double quotes of a command line: spaces, parentheses, a
+       semicolon, an ampersand, a tilde (the short names of Windows have one). */
+    const fs::path punctuation = dir.path() / "plain (1) ~ backup; v2&x";
+    REQUIRE(fs::create_directories(punctuation));
+    CHECK(is_dialog_safe_path(punctuation));
+
+    for (const char* name : {"it's", "a$b", "tick`mark"}) {
         const fs::path tricky = dir.path() / name;
         REQUIRE(fs::create_directories(tricky));
         INFO(name);

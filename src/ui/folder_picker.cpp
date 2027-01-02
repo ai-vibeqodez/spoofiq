@@ -71,15 +71,19 @@ bool is_dialog_safe_path(const std::filesystem::path& path) {
     if (path.empty() || !std::filesystem::is_directory(path, ec) || ec) {
         return false;
     }
-    /* Every other byte of UTF-8 is 0x80 or above, which no shell reads, so a name in any
-       language passes; what is left are letters, digits and the characters of a plain path. */
+    /* On Linux tinyfiledialogs puts the path, unescaped, inside the double quotes of a
+       command line (zenity --filename="<path>"). Inside those only $, a backtick and a
+       backslash are read, and a quote of either kind would end the string; the library
+       refuses quotes and backticks itself. Everything else, a space or a semicolon included,
+       is taken literally there, and the other bytes of UTF-8 are no syntax at all. Windows
+       passes the path to the shell's own dialog, where a backslash is the separator. */
     const std::u8string utf8 = path.u8string();
     for (const char8_t c : utf8) {
         const auto byte = static_cast<unsigned char>(c);
-        const bool alphanumeric =
-            (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
-        const bool plain = byte >= 0x80 || alphanumeric || byte == '/' || byte == '\\' || byte == ':' || byte == '.' ||
-                           byte == '-' || byte == '_' || byte == ' ';
+        bool plain = (byte >= 0x20 && byte != 0x7F) && c != '\'' && c != '"' && c != '`' && c != '$';
+#ifndef _WIN32
+        plain = plain && c != '\\';
+#endif
         if (!plain) {
             return false;
         }
