@@ -214,3 +214,44 @@ TEST_CASE("tr_format formats translations and tolerates malformed formats", "[i1
     i18n.load_embedded_locales();
     i18n.set_language("en");
 }
+
+/* The "Metadata variation" block of the Batch Spoofer tab (F-1, F-2): its keys exist in every
+   language, and say something else than the English, since the block is in front of the user
+   in every run. The glyphs are checked by tests/font_manager_tests.cpp. */
+TEST_CASE("The metadata variation keys are translated in every language", "[i18n][variation]") {
+    auto& i18n = I18n::instance();
+    i18n.clear();
+    i18n.load_embedded_locales();
+
+    for (const auto& code : I18n::available_languages()) {
+        int same_as_english = 0;
+        for (const char* const key : {"batch.section.variation", "batch.variation.hint", "batch.gps.vary",
+                                      "batch.gps.radius", "batch.time.base", "batch.time.base_hint", "batch.time.shift",
+                                      "batch.time.shift_seconds", "batch.time.jitter", "batch.variation.seed"}) {
+            INFO(key << " in " << code);
+            REQUIRE(i18n.has_key(key, "en"));
+            REQUIRE(i18n.has_key(key, code)); // in that language, not through the fallback
+            const std::string text = i18n.tr_for_locale(code, key);
+            REQUIRE_FALSE(text.empty());
+            /* A word that is the same in both languages ("Radius (m):" in German) is fine; a
+               copied block is not. */
+            same_as_english += text == i18n.tr_for_locale("en", key) ? 1 : 0;
+        }
+        INFO(code);
+        if (code != "en") {
+            CHECK(same_as_english <= 1);
+        }
+    }
+
+    /* The sections of the tab are numbered in order, the new one between the settings and the run. */
+    REQUIRE(i18n.tr_for_locale("en", "batch.section.quick").starts_with("2."));
+    REQUIRE(i18n.tr_for_locale("en", "batch.section.variation").starts_with("3."));
+    REQUIRE(i18n.tr_for_locale("en", "batch.section.execution").starts_with("4."));
+    for (const auto& code : I18n::available_languages()) {
+        INFO(code);
+        CHECK(i18n.tr_for_locale(code, "batch.section.variation").substr(0, 2) == "3.");
+        CHECK(i18n.tr_for_locale(code, "batch.section.execution").substr(0, 2) == "4.");
+    }
+
+    i18n.set_language("en");
+}

@@ -227,6 +227,8 @@ void BatchSpooferPanel::render() {
         }
     }
 
+    draw_metadata_variation();
+
     ImGui::NewLine();
     ImGui::TextWrapped("%s", tr("batch.section.execution").c_str());
     ImGui::Separator();
@@ -276,6 +278,70 @@ void BatchSpooferPanel::render() {
     save_settings_if_changed();
 }
 
+/* The "Metadata variation" block: what makes the files of a batch differ in position and
+   time (F-1, F-2). The settings are the model's own object. A value the batch cannot use
+   (a mistyped base time) is said when the batch is started, not while it is typed. */
+void BatchSpooferPanel::draw_metadata_variation() {
+    using core::tr;
+    using proc::MetadataVariation;
+    MetadataVariation& variation = context_.settings().metadata_variation;
+
+    /* As in render(): sliders and text fields change the value on every frame while they
+       are dragged or typed in; save once, when the item is released. */
+    const auto released = [this] {
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            mark_settings_changed();
+        }
+    };
+
+    ImGui::NewLine();
+    ImGui::TextWrapped("%s", tr("batch.section.variation").c_str());
+    ImGui::Separator();
+    ImGui::TextWrapped("%s", tr("batch.variation.hint").c_str());
+
+    if (labeled_checkbox(tr("batch.gps.vary"), "batch_gps_vary", &variation.randomize_gps)) {
+        mark_settings_changed();
+    }
+    if (variation.randomize_gps) {
+        static_cast<void>(labeled_slider_int(tr("batch.gps.radius"), "batch_gps_radius", &variation.gps_radius_meters,
+                                             1, MetadataVariation::max_gps_radius_meters));
+        released();
+    }
+
+    /* The base time is typed, so it lives in a buffer for the frame, like the folder. */
+    char base_buffer[32];
+    safe_strncpy(base_buffer, sizeof(base_buffer), variation.base_datetime.c_str());
+    if (labeled_input_text(tr("batch.time.base"), "batch_time_base", base_buffer, sizeof(base_buffer))) {
+        variation.base_datetime = base_buffer;
+    }
+    released();
+    ImGui::TextDisabled("%s", tr("batch.time.base_hint").c_str());
+
+    if (labeled_checkbox(tr("batch.time.shift"), "batch_time_shift", &variation.shift_timestamp)) {
+        mark_settings_changed();
+    }
+    if (variation.shift_timestamp) {
+        const int before = variation.shift_seconds;
+        static_cast<void>(labeled_slider_int(tr("batch.time.shift_seconds"), "batch_time_shift_seconds",
+                                             &variation.shift_seconds, -MetadataVariation::max_shift_seconds,
+                                             MetadataVariation::max_shift_seconds));
+        /* A shift of 0 is no shift: while the shift is on, the slider cannot rest on it. */
+        if (variation.shift_seconds == 0 && (ImGui::IsItemEdited() || before == 0)) {
+            variation.shift_seconds = before < 0 ? -1 : (before > 0 ? 1 : MetadataVariation{}.shift_seconds);
+        }
+        released();
+    }
+
+    static_cast<void>(labeled_slider_int(tr("batch.time.jitter"), "batch_time_jitter", &variation.jitter_seconds, 0,
+                                         MetadataVariation::max_jitter_seconds));
+    released();
+
+    if (labeled_input_int(tr("batch.variation.seed"), "batch_variation_seed", &variation.seed, 1, 100)) {
+        variation.seed = std::clamp(variation.seed, 0, MetadataVariation::max_seed);
+    }
+    released();
+}
+
 void BatchSpooferPanel::start_batch_processing() {
     using core::tr;
     using core::tr_format;
@@ -322,6 +388,13 @@ void BatchSpooferPanel::start_batch_processing() {
         return;
     }
 
+    /* The variation comes from the controls of the tab: one that cannot be used (a mistyped
+       base time) is not started. The message is the model's, English, like the CLI's. */
+    if (const std::string reason = context_.settings().metadata_variation.validation_error(); !reason.empty()) {
+        ErrorDialog::show(tr("error.input_title"), reason);
+        return;
+    }
+
     /* Determine output directory */
     std::filesystem::path output_dir = input_folder;
     if (context_.settings().export_to_subfolder) {
@@ -340,6 +413,7 @@ void BatchSpooferPanel::start_batch_processing() {
                            ? proc::BatchOrchestrator::find_next_index(output_dir)
                            : std::clamp(context_.settings().manual_start_index, 1, proc::BatchOrchestrator::max_index),
         .skip_existing = context_.settings().skip_existing_files,
+        .variation = context_.settings().metadata_variation,
     };
 
     /* Reset the UI state */

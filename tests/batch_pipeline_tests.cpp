@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -731,4 +732,78 @@ TEST_CASE("All panels share one settings object: a theme change does not roll ba
         CHECK(reloaded.settings.presets[0].name == edited);
         CHECK(reloaded.settings.theme == "Light");
     }
+}
+
+/* ---------- the metadata variation on the panel's path (F-1, F-2) ---------- */
+
+namespace {
+
+std::string file_bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+} // namespace
+
+/* The panel's path goes through process_one() file by file, with the options copied into
+   every pool task: it has to write the same files as process_batch(), from one seed and one
+   base time for the whole batch, not one per file. */
+TEST_CASE("A batch on the panel's path varies its files exactly like process_batch()", "[batch][async][variation]") {
+    ExecutorScope executor;
+    aw::spoofiq::Logger::init();
+    TempDir dir("async_variation");
+    const Folders folders = make_batch(dir.path(), 4);
+    const fs::path sync_out = dir.path() / "sync";
+    fs::create_directories(sync_out);
+    Options options{.variation = {.randomize_gps = true,
+                                  .gps_radius_meters = 150,
+                                  .base_datetime = "2024-09-30T14:23:45",
+                                  .shift_timestamp = true,
+                                  .shift_seconds = 45,
+                                  .jitter_seconds = 10,
+                                  .seed = 5}};
+    std::atomic<bool> cancel_flag{false};
+    std::atomic<int> processed{0};
+    auto inputs = BatchOrchestrator::collect_image_files(folders.in);
+    REQUIRE(inputs);
+    REQUIRE(BatchOrchestrator::process_batch(*inputs, sync_out, aw::spoofiq::tests::support::test_preset(), options,
+                                             cancel_flag, processed));
+
+    const EventBus bus = aw::spoofiq::EventBusManager::get();
+    PanelLike panel(bus);
+    panel.active_batch_id = start_batch_like_panel(folders.in, folders.out, fresh_cancel(), bus, {}, options);
+    const bool completed = panel.wait_until([&] { return panel.last<BatchCompletedEvent>() != nullptr; });
+    REQUIRE(completed);
+    CHECK(panel.last<BatchCompletedEvent>()->total_images == 4);
+    CHECK(panel.last<BatchCompletedEvent>()->total_errors == 0);
+
+    /* The same files to the byte, whichever path wrote them. */
+    for (int index = 1; index <= 4; ++index) {
+        const std::string name = aw::spoofiq::tests::support::output_name(index);
+        INFO(name);
+        CHECK(file_bytes(folders.out / name) == file_bytes(sync_out / name));
+    }
+}
+
+/* Nothing validates the settings before a batch starts when the panel is not the caller:
+   a variation that cannot be used fails every file with the reason, and writes nothing. */
+TEST_CASE("A batch on the panel's path fails every file with the reason when the variation cannot be used",
+          "[batch][async][variation]") {
+    ExecutorScope executor;
+    aw::spoofiq::Logger::init();
+    TempDir dir("async_bad_variation");
+    const Folders folders = make_batch(dir.path(), 3);
+    Options options{.variation = {.base_datetime = "not a time", .shift_timestamp = true}};
+
+    const EventBus bus = aw::spoofiq::EventBusManager::get();
+    PanelLike panel(bus);
+    panel.active_batch_id = start_batch_like_panel(folders.in, folders.out, fresh_cancel(), bus, {}, options);
+    const bool completed = panel.wait_until([&] { return panel.last<BatchCompletedEvent>() != nullptr; });
+    REQUIRE(completed);
+    const BatchCompletedEvent* done = panel.last<BatchCompletedEvent>();
+    REQUIRE(done != nullptr);
+    CHECK(done->total_images == 0);
+    CHECK(done->total_errors == 3);
+    CHECK(done->error_message.contains("Invalid base time"));
+    CHECK(aw::spoofiq::tests::support::list_files(folders.out).empty());
 }

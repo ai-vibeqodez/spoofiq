@@ -33,7 +33,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **CLI mode**: for scripts and automation, with exit codes and a JSON report
 - **Input validation**: folder existence, preset selection, file format checks
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
-- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (219 KB of Noto Sans CJK subsets), so no font has to be installed
+- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (229 KB of Noto Sans CJK subsets), so no font has to be installed
 - 113 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
@@ -295,7 +295,7 @@ spoofiq_app --cli \
 - The interface is translated into six languages — `locales/en.json`, `de.json`, `ja.json`, `ko.json`, `ru.json` and `zh-CN.json` — which `cmake/embed_locales.cmake` embeds into the executable at build time as ASCII-escaped string literals (one `\xNN` per byte: every compiler produces the same bytes, and MSVC needs no BOM for them). `en.json` is the reference: every other locale defines every English key with the same `{}` placeholders, and tests fail otherwise
 - Every string the GUI shows goes through `core::tr("key")` or `core::tr_format("key", args...)` (`include/aw/spoofiq/core/i18n.hpp`); a key missing from a language falls back to English, and a key missing everywhere is shown as the key. A string literal in a UI source that is not printable ASCII fails `tests/ui_ascii_tests.cpp`, so the translated text lives in the JSON files only. The CLI output and the log file stay English
 - Widgets with translated labels take the visible text and a stable ImGui ID apart (`ui::stable_label()`, the `labeled_*` helpers of `include/aw/spoofiq/ui/widgets.hpp`), so the selected tab, the focus and the widget state survive a language switch. Buttons take the width of their text, and labeled controls wrap or stack in a narrow window
-- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 224 760 bytes in all: Latin and Cyrillic 28 120, Japanese 76 028, Korean 48 764, Simplified Chinese 71 848), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
+- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 234 288 bytes in all: Latin and Cyrillic 28 120, Japanese 78 684, Korean 50 444, Simplified Chinese 77 040), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
 
   | Languages | Font of the atlas |
   |------------|-------------------|
