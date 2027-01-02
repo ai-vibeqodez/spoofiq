@@ -12,7 +12,7 @@
   "panel.console.not_registered": "「コンソール」パネルが登録されていません。",
   "batch.section.source": "1. ソースとエクスポート:",
   "batch.folder": "フォルダー:",
-  "batch.folder_hint": "(v1.1: ファイルブラウザー)",
+  "batch.folder_hint": "または、フォルダーや画像ファイルをこのウィンドウにドロップしてください",
   "batch.browse": "参照...",
   "batch.folder_dialog_title": "入力フォルダーを選択",
   "batch.folder_dialog_missing_title": "フォルダー選択ダイアログがありません",

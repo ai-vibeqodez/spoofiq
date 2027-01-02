@@ -12,7 +12,7 @@
   "panel.console.not_registered": "Konsolen-Panel ist nicht registriert.",
   "batch.section.source": "1. Quelle & Export:",
   "batch.folder": "Ordner:",
-  "batch.folder_hint": "(v1.1: Dateiauswahl)",
+  "batch.folder_hint": "Oder einen Ordner oder Bilddateien in dieses Fenster ziehen",
   "batch.browse": "Durchsuchen...",
   "batch.folder_dialog_title": "Eingabeordner auswählen",
   "batch.folder_dialog_missing_title": "Kein Ordnerdialog",

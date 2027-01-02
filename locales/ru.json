@@ -12,7 +12,7 @@
   "panel.console.not_registered": "Панель «Консоль» не зарегистрирована.",
   "batch.section.source": "1. Источник и экспорт:",
   "batch.folder": "Папка:",
-  "batch.folder_hint": "(v1.1: выбор файлов)",
+  "batch.folder_hint": "Или перетащите папку или файлы изображений в это окно",
   "batch.browse": "Обзор...",
   "batch.folder_dialog_title": "Выберите папку с исходными файлами",
   "batch.folder_dialog_missing_title": "Нет диалога выбора папки",

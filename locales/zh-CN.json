@@ -12,7 +12,7 @@
   "panel.console.not_registered": "“控制台”面板未注册。",
   "batch.section.source": "1. 源与导出：",
   "batch.folder": "文件夹：",
-  "batch.folder_hint": "(v1.1：文件浏览器)",
+  "batch.folder_hint": "或将文件夹或图片文件拖放到此窗口",
   "batch.browse": "浏览...",
   "batch.folder_dialog_title": "选择输入文件夹",
   "batch.folder_dialog_missing_title": "没有文件夹对话框",
