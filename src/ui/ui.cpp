@@ -62,9 +62,10 @@ void UiRoot::render() {
     ImGui::SetNextWindowViewport(viewport->ID);
 
     /* No decoration but the scrollbar: a tab taller than the window (the Batch Spoofer tab at
-       1280x720 is) is seen to continue below the edge, and the wheel is not the only way down.
-       The bar is shown by ImGui only then; it takes the outer 14 px of the padding of the
-       window, and the content ends before it. */
+       900x640; at 1280x720 with its text at 130 %, or with two of its optional rows on show, the
+       subfolder field and the manual start index) is seen to continue below the edge, and the
+       wheel is not the only way down. The bar is shown by ImGui only then; it takes the outer
+       14 px of the padding of the window, and the content ends before it. */
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
                                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
@@ -84,7 +85,11 @@ void UiRoot::render() {
     if (ImGui::Begin("##MainWindow", nullptr, window_flags)) {
         ImGui::PopStyleVar(2);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 8.0f));
+        /* The text of a frame keeps 12 px from its sides and 6 px from its top and bottom, in
+           every tab and in the windows begun inside this one. Until CODE-30 it was 8 px: a frame
+           was 32 px tall, and with the blank lines before the section titles of the Batch Spoofer
+           tab (src/ui/panels/batch_spoofer_panel.cpp) the tab did not fit the 1280x720 window. */
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 6.0f));
 
         ImGui::PushFont(ImGui::GetFont());
         ImGui::Text("spoofiq");

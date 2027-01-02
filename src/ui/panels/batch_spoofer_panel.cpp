@@ -30,6 +30,21 @@ static inline void safe_strncpy(char* dest, size_t dest_size, const char* src) {
 #endif
 }
 
+namespace {
+
+/* The title of a section and the line under it. What sets a section off from the row before it
+   is the room above its title: the spacing between two rows, 4 px more, and the spacing again,
+   12 px in all. Until CODE-30 it was a blank line, 24 px, and with the blank lines before its
+   three titles and frames 32 px tall the tab was taller than the 1280x720 window at first
+   start: START was below the edge. */
+void section_title(const char* title) {
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    ImGui::TextWrapped("%s", title);
+    ImGui::Separator();
+}
+
+} // namespace
+
 BatchSpooferPanel::BatchSpooferPanel(AppContext& context, std::shared_ptr<const FolderPicker> picker)
     : context_(context),
       input_folder_(context.settings().last_input_directory),
@@ -308,9 +323,7 @@ void BatchSpooferPanel::render() {
         save_on_release();
     }
 
-    ImGui::NewLine();
-    ImGui::TextWrapped("%s", tr("batch.section.quick").c_str());
-    ImGui::Separator();
+    section_title(tr("batch.section.quick").c_str());
 
     /* Device preset selector */
     wrapped_label(tr("batch.device_preset"));
@@ -332,9 +345,7 @@ void BatchSpooferPanel::render() {
 
     draw_metadata_variation();
 
-    ImGui::NewLine();
-    ImGui::TextWrapped("%s", tr("batch.section.execution").c_str());
-    ImGui::Separator();
+    section_title(tr("batch.section.execution").c_str());
 
     /* Process batch button */
     if (!processing_) {
@@ -403,17 +414,18 @@ void BatchSpooferPanel::draw_metadata_variation() {
         }
     };
 
-    ImGui::NewLine();
-    ImGui::TextWrapped("%s", tr("batch.section.variation").c_str());
-    ImGui::Separator();
+    section_title(tr("batch.section.variation").c_str());
     wrapped_label(tr("batch.variation.hint"));
 
     if (labeled_checkbox(tr("batch.gps.vary"), "batch_gps_vary", &variation.randomize_gps)) {
         mark_settings_changed();
     }
+    /* The slider of a switch sits on the row of the switch, so that turning the switch on does
+       not move what is below it: START stays in view at 1280x720 with both switches on. */
     if (variation.randomize_gps) {
-        static_cast<void>(labeled_slider_int(tr("batch.gps.radius"), "batch_gps_radius", &variation.gps_radius_meters,
-                                             1, MetadataVariation::max_gps_radius_meters));
+        static_cast<void>(labeled_slider_int_beside(tr("batch.gps.radius"), "batch_gps_radius",
+                                                    &variation.gps_radius_meters, 1,
+                                                    MetadataVariation::max_gps_radius_meters));
         released();
     }
 
@@ -431,9 +443,9 @@ void BatchSpooferPanel::draw_metadata_variation() {
     }
     if (variation.shift_timestamp) {
         const int before = variation.shift_seconds;
-        static_cast<void>(labeled_slider_int(tr("batch.time.shift_seconds"), "batch_time_shift_seconds",
-                                             &variation.shift_seconds, -MetadataVariation::max_shift_seconds,
-                                             MetadataVariation::max_shift_seconds));
+        static_cast<void>(labeled_slider_int_beside(tr("batch.time.shift_seconds"), "batch_time_shift_seconds",
+                                                    &variation.shift_seconds, -MetadataVariation::max_shift_seconds,
+                                                    MetadataVariation::max_shift_seconds));
         /* A shift of 0 is no shift: while the shift is on, the slider cannot rest on it. */
         if (variation.shift_seconds == 0 && (ImGui::IsItemEdited() || before == 0)) {
             variation.shift_seconds = before < 0 ? -1 : (before > 0 ? 1 : MetadataVariation{}.shift_seconds);
