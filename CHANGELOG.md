@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). New
 - README's roadmap has one `v1.2.0` bullet; REL-3 is recorded as done (released as v1.1.0 on 2027-01-01), and CODE-2 and F-1/F-2 are ticked in `todo/`
 - The Japanese, Korean and Simplified Chinese font subsets are cut again (`tools/subset_fonts.py`, after reproducing the committed ones byte for byte) so that the new strings of the metadata variation and of the folder picker have their glyphs
 - The folder field of the batch panel is read as UTF-8 when it becomes a path, on Windows too, where a folder with a character outside the ANSI code page was not found again
+- The interface keeps a 16 px margin from the border of its window in every tab: the header, the tab bar, the separators, the full-width fields and the buttons no longer run from border to border, and a text that fills a line ends at that margin instead of being cut off. With it the Batch Spoofer tab is taller than the 1280x720 window at first start: its START button is below the edge, and the window scrolls with the mouse wheel (it shows no scrollbar). In the Presets tab the two columns begin at the same height and the lines under their titles end with the column
 
 ### Fixed
 
