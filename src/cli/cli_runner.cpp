@@ -198,6 +198,20 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
         Logger::info("  Existing IMG_XXXX files are left alone (--skip-existing)");
     }
 
+    /* The variation is started here, once for the run, so that the log can name the seed
+       a run without --gps-seed drew: passing it writes the same files again. */
+    proc::MetadataVariation variation = config.variation;
+    if (!variation.start()) {
+        Logger::error("{}", variation.validation_error());
+        return 1;
+    }
+    if (variation.is_active()) {
+        Logger::info("  Metadata variation: {}", variation.describe());
+        if (config.variation.seed == 0 && (variation.varies_gps() || variation.jitter_seconds > 0)) {
+            Logger::info("  (the same files again: --gps-seed {})", variation.batch_seed);
+        }
+    }
+
     const auto preset = find_preset(app_settings.presets, config.preset_id);
     if (!preset) {
         Logger::error("Unknown preset: {}. Known presets: {}", config.preset_id, joined_ids(app_settings.presets));
@@ -234,6 +248,7 @@ int run_cli(const CliConfig& config, const AppSettings& app_settings) {
     const proc::BatchOrchestrator::Options options{
         .start_index = config.start_index,
         .skip_existing = config.skip_existing_files,
+        .variation = variation,
     };
     std::atomic<bool> cancel_flag{false};
     std::atomic<int> processed_count{0};

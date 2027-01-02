@@ -43,7 +43,12 @@ struct ExifData {
     float latitude = 37.334722f;    // degrees (N positive, S negative)
     float longitude = -122.008889f; // degrees (E positive, W negative)
     float altitude = 10.0f;         // meters (not written)
-    std::string gps_datetime = "2024:09:30 14:23:45";
+
+    /* The date of the file's timestamp, "YYYY:MM:DD HH:MM:SS": the moment the three times
+        above name. Empty unless the batch gives the file its time (proc::MetadataVariation
+        sets all four together), because the EXIF writer stamps the others with the moment of
+        processing when they are empty. It is not written as a tag. */
+    std::string gps_datetime;
 };
 
 /// Video metadata for QuickTime/MP4 files.

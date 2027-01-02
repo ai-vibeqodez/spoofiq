@@ -4,20 +4,22 @@
 
 Spoofiq is a C++23 native desktop application for batch-processing images and embedding authentic Apple iPhone EXIF metadata. Built with Dear ImGui for a responsive, fullscreen dockable interface.
 
-**Current state**: v1.1.0 (2026-12-31) — the fixes of the v1.0.1 scope (complete EXIF, working batch processing, safe writes), CI, the release pipeline and the localization in six languages. Binaries are published by the release workflow on the [Releases](../../releases) page; until a release is there, build from source (see [Build](#build)).
+**Current state**: v1.1.0 (2026-12-31) — the fixes of the v1.0.1 scope (complete EXIF, working batch processing, safe writes), CI, the release pipeline and the localization in six languages. Binaries of v1.1.0 are on the [Releases](../../releases) page (Linux and Windows archives with `checksums.txt`, built by the release workflow); for the work since, build from source (see [Build](#build)).
 
 **Platforms**: Windows and Linux. macOS is not supported in 1.0.x (no preset, no CI job, never run there).
 
 **What is verified, and where** (state of 2026-12-26: the CI of [PR #12](https://github.com/ai-warevo/spoofiq/pull/12), [run 51921413990](https://github.com/ai-warevo/spoofiq/actions/runs/51921413990), its first run on `main`, [run 51929500800](https://github.com/ai-warevo/spoofiq/actions/runs/51929500800), and the `dry_run` of the release workflow from [PR #13](https://github.com/ai-warevo/spoofiq/pull/13), [run 51934998639](https://github.com/ai-vibeqodez/spoofiq/actions/runs/51934998639) on `ubuntu-26.04` containers and runners and `windows-latest`; the tests since 2026-12-27, with the ASCII guard: the CI of [PR #15](https://github.com/ai-warevo/spoofiq/pull/15), [run 52066144739](https://github.com/ai-warevo/spoofiq/actions/runs/52066144739); the localization since 2026-12-28: the CI of [PR #16](https://github.com/ai-warevo/spoofiq/pull/16), [run 52296656712](https://github.com/ai-warevo/spoofiq/actions/runs/52296656712)):
 
 - ✅ Linux, GCC 15 and Clang 22 (with libstdc++ and with libc++), Debug and Release: every target, `spoofiq_app` included, builds from a fresh clone with 0 warnings (warnings are errors)
-- ✅ Tests: 113 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC; the font tests build the atlas of every language from the fonts the executable carries and need no font on the machine (the opt-in check with font files of your own, `[fonts-real]`, is skipped without its variables)
+- ✅ Tests: 133 test cases pass with GCC 15, Clang 22 + libstdc++, Clang 22 + libc++ and MSVC (the metadata variation in the CI of [PR #23](https://github.com/ai-warevo/spoofiq/pull/23), [run 53249058580](https://github.com/ai-warevo/spoofiq/actions/runs/53249058580), which is green on all 14 jobs: the eight builds, ASan + UBSan, TSan, the coverage floor and the Linux baseline check; the same suite clean under both sanitizers on one headless machine); the font tests build the atlas of every language from the fonts the executable carries and need no font on the machine (the opt-in check with font files of your own, `[fonts-real]`, is skipped without its variables)
 - ✅ Windows MSVC (Visual Studio 2026), Debug and Release: `spoofiq_app.exe` builds with `/W4 /WX`, `spoofiq_tests.exe` passes in Debug
 - ✅ ASan + UBSan and TSan: the test suite runs clean on a hosted runner, in the sanitizer jobs of the release workflow's dry run and of the first weekly run on `main` ([run 52231056432](https://github.com/ai-warevo/spoofiq/actions/runs/52231056432), 2026-12-28; both sanitizers green, nothing reported)
 - ✅ Localization (PR #16): the six languages are embedded and complete (every English key in every locale, the placeholders equal, the English locale ASCII), the window opens in each of them under Xvfb on Ubuntu 22.04 and 24.04 (frames in the artifact `gui-first-frame` of the run above), and since PR #17 the Japanese, Korean, Simplified Chinese and Russian glyphs come from font subsets the executable carries: that CI checks glyph by glyph in containers that hold no font at all (`spoofiq_tests "[fonts]"`) and renders the frames in a container without a CJK font. Coverage 84.5 % of the lines. Sanitizers, locally and headless only: ASan + UBSan clean in three runs; TSan clean in one of three runs of the batch tests, and what it reports in the others is in the batch pipeline, on `main` as well ([todo/code-quality.md](todo/code-quality.md) → CODE-28)
 - ✅ Release workflow, everything but its last job: the version and the notes come from `CHANGELOG.md`, the three Release archives are built with `checksums.txt`, and the Linux binaries answer `spoofiq_app --version` with the version CI wrote
+- ✅ The "Metadata variation" block renders in the six languages in the first frame the Linux baseline job captures (PR #23, artifact `gui-first-frame`, Ubuntu 22.04 and 24.04): the new glyphs of the regenerated subsets are there; nothing of it was clicked (the controls are covered at the API level, the block not at all)
 - 🚧 `spoofiq_app` has never been **used** by hand: CI builds it and, since the ubuntu-22.04 baseline, opens its window headlessly under Xvfb (Mesa's software renderer, on Ubuntu 22.04 and 24.04; the first frames are the workflow artifact `gui-first-frame`), but nobody has clicked through it. The batch panel, progress bar, console tab and window close are covered by tests at the API level only
-- 🚧 Never run: the last job of the release workflow (tag and GitHub Release: it waits for the owner's dispatch), and the Windows executable at all
+- ✅ The last job of the release workflow, on 2027-01-01 ([run 53111933596](https://github.com/ai-warevo/spoofiq/actions/runs/53111933596)): the tag `v1.1.0` and the GitHub Release with the three archives and `checksums.txt` ([todo/ci-release.md](todo/ci-release.md) → REL-3)
+- 🚧 Never run by hand: the Windows executable
 
 ---
 
@@ -32,15 +34,14 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **Safe numbering**: an existing `IMG_XXXX.jpg` is never overwritten, inputs are processed in sorted order, a failed file leaves no gap
 - **CLI mode**: for scripts and automation, with exit codes and a JSON report
 - **Input validation**: folder existence, preset selection, file format checks
+- **Metadata variation** (v1.2.0 work): each file of a batch can get a random position inside a radius around the preset's and a time of its own (a base time, a shift per file, a random jitter), reproducible from a seed; off by default
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
-- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (219 KB of Noto Sans CJK subsets), so no font has to be installed
-- 113 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
+- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (229 KB of Noto Sans CJK subsets), so no font has to be installed
+- 133 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
 - Video processing (MP4/MOV metadata injection)
-- File browser with native OS dialogs
-- GPS coordinate randomization
-- Timestamp randomization and shifting
+- File browser with native OS dialogs and drag-and-drop input
 
 ---
 
@@ -48,7 +49,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 
 **Four-tab fullscreen interface:**
 
-1. **Batch Spoofer**: choose the input folder and a device preset, start the batch, follow per-file progress, cancel
+1. **Batch Spoofer**: choose the input folder and a device preset, optionally vary position and time per file, start the batch, follow per-file progress, cancel
 2. **Presets & Devices**: manage camera/phone metadata profiles
 3. **Appearance**: theme, accent color, UI scale, language
 4. **Console**: real-time log viewer with filtering and search
@@ -120,7 +121,7 @@ make test PRESET=gcc-15-debug               # ctest --preset
 ./build/gcc-15-debug/tests/spoofiq_tests    # the same tests, with the assertion count
 ```
 
-One `ctest` test (`spoofiq_tests`): 113 test cases, about 146 000 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON: in the `*-debug`, `gcc-15-coverage`, `gcc-15-asan`, `gcc-15-tsan` and `msvc-debug` presets and in a plain top-level build; the `*-release` presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`), the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window) and the text of the interface (the string literals of the UI sources and the built-in presets are printable ASCII, and the atlas of every language has a glyph with ink for every code point of its translations, built from the bundled fonts); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
+One `ctest` test (`spoofiq_tests`): 133 test cases, about 203 000 assertions (Catch2 v3.6.0). Tests are built when `SPOOFIQ_BUILD_TESTS` is ON: in the `*-debug`, `gcc-15-coverage`, `gcc-15-asan`, `gcc-15-tsan` and `msvc-debug` presets and in a plain top-level build; the `*-release` presets turn them off. They cover configuration loading and saving, the EXIF writer, the image pipeline, the batch orchestrator, the async batch pipeline, the CLI (options, exit codes, the report, and what a run leaves behind in `--out-dir`), the metadata variation of a batch (the default path against v1.1.0's output, exact shifts, bounded jitter, positions inside the radius, byte-identical runs from one seed), the saved appearance (theme, accent color and UI scale applied to an ImGui context, which needs no window) and the text of the interface (the string literals of the UI sources and the built-in presets are printable ASCII, and the atlas of every language has a glyph with ink for every code point of its translations, built from the bundled fonts); of the UI, the panel registry and the shared settings object are tested as well, and nothing that needs a window.
 
 ## Continuous integration
 
@@ -191,6 +192,7 @@ Launch `spoofiq_app` with no arguments to open the GUI:
    - Enter the folder path (one folder; the images directly inside it are processed in name order)
    - Optionally tick "Export to subfolder" (output goes to a subfolder of it instead), "Skip existing IMG_XXXX files" or "Auto-detect next index" (or set a manual start index)
    - Select preset from dropdown
+   - Optionally vary the metadata per file (see [Metadata variation](#metadata-variation)): a random GPS position inside a radius, a base time with a shift and a jitter per file
    - Click **START BATCH PROCESSING** (the button shows how many files it found)
 3. Output files: `IMG_0001.jpg`, `IMG_0002.jpg`, etc. — from the start index, by default the next free index after the highest `IMG_XXXX.jpg` in the output folder
 4. Press **CANCEL** to stop after the current file
@@ -216,8 +218,24 @@ spoofiq_app --cli --path-to-folder /path/to/images --out-dir /path/to/output --p
 - `--start-index <N>` *(optional, default: 1)* — First index for the `IMG_XXXX` sequence (1 to 9999)
 - `--skip-existing` *(optional flag)* — Leave an existing `IMG_XXXX.jpg` alone and write the image to the next free index
 - `--report <path>` *(optional)* — Write JSON report to file
+- `--randomize-gps` *(optional flag)* — Each file gets a random position inside `--gps-radius` of the preset's; needs `--gps-radius`
+- `--gps-radius <METERS>` *(optional)* — Radius of `--randomize-gps`, 1 to 5000; needs `--randomize-gps`
+- `--gps-seed <N>` *(optional)* — Seed of the random position and the jitter, 1 to 2147483647; a new one per run without it (the log says which). With `--randomize-gps` or `--timestamp-jitter`
+- `--custom-datetime <ISO-8601>` *(optional)* — Time of the first file, local time (e.g. `2024-09-30T14:23:45`); the moment the batch started without it
+- `--shift-timestamp` *(optional flag)* — Each file after the first is `--shift-seconds` later; needs `--shift-seconds` other than 0
+- `--shift-seconds <N>` *(optional)* — Seconds between two files, −86400 to 86400, not 0 (negative: earlier); needs `--shift-timestamp`
+- `--timestamp-jitter <SECONDS>` *(optional)* — Each file is moved by a random −N..+N seconds, 1 to 3600
 
-An option with a value takes it as the next argument (`--start-index 100`) or after `=` (`--preset=iphone_16_pro_max`). An unknown option, a missing required option or an invalid value is an error (exit 1), as is a config file that cannot be read. The options `--randomize-gps`, `--gps-radius`, `--custom-datetime`, `--shift-timestamp` and `--shift-seconds` did nothing and were removed; passing one is an error that says so (they return with the feature in v1.1.0).
+An option with a value takes it as the next argument (`--start-index 100`) or after `=` (`--preset=iphone_16_pro_max`); an option given twice is an error. An unknown option, a missing required option or an invalid value is an error (exit 1), as is a config file that cannot be read.
+
+**Metadata variation** (the options above, [F-1 and F-2](todo/post-1.0.md)): off by default, and a batch without it writes the preset's position and the moment of processing into every file, as in v1.1.0.
+
+- **GPS**: the file written at `IMG_{index}` gets a random point inside the radius around the preset's position, uniformly over the disc (`r = R·sqrt(u)`, a uniform angle; metres become degrees with `dLat = north/111320` and `dLon = east/(111320·cos(lat))`). Near a pole the latitude is capped at 90; a preset whose position is not a place keeps it.
+- **Time**: the file at `index` carries the base time, plus `shift_seconds` for every index after the start index of the batch, plus a random whole number of seconds in ±`jitter`. The three EXIF times, their UTC offsets (`OffsetTime*`) and `gps_datetime` all follow. The base time is a local wall-clock time read on the machine's zone, from 1970 on; a date that does not exist (`2024-02-30T10:00:00`) is refused.
+- **Reproducible**: every random choice is a function of the seed, the output index and nothing else, so the same seed writes the same files whatever the path (the batch or the GUI's async one), whatever files failed or were skipped before, and in whatever order they come. The shift counts indexes, not files: a failed input takes no index, so the survivors stay evenly spaced. Without `--gps-seed` the run draws a seed from the clock and prints it (`the same files again: --gps-seed N`).
+- **No option that does nothing**: `--randomize-gps` without `--gps-radius` is an error (`--randomize-gps needs --gps-radius <METERS> (1 to 5000): the radius is not guessed`), `--gps-radius` without `--randomize-gps` too (`does nothing without --randomize-gps`), likewise the `--shift-timestamp`/`--shift-seconds` pair (and a shift of 0 with the flag on), `--timestamp-jitter 0`, and `--gps-seed` without `--randomize-gps` or `--timestamp-jitter`. All of them exit 1 with the message and the usage, before anything is read.
+- **In the GUI**: the block "3. Metadata variation" of the Batch Spoofer tab, persisted in `config.json` as `metadata_variation` (see [Settings](#settings)); a value the batch cannot use is said when START is pressed.
+- **The JSON report is the same** whatever the options: counts and errors, nothing about the variation.
 
 **Overwrite policy:** an existing `IMG_XXXX.jpg` is never overwritten. With `--skip-existing` the image goes to the next free index; without it, an input whose `IMG_XXXX.jpg` already exists fails with an error naming the file and the batch continues with the next input. A failed input takes no index, so the numbering has no gaps.
 
@@ -235,6 +253,20 @@ spoofiq_app --cli \
   --preset=iphone_16_pro_max \
   --start-index=100 \
   --report=./report.json
+```
+
+**Example with the metadata variation** (a position within 120 m and a time 45 s apart, jittered by up to 10 s, the same files again with the same seed):
+
+```bash
+spoofiq_app --cli \
+  --path-to-folder ./images \
+  --out-dir ./output \
+  --preset=iphone_16_pro_max \
+  --randomize-gps --gps-radius 120 \
+  --custom-datetime 2024-09-30T14:23:45 \
+  --shift-timestamp --shift-seconds 45 \
+  --timestamp-jitter 10 \
+  --gps-seed 7
 ```
 
 **JSON Report Format:**
@@ -287,7 +319,7 @@ spoofiq_app --cli \
 - spdlog is pinned to v1.17.0 because v1.14.1 (bundled fmt 10.2.1) does not compile with Clang 22
 
 **Testing:**
-- Catch2 v3.6.0 with 113 test cases, run as one `ctest` test; the font tests build the atlas of every language from the bundled fonts and need no font on the machine, and one opt-in check with font files of your own is skipped unless `SPOOFIQ_FONT_PATH` or `SPOOFIQ_CJK_FONT_PATH` is set
+- Catch2 v3.6.0 with 133 test cases, run as one `ctest` test; the font tests build the atlas of every language from the bundled fonts and need no font on the machine, and one opt-in check with font files of your own is skipped unless `SPOOFIQ_FONT_PATH` or `SPOOFIQ_CJK_FONT_PATH` is set
 - Run via `make test PRESET=gcc-15-debug`, `ctest --preset gcc-15-debug` or `./build/gcc-15-debug/tests/spoofiq_tests`
 - `make asan` and `make tsan` build and run the same tests under ASan + UBSan and under TSan, `make coverage` measures them (needs `gcovr` and `gcov-15`; report in `build/coverage/`)
 
@@ -295,7 +327,7 @@ spoofiq_app --cli \
 - The interface is translated into six languages — `locales/en.json`, `de.json`, `ja.json`, `ko.json`, `ru.json` and `zh-CN.json` — which `cmake/embed_locales.cmake` embeds into the executable at build time as ASCII-escaped string literals (one `\xNN` per byte: every compiler produces the same bytes, and MSVC needs no BOM for them). `en.json` is the reference: every other locale defines every English key with the same `{}` placeholders, and tests fail otherwise
 - Every string the GUI shows goes through `core::tr("key")` or `core::tr_format("key", args...)` (`include/aw/spoofiq/core/i18n.hpp`); a key missing from a language falls back to English, and a key missing everywhere is shown as the key. A string literal in a UI source that is not printable ASCII fails `tests/ui_ascii_tests.cpp`, so the translated text lives in the JSON files only. The CLI output and the log file stay English
 - Widgets with translated labels take the visible text and a stable ImGui ID apart (`ui::stable_label()`, the `labeled_*` helpers of `include/aw/spoofiq/ui/widgets.hpp`), so the selected tab, the focus and the widget state survive a language switch. Buttons take the width of their text, and labeled controls wrap or stack in a narrow window
-- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 224 760 bytes in all: Latin and Cyrillic 28 120, Japanese 76 028, Korean 48 764, Simplified Chinese 71 848), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
+- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 234 288 bytes in all: Latin and Cyrillic 28 120, Japanese 78 684, Korean 50 444, Simplified Chinese 77 040), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
 
   | Languages | Font of the atlas |
   |------------|-------------------|
@@ -331,6 +363,15 @@ A field of the wrong type, or invalid JSON, does not crash the application: the 
   "accent_color": [0.22, 0.74, 0.97],
   "ui_scale": 1.0,
   "language": "en",
+  "metadata_variation": {
+    "randomize_gps": false,
+    "gps_radius_meters": 50,
+    "base_datetime": "",
+    "shift_timestamp": false,
+    "shift_seconds": 60,
+    "jitter_seconds": 0,
+    "seed": 0
+  },
   "presets": [
     {
       "id": "iphone_16_pro_max",
@@ -351,6 +392,17 @@ A field of the wrong type, or invalid JSON, does not crash the application: the 
 ```
 
 `export_to_subfolder`, `subfolder_name`, `skip_existing_files`, `auto_detect_index` and `manual_start_index` are the options of the Batch Spoofer tab; `selected_preset_id` is the preset selected there; the fields of a preset are what the tab **Presets & Devices** edits.
+
+**Metadata variation settings** (`metadata_variation`, the same block of the Batch Spoofer tab; see [Metadata variation](#metadata-variation)):
+
+- `randomize_gps` (default `false`): each file gets a random position inside `gps_radius_meters` of the preset's
+- `gps_radius_meters` (default 50): 0 to 5000; the value the slider starts at once the switch is on
+- `base_datetime` (default `""`): a local time such as `2024-09-30T14:23:45`; empty means the moment the batch started
+- `shift_timestamp` (default `false`) with `shift_seconds` (default 60, the slider's start): −86400 to 86400, and not 0 while the shift is on
+- `jitter_seconds` (default 0): each file is moved by a random −N..+N seconds, 0 to 3600; 0 is off
+- `seed` (default 0): the seed of both random parts; 0 takes a new one per batch, and the Console tab says which
+
+Everything off is the default, and a `config.json` of v1.1.0 (which has no `metadata_variation`) loads unchanged. A field of the wrong type keeps its default and is reported in place; a number outside its range is brought back into it. The keys of the v1.0.0 options (`randomize_gps`, `gps_radius_meters`, `custom_datetime`, `shift_seconds` at the top level of an old file) are still ignored, so no old file turns the feature on by itself.
 
 **Appearance settings**:
 - `theme`: "Dark", "Light", or "Midnight"
@@ -378,7 +430,7 @@ What happens to an image on the way:
 - **Orientation**: the EXIF Orientation (1–8) of a JPEG source is applied to the pixels, so the output is upright and carries Orientation 1. PNG and BMP have no orientation tag.
 - **ICC profile**: kept when the source is an RGB JPEG with an embedded profile; nothing is added for sources without one.
 - **Quality**: every image is re-encoded as JPEG at quality 95 (full chroma resolution), so the file size differs from the source. The quality is a parameter of the image pipeline, 95 by default.
-- **Metadata**: everything else in the source is replaced by the EXIF block of the preset (camera, times, exposure, lens, GPS).
+- **Metadata**: everything else in the source is replaced by the EXIF block of the preset (camera, times, exposure, lens, GPS). The position is the preset's and the time the moment of processing, the same for every file, unless the batch varies them ([Metadata variation](#metadata-variation)): then the GPS coordinates and the three time tags are the file's own
 
 The EXIF block is written by spoofiq itself and checked by the project's tests (`tests/metadata_io_tests.cpp`); it has not been checked with exiftool yet ([todo/code-quality.md](todo/code-quality.md) → CODE-9).
 
@@ -393,7 +445,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 - **The translations have not been seen on a real display** (I18N-4): the interface is translated into six languages and CI opens its window in each of them under Xvfb on Ubuntu 22.04 and 24.04 (first frames in the workflow artifact `gui-first-frame`), but nobody has clicked through a language switch yet. The glyphs come from font subsets the executable carries (I18N-6, done in PR #17): CI shows Japanese, Korean, Simplified Chinese and Russian rendered in a container without a CJK font, but nobody has seen it on a screen, and a character outside the subsets (an ideograph of a file name) is `?` unless `SPOOFIQ_CJK_FONT_PATH` points at a fuller font
 - **Video processing is a stub**, and `spoofiq_overlay` is an empty scaffold; both are planned ([todo/code-quality.md](todo/code-quality.md) → CODE-4)
 - **Tests are not built** by the `*-release` presets (TEST-7); they are in `msvc-debug`
-- **CI has not run everything yet**: the last job of the release workflow (tag and GitHub Release) has never run (REL-3), and coverage is measured on every PR and push — it fails under 80 % of the lines, 83.3 % measured — but published nowhere: no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
+- **Coverage is published nowhere**: it is measured on every PR and push and fails under 80 % of the lines, but there is no badge and no Pages report (DOC-6 in [todo/docs.md](todo/docs.md))
 
 ---
 
@@ -401,8 +453,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 
 The plan is a prioritized backlog in [`todo/`](todo/README.md). v1.1.0 ships the P0 fixes, CI, the release pipeline and the localization; after that ([todo/post-1.0.md](todo/post-1.0.md)):
 
-- **v1.2.0**: GPS coordinate randomization, timestamp jitter and shifting, file browser
-- **v1.2.0**: File browser with native OS dialogs, drag-and-drop input
+- **v1.2.0**: file browser with native OS dialogs and drag-and-drop input (F-4), real-time progress events pushed to the UI (F-3); GPS randomization and timestamp shifting are done (#23)
 - **v1.3.0**: Video processing (QuickTime atoms)
 - **v1.4.0+**: Bulk preset import/export, multi-threaded batch processing, overlay/WebRTC streaming mode
 - **Maybe**: more input and output formats (TIFF, HEIC), macOS support

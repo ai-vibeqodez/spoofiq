@@ -8,8 +8,8 @@ Nothing here blocks v1.1.0, which was released on 2026-12-31.
 
 ## v1.2.0
 
-- [ ] **F-1** GPS coordinate randomization (`--randomize-gps`, `--gps-radius`) — were parsed by the CLI and shown in the UI but did nothing, until #8 removed them as no-ops ([code-quality.md](code-quality.md) → CODE-2); bring them back as a real feature.
-- [ ] **F-2** Timestamp jitter and shifting (`--custom-datetime`, `--shift-timestamp`, `--shift-seconds`) — same state as F-1: removed in #8, to come back as a real feature.
+- [x] **F-1** GPS coordinate randomization (`--randomize-gps`, `--gps-radius`) — were parsed by the CLI and shown in the UI but did nothing, until #8 removed them as no-ops ([code-quality.md](code-quality.md) → CODE-2); bring them back as a real feature. Done in [PR #23](https://github.com/ai-warevo/spoofiq/pull/23): `proc::MetadataVariation` gives the file at `IMG_{index}` a random point inside the radius of the preset's position, uniform over the disc, a pure function of the seed and the index; `--randomize-gps` needs `--gps-radius` (nothing is guessed), `--gps-seed` reproduces a run, and the Batch Spoofer tab has the block "3. Metadata variation".
+- [x] **F-2** Timestamp jitter and shifting (`--custom-datetime`, `--shift-timestamp`, `--shift-seconds`) — same state as F-1: removed in #8, to come back as a real feature. Done in [PR #23](https://github.com/ai-warevo/spoofiq/pull/23), with `--timestamp-jitter`: a base time (given, or the moment the batch started), plus a shift per output index, plus a random jitter per file; the three EXIF times, their UTC offsets and `gps_datetime` follow. Open there: the GUI block has not been used by hand (QA-1, QA-3), and the GPS date is still not written as a tag.
 - [ ] **F-3** Real-time progress events pushed to the UI instead of per-file polling.
 
 ### Also in v1.2.0

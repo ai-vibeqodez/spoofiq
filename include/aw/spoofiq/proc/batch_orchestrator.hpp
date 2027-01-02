@@ -3,6 +3,7 @@
 
 #include <aw/spoofiq/core/metadata.hpp>
 #include <aw/spoofiq/config/config_manager.hpp>
+#include <aw/spoofiq/proc/metadata_variation.hpp>
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
@@ -55,6 +56,8 @@ public:
     struct Options {
         int start_index = 1;        // first IMG_XXXX index to try (1..max_index)
         bool skip_existing = false; // see the overwrite policy above
+        /// What makes the files differ in position and time; off by default.
+        MetadataVariation variation{};
     };
 
     /// The file extensions the pipeline accepts as input, lowercase with the
@@ -87,8 +90,16 @@ public:
     /// IMG_test.jpg or IMG_12.jpg are ignored.
     [[nodiscard]] static int find_next_index(const std::filesystem::path& output_dir);
 
+    /// The EXIF metadata of the file the batch writes at `index` with `options`:
+    /// the preset's data, varied as `options.variation` says (nothing varies
+    /// when it is off or cannot be used; validation_error() tells the two
+    /// apart). What process_one() hands to the image pipeline.
+    [[nodiscard]] static core::ExifData metadata_for(const DevicePreset& device_preset, const Options& options,
+                                                     int index);
+
     /// Processes `input` at the first free index at or after `next_index`,
-    /// following the overwrite policy. Never throws.
+    /// following the overwrite policy. Never throws. A file whose variation
+    /// cannot be used fails with the reason and is not written.
     [[nodiscard]] static FileOutcome process_one(const std::filesystem::path& input,
                                                  const std::filesystem::path& output_dir,
                                                  const DevicePreset& device_preset, const Options& options,
@@ -97,7 +108,10 @@ public:
     /// Process a batch of files synchronously, in sorted path order whatever
     /// order the caller passes. Stops before the next file once `cancel_flag`
     /// is set. `processed_count` receives the number of files attempted so far.
-    /// Returns BatchResult with counts and error messages.
+    /// Returns BatchResult with counts and error messages. The variation of
+    /// `options.variation` is started once, here, so that every file of the
+    /// batch draws from one seed and one base time; one that cannot be used
+    /// fails the batch before any file is written.
     [[nodiscard]] static std::expected<BatchResult, std::string>
     process_batch(const std::vector<std::filesystem::path>& input_files, const std::filesystem::path& output_dir,
                   const DevicePreset& device_preset, const Options& options, std::atomic<bool>& cancel_flag,

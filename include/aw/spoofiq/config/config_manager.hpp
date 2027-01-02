@@ -1,6 +1,8 @@
 #ifndef AW_SPOOFIQ_CONFIG_CONFIG_MANAGER_HPP
 #define AW_SPOOFIQ_CONFIG_CONFIG_MANAGER_HPP
 
+#include <aw/spoofiq/proc/metadata_variation.hpp>
+
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -30,7 +32,8 @@ void from_json(const nlohmann::json& j, DevicePreset& p);
 
 /// Settings shared by the whole application (one object, see ui::AppContext).
 /// The GPS and timestamp options that did nothing were removed in v1.0.1; a
-/// config file that still has their keys simply ignores them.
+/// config file that still has their keys simply ignores them. The variation
+/// that replaced them (F-1, F-2) lives in `metadata_variation`, a new key.
 struct AppSettings {
     std::string last_input_directory = ".";
     bool export_to_subfolder = false;
@@ -40,6 +43,12 @@ struct AppSettings {
     int manual_start_index = 1;
 
     std::string selected_preset_id = "iphone_16_pro_max";
+
+    /// The "Metadata variation" block of the Batch Spoofer tab, saved as the
+    /// object `metadata_variation`. Off by default, so a file of v1.1.0 (which
+    /// has no such key) loads unchanged; the two sizes are what the controls
+    /// start at once their switch is on.
+    proc::MetadataVariation metadata_variation{};
 
     std::string theme = "Dark";                    // "Dark", "Light", "Midnight"
     float accent_color[3] = {0.22f, 0.74f, 0.97f}; // RGB 0.0-1.0

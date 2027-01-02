@@ -69,6 +69,16 @@ AsyncBatchProcessor::process_batch_async(BatchRequest request, std::shared_ptr<a
     int next_index = request.options.start_index;
     Logger::info("Batch started: {} files, preset: {}, start index: {}", total, request.device_preset.name, next_index);
 
+    /* One seed and one base time for the whole batch, as in process_batch(). A variation that
+       cannot be used is left to process_one(), which fails every file with the reason. */
+    if (request.options.variation.start()) {
+        if (request.options.variation.is_active()) {
+            Logger::info("Metadata variation: {}", request.options.variation.describe());
+        }
+    } else {
+        Logger::error("Metadata variation: {}", request.options.variation.validation_error());
+    }
+
     const std::string first_file = total > 0 ? BatchOrchestrator::file_name(request.input_files.front()) : "";
     publish(event_bus, core::ProgressEvent{
                            .batch_id = batch_id,

@@ -61,6 +61,7 @@ private:
     int cached_input_count();
     void mark_settings_changed();
     void save_settings_if_changed();
+    void draw_metadata_variation();
     void start_batch_processing();
     void drain_events();
     void apply(const core::ProgressEvent& event);
