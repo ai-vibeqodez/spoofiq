@@ -35,11 +35,12 @@ inline std::string hidden_label(std::string_view id) {
 }
 
 /* What text keeps from the right edge of the content when a helper places it there: the label
-   of an inline widget, the end of a wrapped line. The main window has no padding of its own
-   (UiRoot pushes it after Begin(), which has locked the padding of the window already), so its
-   content ends on the window border. The frames of the tab may end there, as they always have;
-   a label that ended on the edge of the content ended on the border and was cut off. The inset
-   is the one the text inside a frame keeps from the edge of its frame. */
+   of an inline widget, the end of a wrapped line. The inset is the one the text inside a frame
+   keeps from the edge of its frame: a label does not line up with the edge of the frames next
+   to it, nor does a line that fills its width end on it. It comes on top of the padding of the
+   main window (UiRoot, 16 px from the border of the window), where the full-width frames end.
+   Until CODE-29 gave the window that padding this was the only margin text had, and without it
+   the labels of the "Metadata variation" block ran to the border (#24). */
 inline float text_edge_margin() {
     return ImGui::GetStyle().FramePadding.x;
 }

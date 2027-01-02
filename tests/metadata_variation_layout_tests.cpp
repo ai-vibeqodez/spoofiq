@@ -2,15 +2,15 @@
    context clips nothing: the vertices of the draw lists are what a window would show, cut off
    at its edge by the renderer. So the frame of the main window (UiRoot, at the size of the
    display) is searched for ink below the tab bar: the quads of the glyphs, the filled shapes of
-   the inputs. The main window has no padding of its own and the tab is drawn into it, so
-   whatever ends at the edge of the content ends on the window border: that is how the labels
-   of the "Metadata variation" block came to touch the border, and the hint under "Base time"
-   followed its field at the plain row spacing, under a field as wide as the window. A glyph is
-   identified by the texture coordinates of its quad, which gives a line its text and the exact
-   top of its line box; so the lines of the block are told from the rest of the tab by their
-   text, from the title of the block to the title of the section after it. The frames of CI
-   (gui-first-frame) show the same under Xvfb; here it is a number, at window sizes CI never
-   opens. */
+   the inputs. The tab is drawn into that window, and the window keeps 16 px between its border
+   and its content (CODE-29); before it did, whatever ended at the edge of the content ended on
+   the border: that is how the labels of the "Metadata variation" block came to touch it, and
+   the hint under "Base time" followed its field at the plain row spacing, under a field as wide
+   as the window. A glyph is identified by the texture coordinates of its quad, which gives a
+   line its text and the exact top of its line box; so the lines of the block are told from the
+   rest of the tab by their text, from the title of the block to the title of the section after
+   it. The frames of CI (gui-first-frame) show the same under Xvfb; here it is a number, at
+   window sizes CI never opens. */
 #include <catch2/catch_test_macros.hpp>
 
 #include "batch_test_support.hpp"
@@ -18,9 +18,14 @@
 #include <aw/spoofiq/core/i18n.hpp>
 #include <aw/spoofiq/logging/logger.hpp>
 #include <aw/spoofiq/ui/appearance.hpp>
+#include <aw/spoofiq/ui/error_dialog.hpp>
 #include <aw/spoofiq/ui/font_manager.hpp>
+#include <aw/spoofiq/ui/panels/appearance_panel.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
+#include <aw/spoofiq/ui/panels/console_panel.hpp>
+#include <aw/spoofiq/ui/panels/presets_panel.hpp>
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -88,18 +93,28 @@ bool intersects(const ImRect& a, const ImRect& b) {
     return a.Min.x < b.Max.x && b.Min.x < a.Max.x && a.Min.y < b.Max.y && b.Min.y < a.Max.y;
 }
 
-/* Where the content of the tabs begins: under the tab bar. The bar is UiRoot's, not the tab's:
-   at a width its four tabs do not fit, it scrolls them, and its arrows end on the border. */
-float tab_content_top(const ImGuiWindow& main) {
+/* The lower edge of the bar of the main window's tabs, where the content of the tabs begins
+   (`lower`), or its upper one, below which the header of the application is drawn. The bar is
+   UiRoot's, not the tab's: at a width its four tabs do not fit, it scrolls them, and its arrows
+   end on the edge of the content. Without a bar in the window: the top of its work rect. */
+float tab_bar_edge(const ImGuiWindow& main, bool lower) {
     ImGuiContext& g = *GImGui;
-    float top = main.WorkRect.Min.y;
+    float edge = main.WorkRect.Min.y;
     for (int n = 0; n < g.TabBars.GetMapSize(); ++n) {
         const ImGuiTabBar* bar = g.TabBars.TryGetMapData(n);
         if (bar != nullptr && bar->Window == &main) {
-            top = std::max(top, bar->BarRect.Max.y);
+            edge = lower ? bar->BarRect.Max.y : bar->BarRect.Min.y;
         }
     }
-    return top;
+    return edge;
+}
+
+float tab_content_top(const ImGuiWindow& main) {
+    return tab_bar_edge(main, true);
+}
+
+float tab_bar_top(const ImGuiWindow& main) {
+    return tab_bar_edge(main, false);
 }
 
 /* The triangles the frame drew in the main window and its children below `top`. A headless
@@ -108,10 +123,15 @@ float tab_content_top(const ImGuiWindow& main) {
    the white pixel, an anti-aliased line (a separator, the line under the tabs) the line
    texture, a glyph the font. Lines run from edge to edge by design and end, anti-aliased, half
    a pixel beyond each end: they are left out. A glyph is two triangles, and its upper one
-   spans the whole quad: it stands for both. */
-std::vector<Shape> shapes_of(const ImGuiWindow& main, float top) {
+   spans the whole quad: it stands for both. The background of the window is left out as well:
+   Begin() fills the window from border to border with it, whatever padding the window has, and
+   it is no content of the tab. Neither is the scrollbar of the window, which is there when a
+   tab is taller than the window. */
+std::vector<Shape> shapes_of(ImGuiWindow& main, float top) {
     ImGuiContext& g = *GImGui;
     const ImVec2 white = main.DrawList->_Data->TexUvWhitePixel;
+    const ImU32 background_color = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    const ImRect scrollbar = main.ScrollbarY ? ImGui::GetWindowScrollbarRect(&main, ImGuiAxis_Y) : ImRect();
     /* The piece of the font texture that the anti-aliased lines sample, a texel larger on every side. */
     ImRect line_texture{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
     for (int n = 0; n < IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 2; ++n) {
@@ -156,7 +176,12 @@ std::vector<Shape> shapes_of(const ImGuiWindow& main, float top) {
                                     corner[2]->uv.x == white.x && corner[2]->uv.y == white.y;
                 const bool line = !filled && line_texture.Contains(corner[0]->uv) &&
                                   line_texture.Contains(corner[1]->uv) && line_texture.Contains(corner[2]->uv);
-                if (line) {
+                /* Both triangles of the background cover the whole window, in the color of its
+                   background; no item of a tab does. */
+                const bool background = filled && corner[0]->col == background_color && rect.Min.x <= main.Pos.x &&
+                                        rect.Min.y <= main.Pos.y && rect.Max.x >= main.Rect().Max.x &&
+                                        rect.Max.y >= main.Rect().Max.y;
+                if (line || background || (main.ScrollbarY && scrollbar.Contains(rect))) {
                     continue;
                 }
                 const bool text = !filled && corner[0]->uv.y == corner[1]->uv.y;
@@ -212,7 +237,12 @@ std::vector<unsigned int> code_points(std::string_view text) {
    The quads of a line start lower when a glyph has no ascender; the top of the line box is
    where the quad starts less the glyph's own distance from it. */
 std::vector<TextLine> text_lines(std::vector<Glyph> glyphs, float scale, float line_height) {
-    const auto top = [scale](const Glyph& glyph) { return glyph.quad.Min.y - glyph.glyph->Y0 * scale; };
+    /* To a tenth of a pixel: the glyphs of one line each compute their top from their own Y0,
+       and land within a rounding error of each other. That is enough to put a sort by it in the
+       wrong order, which scrambled every line of text at 130 %. */
+    const auto top = [scale](const Glyph& glyph) {
+        return std::round((glyph.quad.Min.y - glyph.glyph->Y0 * scale) * 10.0f) / 10.0f;
+    };
     std::ranges::sort(glyphs, {}, [](const Glyph& glyph) { return glyph.quad.Min.x; });
     std::ranges::stable_sort(glyphs, {}, top);
     std::vector<TextLine> lines;
@@ -327,19 +357,105 @@ std::optional<Ink> ink_of(const ImGuiWindow& main, const std::vector<Shape>& sha
     return ink;
 }
 
+/* The rectangle that contains all of `shapes` that end at or above `above` (every one of them
+   by default); empty when there are none. */
+ImRect bounds_of(const std::vector<Shape>& shapes, float above = FLT_MAX) {
+    ImRect bounds{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+    for (const Shape& shape : shapes) {
+        if (shape.rect.Max.y <= above) {
+            bounds.Add(shape.rect);
+        }
+    }
+    return bounds;
+}
+
+/* The button lowest in `shapes`, in the color ImGui fills a button with: the START button of
+   the tab, the last item it draws. The pill shape of a button is many triangles, and the step
+   buttons of the seed field sit a row above: those whose top lies within a frame height of the
+   lowest belong to the button. Nullopt when nothing of a button is drawn. */
+std::optional<ImRect> lowest_button(const std::vector<Shape>& shapes, float frame_height) {
+    const ImU32 button_color = ImGui::GetColorU32(ImGuiCol_Button);
+    float bottom = -FLT_MAX;
+    for (const Shape& shape : shapes) {
+        if (shape.filled && shape.color == button_color) {
+            bottom = std::max(bottom, shape.rect.Max.y);
+        }
+    }
+    if (bottom == -FLT_MAX) {
+        return std::nullopt;
+    }
+    ImRect button{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+    const float top = bottom - frame_height;
+    for (const Shape& shape : shapes) {
+        if (shape.filled && shape.color == button_color && shape.rect.Min.y >= top) {
+            button.Add(shape.rect);
+        }
+    }
+    return button;
+}
+
+/* An ImGui context with the atlas of English, built by FontManager as the application builds
+    it: without a renderer backend nothing else builds it, and a frame asserts on an atlas that
+    is not. It goes with the scope. */
+struct HeadlessUi {
+    HeadlessUi() {
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DeltaTime = 1.0f / 60.0f;
+        io.DisplaySize = ImVec2(1280.0f, 720.0f); // the window the application opens
+        REQUIRE(aw::spoofiq::ui::FontManager::instance().initialize("en"));
+    }
+    ~HeadlessUi() { ImGui::DestroyContext(); }
+    HeadlessUi(const HeadlessUi&) = delete;
+    HeadlessUi& operator=(const HeadlessUi&) = delete;
+};
+
+/* Presses the OK button of the error dialog, as a click would; the frame after it has no
+   dialog. The dialog has to be in the frame before: a test may have left the notice of a
+   missing folder dialog open (tests/batch_panel_input_tests.cpp), and nothing else closes it;
+   while it is open the mouse belongs to its window, not to the main window. */
+void press_error_dialog_ok() {
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* dialog = nullptr;
+    for (ImGuiWindow* window : g.Windows) {
+        if (window->LastFrameActive == g.FrameCount && (window->Flags & ImGuiWindowFlags_Modal) != 0) {
+            dialog = window;
+        }
+    }
+    REQUIRE(dialog != nullptr);
+    ImGui::ActivateItemByID(ImHashStr("###error_ok", 0, dialog->ID));
+}
+
+/* The main window and the windows that lie in it, those of the frame just drawn. */
+std::vector<const ImGuiWindow*> windows_in_main() {
+    ImGuiContext& g = *GImGui;
+    std::vector<const ImGuiWindow*> windows;
+    const ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
+    if (main == nullptr) {
+        return windows;
+    }
+    for (ImGuiWindow* window : g.Windows) {
+        if (window->LastFrameActive == g.FrameCount && (window == main || window->RootWindow == main)) {
+            windows.push_back(window);
+        }
+    }
+    return windows;
+}
+
 } // namespace
+
+/* The padding that UiRoot gives the main window (src/ui/ui.cpp): the room between the border of
+    the window and everything drawn into it. */
+constexpr float kWindowPadding = 16.0f;
 
 TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside the window and off its own hint",
           "[ui][layout][batch-panel]") {
     TempDir dir("tab_layout");
     const auto env = ScopedEnv::config_home(dir.path());
     aw::spoofiq::Logger::init();
-
-    ImGui::CreateContext();
+    HeadlessUi ui;
     ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.DeltaTime = 1.0f / 60.0f;
-    REQUIRE(aw::spoofiq::ui::FontManager::instance().initialize("en"));
 
     aw::spoofiq::ui::AppContext context;
     /* Every control of the block on show: the radius and shift sliders included. */
@@ -351,11 +467,11 @@ TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside th
     aw::spoofiq::UiRoot root(registry);
 
     /* The look of the application without its window: the dark theme with the saved appearance;
-       the frame padding of the main window is pushed by UiRoot itself. */
+       the paddings of the main window and of its frames are pushed by UiRoot itself. */
     ImGui::StyleColorsDark();
     aw::spoofiq::ui::apply_saved_appearance(context.settings());
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float margin = style.ItemSpacing.x; // what text keeps from the border
+    const float margin = style.ItemSpacing.x; // what text keeps from the edge of the content
 
     const Case cases[]{
         {"1280x720", 1280.0f, 720.0f, 1.0f},          // the window the application opens
@@ -409,15 +525,41 @@ TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside th
                           << ink.frames.size() << " frame rows, lines:" << drawn);
             ++checked;
 
-            /* Nothing of the tab's content runs over either edge of the window (a glyph may
-               overhang its box by a pixel): the frames of full-width inputs end on the edges. */
+            /* The main window has its padding: Begin() locked it to 16 px, and the work rect, where
+               the tabs are drawn, begins a padding in from the left and the top and ends a padding
+               before the right border, less the scrollbar of the window where the tab is taller
+               than the window (as every one of these tabs is). That the content ends a padding
+               above the bottom border, at the end of the scroll, is what the case after this one
+               reads. Until CODE-29 the padding was pushed after Begin() and the content ran from
+               border to border. */
+            const ImRect window = main->Rect();
+            INFO(language << " " << size.name << ": window x " << window.Min.x << " .. " << window.Max.x << ", y "
+                          << window.Min.y << " .. " << window.Max.y << ", work rect x " << left << " .. " << right
+                          << ", y " << main->WorkRect.Min.y << " .. " << main->WorkRect.Max.y);
+            CHECK(main->WindowPadding.x == kWindowPadding);
+            CHECK(main->WindowPadding.y == kWindowPadding);
+            CHECK(std::abs(left - (window.Min.x + kWindowPadding)) <= 0.5f);
+            /* On the right the scrollbar of the window comes before the padding when the tab is
+               taller than the window: every one of these tabs is. */
+            CHECK(std::abs(right - (window.Max.x - kWindowPadding - main->ScrollbarSizes.x)) <= 0.5f);
+            CHECK(std::abs(main->WorkRect.Min.y - (window.Min.y + kWindowPadding)) <= 0.5f);
+            /* The header, above the tab bar, begins at the padding as well. (The arrows that
+               scroll the tab bar in a narrow window are drawn beside the bar, into the padding
+               of the window, which is why the check is on the header and not on the frame.) */
+            const ImRect header = bounds_of(shapes_of(*main, -FLT_MAX), tab_bar_top(*main));
+            INFO("the header's ink starts at x " << header.Min.x << ", y " << header.Min.y);
+            CHECK(header.Min.x >= window.Min.x + kWindowPadding - 1.0f);
+            CHECK(header.Min.y >= window.Min.y + kWindowPadding);
+
+            /* Nothing of the tab's content runs over either edge of the content (a glyph may
+               overhang its box by a pixel): the frames of full-width inputs end on them. */
             CHECK(ink.all.Min.x >= left - 1.0f);
             CHECK(ink.all.Max.x <= right);
             CHECK(ink.block.Min.x >= left - 1.0f);
             CHECK(ink.block.Max.x <= right);
-            /* The text of the block keeps a margin from the right border: the labels that
-               labeled widgets draw next to their input, and the hints. On the left the tab
-               begins on the border. */
+            /* The text of the block keeps a margin from the right edge of the content: the labels
+               that labeled widgets draw next to their input, and the hints. On the left the tab
+               begins at the padding of the window. */
             CHECK(ink.text_min_x >= left - 1.0f);
             CHECK(ink.text_max_x <= right - margin);
             CHECK(ink.undecoded == 0);
@@ -474,5 +616,255 @@ TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside th
     }
     CHECK(checked == 18);
     aw::spoofiq::core::I18n::instance().set_language("en");
-    ImGui::DestroyContext();
+}
+
+/* The padding takes 32 px of the width and of the height of the window from every tab. A tab
+   taller than the window is not lost below its edge: the main window, which shows no decoration,
+   shows a scrollbar then and only then, in the padding of the window, covering nothing; the
+   wheel over the tab scrolls it as well, and at the end of the scroll the START button, the last
+   item of the tab, lies whole inside the window and ends at the padding. With the settings of a
+   first start, as the frames of CI show the tab, and in the six languages of the interface. */
+TEST_CASE("A Batch Spoofer tab taller than the window is reached with the wheel, START whole above the padding",
+          "[ui][layout][batch-panel]") {
+    TempDir dir("tab_height");
+    const auto env = ScopedEnv::config_home(dir.path());
+    aw::spoofiq::Logger::init();
+    HeadlessUi ui;
+    ImGuiIO& io = ImGui::GetIO();
+
+    aw::spoofiq::ui::AppContext context; // the defaults, as at a first start
+    aw::spoofiq::PanelRegistry registry;
+    registry.register_panel(std::make_shared<BatchSpooferPanel>(context));
+    aw::spoofiq::UiRoot root(registry);
+    ImGui::StyleColorsDark();
+    aw::spoofiq::ui::apply_saved_appearance(context.settings());
+
+    /* One frame. The height of a frame is read while the main window is still the current
+       window, with the frame padding UiRoot pushes for its content. */
+    float frame_height = 0.0f;
+    const auto frame = [&] {
+        ImGui::NewFrame();
+        root.render();
+        frame_height = ImGui::GetFrameHeight();
+        ImGui::Render();
+    };
+
+    /* A test before this one may have left the notice of a missing folder dialog open, and while
+       the modal is open the wheel would not reach the tab. */
+    frame();
+    if (aw::spoofiq::ui::ErrorDialog::is_open()) {
+        press_error_dialog_ok();
+        frame();
+        CHECK_FALSE(aw::spoofiq::ui::ErrorDialog::is_open());
+    }
+
+    const Case cases[]{
+        {"1920x1080", 1920.0f, 1080.0f, 1.0f}, // a large one: the whole tab is in view
+        {"1280x720", 1280.0f, 720.0f, 1.0f},   // the window the application opens
+        {"900x640", 900.0f, 640.0f, 1.0f},     // a low one
+    };
+
+    for (const std::string language : {"en", "de", "ja", "ko", "ru", "zh-CN"}) {
+        aw::spoofiq::ui::FontManager::instance().request_language(language);
+        REQUIRE(aw::spoofiq::ui::FontManager::instance().apply_pending());
+
+        for (const Case& size : cases) {
+            io.DisplaySize = ImVec2(size.width, size.height);
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); // the pointer is outside the window
+            frame();
+            ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
+            REQUIRE(main != nullptr);
+            /* Where the scroll of the case before ended is not where this one begins. */
+            ImGui::SetScrollY(main, 0.0f);
+            frame();
+            frame();
+
+            const ImRect window = main->Rect();
+            const float room = window.Max.y - kWindowPadding; // where the content of the window ends
+            const std::vector<Shape> shapes = shapes_of(*main, tab_content_top(*main));
+            const float tab_bottom = bounds_of(shapes).Max.y;
+            /* On a display the renderer cuts the frame off at the window; here what does not fit
+               ends beyond the edge, and an item beyond it entirely is not in the frame at all. */
+            const bool taller = main->ScrollMax.y > 0.0f;
+            INFO(language << " " << size.name << ": the tab ends at y " << tab_bottom
+                          << " and the content of the window at y " << room << ", "
+                          << (taller ? "the window scrolls by "
+                                     : "the whole tab is in view; the window would scroll by ")
+                          << main->ScrollMax.y << " px");
+            /* The scrollbar of the window is there when the tab is taller than the window, and
+               then only. It is what takes the outer style.ScrollbarSize pixels of the window;
+               the content ends a padding before it, as before the bar from the border. */
+            CHECK(main->ScrollbarY == taller);
+            INFO("scrollbar " << (main->ScrollbarY ? "" : "(none) ") << main->ScrollbarSizes.x << " px wide, content x "
+                              << main->WorkRect.Min.x << " .. " << main->WorkRect.Max.x << " of window x "
+                              << window.Min.x << " .. " << window.Max.x);
+            CHECK(main->ScrollbarSizes.x == (taller ? ImGui::GetStyle().ScrollbarSize : 0.0f));
+            CHECK(std::abs(main->WorkRect.Max.x - (window.Max.x - kWindowPadding - main->ScrollbarSizes.x)) <= 0.5f);
+            if (taller) {
+                /* The bar lies in the padding of the window, and covers nothing: the tab keeps
+                   the margin of its text from it. (Without the bar the checks above failed;
+                   the rectangle of one that is not there may not be asked for.) */
+                if (main->ScrollbarY) {
+                    const ImRect bar = ImGui::GetWindowScrollbarRect(main, ImGuiAxis_Y);
+                    CHECK(bar.Min.x >= window.Max.x - kWindowPadding);
+                    CHECK(std::abs(bar.Max.x - window.Max.x) <= 0.5f);
+                    CHECK(bar.Min.y >= window.Min.y);
+                    CHECK(bar.Max.y <= window.Max.y + 0.5f);
+                    CHECK(bounds_of(shapes_of(*main, -FLT_MAX)).Max.x <= bar.Min.x);
+                    CHECK(bounds_of(shapes).Max.x <= bar.Min.x - aw::spoofiq::ui::text_edge_margin());
+                }
+
+                /* The wheel over the tab scrolls the window, as it does for the user: the pointer
+                   arrives in one frame, the wheel in the next, the scroll in the one after. */
+                io.AddMousePosEvent(size.width * 0.5f, window.Min.y + kWindowPadding + 40.0f);
+                frame();
+                io.AddMouseWheelEvent(0.0f, -1.0f);
+                frame();
+                frame();
+                CHECK(main->Scroll.y > 0.0f);
+            } else {
+                CHECK(tab_bottom <= room + 1.0f);
+            }
+
+            /* The end of the scroll: the START button is whole inside the window, and when the
+               tab is taller than the window it is what the scroll ends on. */
+            ImGui::SetScrollY(main, main->ScrollMax.y);
+            frame();
+            frame();
+            const std::optional<ImRect> start = lowest_button(shapes_of(*main, -FLT_MAX), frame_height);
+            INFO(language << " " << size.name << ": scrolled to " << main->Scroll.y << " of " << main->ScrollMax.y);
+            REQUIRE(start.has_value());
+            INFO("START x " << start->Min.x << " .. " << start->Max.x << ", y " << start->Min.y << " .. "
+                            << start->Max.y << "; window x " << window.Min.x << " .. " << window.Max.x << ", y "
+                            << window.Min.y << " .. " << window.Max.y);
+            CHECK(start->Min.y >= window.Min.y);
+            CHECK(start->Max.y <= room + 1.0f);
+            if (taller) {
+                CHECK(std::abs(start->Max.y - room) <= 1.0f);
+            }
+            CHECK(start->Min.x >= window.Min.x + kWindowPadding - 1.0f);
+            CHECK(start->Max.x <= window.Max.x - kWindowPadding - main->ScrollbarSizes.x + 1.0f);
+        }
+    }
+    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    aw::spoofiq::core::I18n::instance().set_language("en");
+}
+
+/* The windows inside the tabs and the dialog keep what they had before the main window got its
+   padding: a child window with a border the 16 px that the push following Begin() used to give
+   it, and that the one before it still does; the console region none. In the Presets tab nothing
+   crosses the edge of the content: inside the Columns() of a wide window ImGui::Separator()
+   spans every column to the border of the window, so the lines under the titles of the list and
+   of the editor are drawn to the end of their column instead. The error dialog is drawn after
+   the pushes are popped and keeps the padding of the theme. */
+TEST_CASE("The windows inside the tabs keep their padding and lie inside the content of the window", "[ui][layout]") {
+    TempDir dir("tab_windows");
+    const auto env = ScopedEnv::config_home(dir.path());
+    aw::spoofiq::Logger::init();
+    HeadlessUi ui;
+    aw::spoofiq::core::I18n::instance().set_language("en");
+
+    aw::spoofiq::ui::AppContext context;
+    aw::spoofiq::PanelRegistry registry;
+    registry.register_panel(std::make_shared<BatchSpooferPanel>(context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::PresetsPanel>(context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::ConsolePanel>());
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::AppearancePanel>(context));
+    aw::spoofiq::UiRoot root(registry);
+    ImGui::StyleColorsDark();
+    aw::spoofiq::ui::apply_saved_appearance(context.settings());
+    const ImVec2 theme_padding = ImGui::GetStyle().WindowPadding; // of a window outside UiRoot's pushes
+
+    const auto frame = [&] {
+        ImGui::NewFrame();
+        root.render();
+        ImGui::Render();
+    };
+    frame(); // the tab bar exists from the first frame on
+
+    ImGuiContext& g = *GImGui;
+    REQUIRE(g.TabBars.GetMapSize() == 1);
+    ImGuiTabBar* bar = g.TabBars.GetByIndex(0);
+    REQUIRE(bar->Tabs.Size == 4);
+
+    /* UiRoot's tabs after the first: the order of UiRoot::render(). How many windows each of
+       them begins inside the main window. */
+    std::vector<std::size_t> children_of(static_cast<std::size_t>(bar->Tabs.Size), 0);
+    for (int tab = 1; tab < bar->Tabs.Size; ++tab) {
+        /* Selected the way ImGuiTabItemFlags_SetSelected does it. */
+        bar->NextSelectedTabId = bar->Tabs[tab].ID;
+        frame();
+        frame();
+
+        ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
+        REQUIRE(main != nullptr);
+        const std::string name = ImGui::TabBarGetTabName(bar, &bar->Tabs[tab]);
+        const ImRect content = main->WorkRect;
+        const ImRect ink = bounds_of(shapes_of(*main, tab_content_top(*main)));
+        INFO(name.substr(0, name.find("###")) << ": ink x " << ink.Min.x << " .. " << ink.Max.x << ", y " << ink.Min.y
+                                              << " .. " << ink.Max.y << "; content x " << content.Min.x << " .. "
+                                              << content.Max.x << ", y " << content.Min.y << " .. " << content.Max.y);
+        /* Nothing of the tab crosses the content, beyond the anti-aliased edge of the border of a
+           child window, which lies a pixel outside its rectangle. */
+        CHECK(ink.Min.x >= content.Min.x - 1.0f);
+        CHECK(ink.Max.x <= content.Max.x + 1.0f);
+        CHECK(ink.Max.y <= content.Max.y + 1.0f);
+
+        std::size_t& children = children_of[static_cast<std::size_t>(tab)];
+        for (const ImGuiWindow* window : windows_in_main()) {
+            if (window == main) {
+                continue;
+            }
+            ++children;
+            INFO("'" << window->Name << "' x " << window->Pos.x << " .. " << window->Pos.x + window->Size.x << ", y "
+                     << window->Pos.y << " .. " << window->Pos.y + window->Size.y << ", padding "
+                     << window->WindowPadding.x << ", " << window->WindowPadding.y);
+            /* Inside the content of the window, whole. */
+            CHECK(window->Pos.x >= content.Min.x - 0.5f);
+            CHECK(window->Pos.x + window->Size.x <= content.Max.x + 0.5f);
+            CHECK(window->Pos.y >= content.Min.y - 0.5f);
+            CHECK(window->Pos.y + window->Size.y <= content.Max.y + 0.5f);
+            /* With a border, the padding of the push that reaches every window begun inside the
+               main window; without one, none. */
+            if (window->WindowBorderSize > 0.0f) {
+                CHECK(window->WindowPadding.x == kWindowPadding);
+                CHECK(window->WindowPadding.y == kWindowPadding);
+            } else {
+                CHECK(window->WindowPadding.x == 0.0f);
+                CHECK(window->WindowPadding.y == 0.0f);
+            }
+        }
+    }
+    /* The framed lists of the Presets tab, the log region of the console; the Appearance tab is
+       drawn into the main window itself. */
+    CHECK(children_of[1] >= 2);
+    CHECK(children_of[2] == 0);
+    CHECK(children_of[3] == 1);
+
+    /* The error dialog. */
+    aw::spoofiq::ui::ErrorDialog::show("A title", "A message");
+    frame();
+    frame();
+    const ImGuiWindow* host = ImGui::FindWindowByName("##MainWindow");
+    REQUIRE(host != nullptr);
+    const ImGuiWindow* dialog = nullptr;
+    for (ImGuiWindow* window : g.Windows) {
+        if (window->LastFrameActive == g.FrameCount && (window->Flags & ImGuiWindowFlags_Modal) != 0) {
+            dialog = window;
+        }
+    }
+    REQUIRE(dialog != nullptr);
+    INFO("the dialog x " << dialog->Pos.x << " .. " << dialog->Pos.x + dialog->Size.x << ", y " << dialog->Pos.y
+                         << " .. " << dialog->Pos.y + dialog->Size.y);
+    CHECK(dialog->WindowPadding.x == theme_padding.x);
+    CHECK(dialog->WindowPadding.y == theme_padding.y);
+    CHECK(dialog->Pos.x >= host->Rect().Min.x);
+    CHECK(dialog->Pos.x + dialog->Size.x <= host->Rect().Max.x);
+    CHECK(dialog->Pos.y >= host->Rect().Min.y);
+    CHECK(dialog->Pos.y + dialog->Size.y <= host->Rect().Max.y);
+
+    /* Closed again, so that no test after this one starts with the modal in the way. */
+    press_error_dialog_ok();
+    frame();
+    CHECK_FALSE(aw::spoofiq::ui::ErrorDialog::is_open());
 }
