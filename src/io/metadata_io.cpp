@@ -287,8 +287,11 @@ std::optional<std::string> normalize_datetime(std::string_view text) {
     return result;
 }
 
-/* A caller's timestamp names the moment with its own local clock; read it back as that. */
-std::optional<std::time_t> parse_local_datetime(std::string_view text) {
+/* A caller's timestamp names the moment with its own local clock; read it back as that.
+    Takes the normalized 19-character spelling; the calendar decides what an impossible
+    date means (February 30th rolls over into March), which the public
+    parse_local_datetime() rules out. */
+std::optional<std::time_t> moment_of_local(std::string_view text) {
     struct Field {
         std::size_t start;
         std::size_t digits;
@@ -331,7 +334,7 @@ DateTimes resolve_datetimes(const core::ExifData& exif) {
 
     /* The offset belongs to the moment being stamped, not to the clock right now. */
     const auto offset_of = [](const std::string& local) {
-        const std::optional<std::time_t> moment = parse_local_datetime(local);
+        const std::optional<std::time_t> moment = moment_of_local(local);
         return format_offset(utc_offset_seconds(moment.value_or(now())));
     };
     return {taken, offset_of(taken), original, offset_of(original), digitized, offset_of(digitized)};
@@ -726,6 +729,27 @@ JpegMetadata MetadataIO::read_jpeg_metadata(std::span<const uint8_t> jpeg_data) 
         }
     }
     return metadata;
+}
+
+std::string MetadataIO::format_local_datetime(std::time_t moment) {
+    return format_local(local_time(moment));
+}
+
+std::optional<std::time_t> MetadataIO::parse_local_datetime(std::string_view text) {
+    const std::optional<std::string> normalized = normalize_datetime(text);
+    if (!normalized) {
+        return std::nullopt;
+    }
+    const std::optional<std::time_t> moment = moment_of_local(*normalized);
+    if (!moment || *moment < 0) {
+        return std::nullopt;
+    }
+    /* Written out again, a time that exists reads exactly as it went in; mktime() moved one
+        that does not to the next valid day instead of failing. */
+    if (format_local(local_time(*moment)) != *normalized) {
+        return std::nullopt;
+    }
+    return moment;
 }
 
 } // namespace aw::spoofiq::io

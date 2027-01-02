@@ -3,9 +3,11 @@
 
 #include <aw/spoofiq/core/metadata.hpp>
 #include <cstdint>
+#include <ctime>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace aw::spoofiq::io {
@@ -61,6 +63,17 @@ public:
     /** Read the Orientation tag and the ICC profile of a JPEG. Malformed input yields the
         parts that could be read and nothing else, never a crash. */
     static JpegMetadata read_jpeg_metadata(std::span<const std::uint8_t> jpeg_data);
+
+    /** `moment` as the EXIF tags spell a time: "YYYY:MM:DD HH:MM:SS" on the clock of this
+        time zone (EXIF has no zone; the OffsetTime tags carry it). */
+    static std::string format_local_datetime(std::time_t moment);
+
+    /** The moment a timestamp names, read on the clock of this time zone. Accepts the EXIF
+        spelling and the ISO 8601 one ("2024-09-30T14:23:45"), each with or without a zone
+        suffix after the seconds. Anything else is nullopt: another shape, a time that does
+        not exist (February 30th, the gap of a change to summer time), or one before 1970,
+        which every platform does not read the same way. */
+    static std::optional<std::time_t> parse_local_datetime(std::string_view text);
 };
 
 } // namespace aw::spoofiq::io
