@@ -13,15 +13,20 @@
 #include <aw/spoofiq/logging/logger.hpp>
 
 #include <cctype>
+#include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
+
+#include "exif_test_parser.hpp"
 
 #ifndef _WIN32
 #include <unistd.h> // geteuid(): root is not stopped by a read-only folder
@@ -146,21 +151,21 @@ TEST_CASE("Every documented option parses, and the help lists only options the p
         CHECK(cli::is_known_option(name));
     }
 
-    const std::vector<std::string> documented{"--cli",         "--path-to-folder", "--out-dir", "--preset",
-                                              "--start-index", "--skip-existing",  "--report"};
+    const std::vector<std::string> documented{
+        "--cli",           "--path-to-folder",  "--out-dir",    "--preset",   "--start-index",     "--skip-existing",
+        "--report",        "--randomize-gps",   "--gps-radius", "--gps-seed", "--custom-datetime", "--shift-timestamp",
+        "--shift-seconds", "--timestamp-jitter"};
     for (const auto& name : documented) {
         INFO(name);
         CHECK(cli::is_known_option(name));
         CHECK(text.contains(name));
     }
 
-    /* The options that did nothing are gone from the parser and from the help. */
-    for (const char* const name :
-         {"--randomize-gps", "--gps-radius", "--custom-datetime", "--shift-timestamp", "--shift-seconds"}) {
-        INFO(name);
-        CHECK_FALSE(cli::is_known_option(name));
-        CHECK_FALSE(text.contains(name));
-    }
+    /* The options that did nothing in v1.0.0 are back as real ones (F-1, F-2). */
+    CHECK(text.contains("1 to 5000"));
+    CHECK(text.contains("-86400 to 86400"));
+    CHECK(text.contains("1 to 3600"));
+    CHECK(text.contains("2024-09-30T14:23:45"));
 
     std::ostringstream usage;
     cli::print_usage("spoofiq", usage);
@@ -287,8 +292,6 @@ TEST_CASE("An unknown, repeated, incomplete or invalid option is an error", "[cl
     };
     const Case cases[]{
         {"unknown flag", {"--cli", "--turbo"}, "Unknown option --turbo"},
-        {"removed flag", {"--cli", "--randomize-gps"}, "--randomize-gps"},
-        {"removed flag says why", {"--cli", "--shift-seconds=5"}, "removed"},
         {"stray argument", {"--cli", "images"}, "Unexpected argument 'images'"},
         {"nothing", {"--cli"}, "Missing required argument: --path-to-folder <path>"},
         {"no output dir", {"--cli", "--path-to-folder", in.string()}, "Missing required argument: --out-dir <path>"},
@@ -922,4 +925,327 @@ TEST_CASE("Paths with spaces, non-ASCII names and trailing slashes work", "[cli]
 
     CHECK(run.exit_code == 0);
     CHECK(aw::spoofiq::tests::support::is_contiguous_output(out, static_cast<int>(expected)));
+}
+
+/* ---------- the variation options (F-1, F-2) ---------- */
+
+namespace {
+
+/* GPS position (decimal degrees, signed) and the time of IFD0 of an output file. */
+struct OutputPositionTime {
+    std::optional<std::pair<double, double>> position;
+    std::string taken;
+};
+
+OutputPositionTime position_and_time(const fs::path& file) {
+    const std::string bytes = file_text(file);
+    const spoofiq_test::ExifReader reader = spoofiq_test::ExifReader::from_jpeg(
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
+    const auto ifd0 = reader.read_ifd(8);
+    REQUIRE(ifd0.has_value());
+    OutputPositionTime result;
+    const spoofiq_test::ExifEntry* taken = ifd0->find(spoofiq_test::TAG_DATETIME);
+    REQUIRE(taken != nullptr);
+    result.taken = spoofiq_test::ExifReader::ascii(*taken);
+    if (const spoofiq_test::ExifEntry* pointer = ifd0->find(spoofiq_test::TAG_GPS_IFD_POINTER)) {
+        const auto gps = reader.read_ifd(reader.u32(pointer->bytes));
+        REQUIRE(gps.has_value());
+        const auto decimal = [&](std::uint16_t tag) {
+            const spoofiq_test::ExifEntry* value = gps->find(tag);
+            REQUIRE(value != nullptr);
+            return reader.rational(*value, 0) + reader.rational(*value, 1) / 60.0 + reader.rational(*value, 2) / 3600.0;
+        };
+        const spoofiq_test::ExifEntry* latitude_ref = gps->find(spoofiq_test::TAG_GPS_LATITUDE_REF);
+        const spoofiq_test::ExifEntry* longitude_ref = gps->find(spoofiq_test::TAG_GPS_LONGITUDE_REF);
+        REQUIRE(latitude_ref != nullptr);
+        REQUIRE(longitude_ref != nullptr);
+        const double latitude = decimal(spoofiq_test::TAG_GPS_LATITUDE);
+        const double longitude = decimal(spoofiq_test::TAG_GPS_LONGITUDE);
+        const bool south = spoofiq_test::ExifReader::ascii(*latitude_ref) == "S";
+        const bool west = spoofiq_test::ExifReader::ascii(*longitude_ref) == "W";
+        result.position = std::pair{south ? -latitude : latitude, west ? -longitude : longitude};
+    }
+    return result;
+}
+
+/* "YYYY:MM:DD HH:MM:SS" as seconds of that calendar (days_from_civil, Howard Hinnant). */
+std::int64_t seconds_of(const std::string& text) {
+    const auto number = [&](std::size_t at) { return std::stoll(text.substr(at, 2)); };
+    const std::int64_t year = std::stoll(text.substr(0, 4));
+    const std::int64_t month = number(5);
+    const std::int64_t day = number(8);
+    const std::int64_t y = year - (month <= 2 ? 1 : 0);
+    const std::int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const std::int64_t year_of_era = y - era * 400;
+    const std::int64_t day_of_year = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    const std::int64_t day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    const std::int64_t days = era * 146097 + day_of_era - 719468;
+    return days * 86400 + number(11) * 3600 + number(14) * 60 + number(17);
+}
+
+/* `command` with `extra` appended. */
+Arguments command_with(const Arguments& command, const std::vector<std::string>& extra) {
+    Arguments arguments = command;
+    for (const std::string& argument : extra) {
+        arguments.add(argument);
+    }
+    return arguments;
+}
+
+} // namespace
+
+TEST_CASE("The variation options parse in both spellings and fill the variation", "[cli][parser][variation]") {
+    TempDir dir("cli_variation");
+    const fs::path in = dir.path() / "in";
+    fs::create_directories(in);
+    const auto parse_with = [&](const std::vector<std::string>& extra) {
+        Arguments arguments("spoofiq");
+        arguments.add("--cli").add("--path-to-folder").add(in.string()).add("--out-dir").add("out").add("--preset=abc");
+        return parse(command_with(arguments, extra));
+    };
+
+    /* One at a time as the next argument, a negative one included. */
+    const auto spaced =
+        parse_with({"--randomize-gps", "--gps-radius", "250", "--gps-seed", "42", "--custom-datetime",
+                    "2024-09-30T14:23:45", "--shift-timestamp", "--shift-seconds", "-60", "--timestamp-jitter", "30"});
+    REQUIRE(spaced);
+    CHECK(spaced->variation.randomize_gps);
+    CHECK(spaced->variation.gps_radius_meters == 250);
+    CHECK(spaced->variation.seed == 42);
+    CHECK(spaced->variation.base_datetime == "2024-09-30T14:23:45");
+    CHECK(spaced->variation.shift_timestamp);
+    CHECK(spaced->variation.shift_seconds == -60);
+    CHECK(spaced->variation.jitter_seconds == 30);
+    CHECK(spaced->variation.is_active());
+
+    /* After an equals sign, with the bounds and the EXIF spelling of the time. */
+    const auto equals = parse_with({"--randomize-gps", "--gps-radius=5000", "--gps-seed=2147483647",
+                                    "--custom-datetime=2024:09:30 14:23:45", "--shift-timestamp",
+                                    "--shift-seconds=-86400", "--timestamp-jitter=3600"});
+    REQUIRE(equals);
+    CHECK(equals->variation.gps_radius_meters == 5000);
+    CHECK(equals->variation.seed == 2147483647);
+    CHECK(equals->variation.base_datetime == "2024:09:30 14:23:45");
+    CHECK(equals->variation.shift_seconds == -86400);
+    CHECK(equals->variation.jitter_seconds == 3600);
+
+    /* On its own, the time and the jitter are whole features; the radius and the shift need their switch. */
+    const auto only_time = parse_with({"--custom-datetime", "2024-02-29T12:00:00+02:00"}); // a leap day, zone cut off
+    REQUIRE(only_time);
+    CHECK(only_time->variation.base_datetime == "2024-02-29T12:00:00+02:00");
+    CHECK(only_time->variation.varies_time());
+    CHECK_FALSE(only_time->variation.varies_gps());
+    const auto only_jitter = parse_with({"--timestamp-jitter", "1"});
+    REQUIRE(only_jitter);
+    CHECK(only_jitter->variation.jitter_seconds == 1);
+    CHECK(only_jitter->variation.varies_time());
+    CHECK_FALSE(only_jitter->variation.shift_timestamp);
+
+    /* Nothing given: the variation is off, and the rest of the run is as before. */
+    const auto plain = parse_with({});
+    REQUIRE(plain);
+    CHECK_FALSE(plain->variation.is_active());
+    CHECK_FALSE(plain->variation.randomize_gps);
+    CHECK(plain->variation.base_datetime.empty());
+    CHECK(plain->variation.seed == 0);
+    CHECK(plain->preset_id == "abc");
+    CHECK(plain->start_index == 1);
+
+    /* A time that does not exist is not accepted. */
+    for (const char* const bad : {"2024-02-30T10:00:00", "2023-02-29T00:00:00", "2024-13-01T00:00:00", "2024-09-30",
+                                  "1969-07-20T20:17:40", "yesterday", "2024-09-30T25:00:00"}) {
+        INFO(bad);
+        const auto config = parse_with({"--custom-datetime", bad});
+        REQUIRE_FALSE(config);
+        CHECK(config.error().contains("Invalid custom datetime"));
+        CHECK(config.error().contains(bad));
+    }
+}
+
+TEST_CASE("A variation option that would do nothing, or a value out of range, is an error",
+          "[cli][parser][variation]") {
+    Scenario scenario;
+    const fs::path out = scenario.out();
+    const auto fails = [&](const std::vector<std::string>& extra, const std::string_view expected) {
+        INFO(extra.front());
+        const auto config = parse(command_with(scenario.command(), extra));
+        REQUIRE_FALSE(config);
+        CHECK(config.error().contains(expected));
+    };
+
+    /* The pairs: a switch needs its size, a size needs its switch, a seed needs a draw. */
+    fails({"--randomize-gps"}, "--randomize-gps needs --gps-radius <METERS> (1 to 5000)");
+    fails({"--gps-radius", "250"}, "--gps-radius does nothing without --randomize-gps");
+    fails({"--gps-radius", "0"}, "--gps-radius does nothing without --randomize-gps");
+    fails({"--randomize-gps", "--gps-radius", "0"}, "--randomize-gps needs a --gps-radius above 0");
+    fails({"--shift-timestamp"}, "--shift-timestamp needs --shift-seconds <N> (-86400 to 86400, other than 0)");
+    fails({"--shift-seconds", "30"}, "--shift-seconds does nothing without --shift-timestamp");
+    fails({"--shift-timestamp", "--shift-seconds=0"}, "--shift-timestamp needs a --shift-seconds other than 0");
+    fails({"--timestamp-jitter", "0"}, "--timestamp-jitter 0 does nothing: expected 1 to 3600");
+    fails({"--gps-seed", "7"}, "--gps-seed does nothing without --randomize-gps or --timestamp-jitter");
+    fails({"--custom-datetime", "2024-09-30T14:23:45", "--gps-seed", "7"},
+          "--gps-seed does nothing without --randomize-gps or --timestamp-jitter");
+
+    /* Values: whole numbers in range, nothing else. */
+    fails({"--randomize-gps", "--gps-radius", "5001"},
+          "Invalid GPS radius 5001: expected a whole number from 0 to 5000");
+    fails({"--randomize-gps", "--gps-radius", "-5"}, "Invalid GPS radius -5");
+    fails({"--randomize-gps", "--gps-radius", "2.5"}, "Invalid GPS radius 2.5");
+    fails({"--randomize-gps", "--gps-radius", "abc"}, "Invalid GPS radius abc");
+    fails({"--randomize-gps", "--gps-seed", "0"}, "Invalid GPS seed 0: expected a whole number from 1 to 2147483647");
+    fails({"--randomize-gps", "--gps-seed", "-1"}, "Invalid GPS seed -1");
+    fails({"--randomize-gps", "--gps-seed", "2147483648"}, "Invalid GPS seed 2147483648");
+    fails({"--shift-timestamp", "--shift-seconds", "86401"},
+          "Invalid shift seconds 86401: expected a whole number from -86400 to 86400");
+    fails({"--shift-timestamp", "--shift-seconds", "-86401"}, "Invalid shift seconds -86401");
+    fails({"--shift-timestamp", "--shift-seconds", "one"}, "Invalid shift seconds one");
+    fails({"--timestamp-jitter", "3601"}, "Invalid timestamp jitter 3601: expected a whole number from 0 to 3600");
+    fails({"--timestamp-jitter", "-1"}, "Invalid timestamp jitter -1");
+
+    /* The grammar of every option holds for these too. */
+    fails({"--randomize-gps", "--gps-radius", "10", "--gps-radius", "20"}, "Option --gps-radius is given twice");
+    fails({"--randomize-gps=yes"}, "Option --randomize-gps does not take a value");
+    fails({"--shift-timestamp=1"}, "Option --shift-timestamp does not take a value");
+    fails({"--randomize-gps", "--gps-radius"}, "Missing value for --gps-radius");
+    fails({"--randomize-gps", "--gps-radius", "--shift-timestamp"}, "Missing value for --gps-radius");
+
+    /* Through the program: exit 1, the error and the usage, and nothing started. */
+    const Run run = run_command(command_with(scenario.command(), {"--randomize-gps"}));
+    CHECK(run.exit_code == 1);
+    CHECK(run.err.contains("Error: --randomize-gps needs --gps-radius <METERS> (1 to 5000)"));
+    CHECK(run.err.contains("Usage: spoofiq --cli"));
+    CHECK(run.out.empty());
+    CHECK(aw::spoofiq::tests::support::list_files(out).empty());
+
+    /* A variation option is no longer "unknown": what a misspelt one says is the plain message. */
+    const Run unknown = run_command(command_with(scenario.command(), {"--randomise-gps"}));
+    CHECK(unknown.exit_code == 1);
+    CHECK(unknown.err.contains("Error: Unknown option --randomise-gps"));
+    CHECK_FALSE(unknown.err.contains("removed"));
+}
+
+TEST_CASE("A run with the variation options writes varied files and the same report", "[cli][run][variation]") {
+    using aw::spoofiq::tests::support::output_name;
+    Scenario scenario;
+    scenario.make_images(4);
+    const fs::path report = scenario.out().parent_path() / "report.json";
+
+    Arguments arguments = scenario.command();
+    arguments.add("--randomize-gps")
+        .add("--gps-radius")
+        .add("100")
+        .add("--gps-seed")
+        .add("77")
+        .add("--custom-datetime")
+        .add("2024-09-30T14:23:45")
+        .add("--shift-timestamp")
+        .add("--shift-seconds")
+        .add("90")
+        .add("--timestamp-jitter")
+        .add("15")
+        .add("--report")
+        .add(report.string());
+    const Run run = run_command(arguments);
+
+    CHECK(run.exit_code == 0);
+    CHECK(run.err.empty());
+    CHECK(aw::spoofiq::tests::support::is_contiguous_output(scenario.out(), 4));
+    /* The log says what was varied, with which seed: the run can be repeated from it. */
+    CHECK(run.out.contains(
+        "Metadata variation: GPS within 100 m of the preset's position, base time 2024:09:30 14:23:45"));
+    CHECK(run.out.contains("+90 s per file"));
+    CHECK(run.out.contains("jitter of up to 15 s either way"));
+    CHECK(run.out.contains("seed 77"));
+    CHECK_FALSE(run.out.contains("the same files again")); // said only of a seed the run drew
+
+    /* The position of the default preset, which the config created in the throw-away HOME. */
+    const std::pair<double, double> centre{37.3349, -122.0090};
+    const std::int64_t base = seconds_of("2024:09:30 14:23:45");
+    int distinct = 0;
+    std::optional<std::pair<double, double>> previous;
+    for (int index = 1; index <= 4; ++index) {
+        const OutputPositionTime metadata = position_and_time(scenario.out() / output_name(index));
+        REQUIRE(metadata.position.has_value());
+        const auto [latitude, longitude] = *metadata.position;
+        const double north = (latitude - centre.first) * 111320.0;
+        const double east =
+            (longitude - centre.second) * 111320.0 * std::cos(centre.first * 3.14159265358979323846 / 180.0);
+        const double distance = std::sqrt(north * north + east * east);
+        INFO("IMG_" << index << " is " << distance << " m from the preset");
+        CHECK(distance <= 101.0);
+        const std::int64_t expected = base + 90 * (index - 1);
+        CHECK(seconds_of(metadata.taken) >= expected - 15);
+        CHECK(seconds_of(metadata.taken) <= expected + 15);
+        if (!previous || *previous != *metadata.position) {
+            ++distinct;
+        }
+        previous = *metadata.position;
+    }
+    CHECK(distinct == 4);
+
+    /* The report is the documented one: the same keys and counts as without the options. */
+    const auto json = aw::spoofiq::tests::support::read_json(report);
+    REQUIRE_FALSE(json.is_discarded());
+    REQUIRE(json.is_object());
+    CHECK(json.size() == 4);
+    CHECK(json["total_files"] == 4);
+    CHECK(json["success_count"] == 4);
+    CHECK(json["error_count"] == 0);
+    CHECK(json["errors"].is_array());
+    CHECK(json["errors"].empty());
+}
+
+TEST_CASE("A run without --gps-seed names the seed it drew, and that seed writes the same files again",
+          "[cli][run][variation]") {
+    using aw::spoofiq::tests::support::output_name;
+    Scenario scenario;
+    scenario.make_images(3);
+    const auto run_into = [&](const fs::path& out, const std::optional<std::string>& seed) {
+        Arguments arguments("spoofiq");
+        arguments.add("--cli")
+            .add("--path-to-folder")
+            .add(scenario.in().string())
+            .add("--out-dir")
+            .add(out.string())
+            .add("--preset=iphone_16_pro_max")
+            .add("--randomize-gps")
+            .add("--gps-radius")
+            .add("100");
+        if (seed) {
+            arguments.add("--gps-seed").add(*seed);
+        }
+        return run_command(arguments);
+    };
+
+    const fs::path first = scenario.out() / "first";
+    const Run drawn = run_into(first, std::nullopt);
+    REQUIRE(drawn.exit_code == 0);
+    const std::string hint = "the same files again: --gps-seed ";
+    const auto at = drawn.out.find(hint);
+    REQUIRE(at != std::string::npos);
+    std::string number;
+    for (std::size_t i = at + hint.size();
+         i < drawn.out.size() && std::isdigit(static_cast<unsigned char>(drawn.out[i])); ++i) {
+        number += drawn.out[i];
+    }
+    REQUIRE_FALSE(number.empty());
+    CHECK(drawn.out.contains("seed " + number));
+
+    const fs::path second = scenario.out() / "second";
+    const Run repeated = run_into(second, number);
+    REQUIRE(repeated.exit_code == 0);
+    CHECK_FALSE(repeated.out.contains(hint));
+    for (int index = 1; index <= 3; ++index) {
+        CHECK(file_text(first / output_name(index)) == file_text(second / output_name(index)));
+    }
+
+    /* A run that draws its own seed again gets other points. */
+    const fs::path third = scenario.out() / "third";
+    const Run other = run_into(third, std::nullopt);
+    REQUIRE(other.exit_code == 0);
+    bool identical = true;
+    for (int index = 1; index <= 3; ++index) {
+        identical = identical && file_text(first / output_name(index)) == file_text(third / output_name(index));
+    }
+    CHECK_FALSE(identical);
 }

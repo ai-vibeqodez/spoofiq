@@ -1,6 +1,8 @@
 #ifndef AW_SPOOFIQ_CLI_CLI_PARSER_HPP
 #define AW_SPOOFIQ_CLI_CLI_PARSER_HPP
 
+#include <aw/spoofiq/proc/metadata_variation.hpp>
+
 #include <string>
 #include <filesystem>
 #include <expected>
@@ -21,6 +23,10 @@ struct CliConfig {
     /// free index. Without it such a file is an error for that image.
     bool skip_existing_files = false;
     std::optional<std::filesystem::path> report_path; // JSON report output
+    /// What makes the files differ in position and time (--randomize-gps,
+    /// --gps-radius, --gps-seed, --custom-datetime, --shift-timestamp,
+    /// --shift-seconds, --timestamp-jitter); all off by default.
+    proc::MetadataVariation variation{};
 };
 
 /// Parses the options of a `--cli` run. Every argument has to be one of the
