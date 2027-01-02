@@ -868,3 +868,191 @@ TEST_CASE("The windows inside the tabs keep their padding and lie inside the con
     frame();
     CHECK_FALSE(aw::spoofiq::ui::ErrorDialog::is_open());
 }
+
+/* CODE-30. The window the application opens is 1280x720, and the Batch Spoofer tab did not fit
+   it at a first start until its spacing was trimmed: it ended at y=744.5 where the content of
+   the window ends at y=704, and START, its last item, was below the edge until the window was
+   scrolled. Read from a frame at the top of the scroll, with the four tabs of the application
+   registered, in the six languages: the tab is not taller than the content of the window, which
+   ImGui says by giving the window no scrollbar and nothing to scroll, and nothing the tab draws
+   lies outside the content rect of the window: START whole inside it, and everything above it. */
+namespace {
+
+/* The frame padding that UiRoot pushes for the content of the main window (src/ui/ui.cpp): what
+   the text of a frame keeps from the top and the bottom edge of its frame. */
+constexpr float kFramePaddingY = 6.0f;
+
+/* The button lowest in `shapes`, whole: every filled shape in the color ImGui fills a button
+   with that reaches into the band of the lowest of them, a frame height tall. The pill of a
+   button is many triangles; the step buttons of the seed field sit a row above and end above
+   the band. The anti-aliased edge of the pill lies half a pixel outside the rectangle ImGui
+   gave it. Nullopt when nothing of a button is drawn. */
+std::optional<ImRect> lowest_button_whole(const std::vector<Shape>& shapes, float frame_height) {
+    const ImU32 button_color = ImGui::GetColorU32(ImGuiCol_Button);
+    float bottom = -FLT_MAX;
+    for (const Shape& shape : shapes) {
+        if (shape.filled && shape.color == button_color) {
+            bottom = std::max(bottom, shape.rect.Max.y);
+        }
+    }
+    if (bottom == -FLT_MAX) {
+        return std::nullopt;
+    }
+    ImRect button{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+    for (const Shape& shape : shapes) {
+        if (shape.filled && shape.color == button_color && shape.rect.Max.y > bottom - frame_height) {
+            button.Add(shape.rect);
+        }
+    }
+    return button;
+}
+
+/* Whether one of `lines` has `text` in it, spaces left out on both sides: the label of a slider
+   on the row of its switch is part of the line of that row. */
+bool a_line_contains(const std::vector<TextLine>& lines, const std::vector<unsigned int>& text) {
+    for (const TextLine& line : lines) {
+        if (!std::ranges::search(line.text, text).empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The Batch Spoofer tab at 1280x720, in the six languages, with the two switches of the
+   "Metadata variation" block as given and everything else as at a first start. */
+void check_the_tab_fits_720p(bool vary_gps, bool shift_timestamp) {
+    TempDir dir("tab_fits_720p");
+    const auto env = ScopedEnv::config_home(dir.path());
+    aw::spoofiq::Logger::init();
+    HeadlessUi ui;
+    ImGuiIO& io = ImGui::GetIO();
+
+    /* The settings of a first start, as the panel reads them: the two switches live in their
+       metadata_variation object, which the panel reads on every frame. */
+    aw::spoofiq::ui::AppContext context;
+    context.settings().metadata_variation.randomize_gps = vary_gps;
+    context.settings().metadata_variation.shift_timestamp = shift_timestamp;
+
+    /* The four tabs of the application, behind the tab bar of UiRoot. */
+    aw::spoofiq::PanelRegistry registry;
+    registry.register_panel(std::make_shared<BatchSpooferPanel>(context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::PresetsPanel>(context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::AppearancePanel>(context));
+    registry.register_panel(std::make_shared<aw::spoofiq::ui::ConsolePanel>());
+    aw::spoofiq::UiRoot root(registry);
+    ImGui::StyleColorsDark();
+    aw::spoofiq::ui::apply_saved_appearance(context.settings());
+
+    const auto frame = [&] {
+        ImGui::NewFrame();
+        root.render();
+        ImGui::Render();
+    };
+    frame(); // the tab bar exists from the first frame on
+    ImGuiContext& g = *GImGui;
+    REQUIRE(g.TabBars.GetMapSize() == 1);
+    ImGuiTabBar* bar = g.TabBars.GetByIndex(0);
+    REQUIRE(bar->Tabs.Size == 4);
+    /* The Batch Spoofer tab, the first of them: the one the window opens on. */
+    const std::string first = ImGui::TabBarGetTabName(bar, &bar->Tabs[0]);
+    REQUIRE(first.ends_with("###tab_batch_spoofer"));
+    bar->NextSelectedTabId = bar->Tabs[0].ID;
+
+    for (const std::string language : {"en", "de", "ja", "ko", "ru", "zh-CN"}) {
+        aw::spoofiq::ui::FontManager::instance().request_language(language);
+        REQUIRE(aw::spoofiq::ui::FontManager::instance().apply_pending());
+
+        io.DisplaySize = ImVec2(1280.0f, 720.0f);
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); // the pointer is outside the window
+        frame();
+        ImGuiWindow* main = ImGui::FindWindowByName("##MainWindow");
+        REQUIRE(main != nullptr);
+        /* At the top of the scroll, where a window that was never scrolled is. */
+        ImGui::SetScrollY(main, 0.0f);
+        frame();
+        frame();
+
+        /* A frame in the content of the main window: a line of text and the padding twice.
+           (The size of the font is known to the context from the first frame on.) */
+        const float frame_height = ImGui::GetTextLineHeight() + 2.0f * kFramePaddingY;
+        /* The content rect of the window, what it shows of the tab: the window less its padding
+           and, where ImGui shows one, its scrollbar. Not ImGui's WorkRect: once the window
+           scrolls, that is as tall as the content and it moves with the scroll. */
+        const ImRect window = main->Rect();
+        const ImRect content(
+            ImVec2(window.Min.x + kWindowPadding, window.Min.y + kWindowPadding),
+            ImVec2(window.Max.x - kWindowPadding - main->ScrollbarSizes.x, window.Max.y - kWindowPadding));
+        const std::vector<Shape> shapes = shapes_of(*main, tab_content_top(*main));
+        const ImRect tab_ink = bounds_of(shapes);
+        const std::optional<ImRect> start = lowest_button_whole(shapes, frame_height);
+        INFO(language << ": the tab's ink ends at y " << tab_ink.Max.y << ", the content of the window at y "
+                      << content.Max.y << ", scrollbar " << (main->ScrollbarY ? "shown" : "none") << ", scroll max "
+                      << main->ScrollMax.y);
+
+        /* The tab is not taller than the content of the window: ImGui shows the scrollbar of
+           the window then and only then, and there is nothing to scroll. */
+        CHECK(main->ScrollMax.y == 0.0f);
+        CHECK_FALSE(main->ScrollbarY);
+        CHECK(main->ScrollbarSizes.x == 0.0f);
+        CHECK(main->Scroll.y == 0.0f);
+        /* So ImGui's work rect, at the top of the scroll, is the content rect: the window less
+           its padding on every side, the whole width of the window for the tab. */
+        INFO("work rect x " << main->WorkRect.Min.x << " .. " << main->WorkRect.Max.x << ", y " << main->WorkRect.Min.y
+                            << " .. " << main->WorkRect.Max.y << " of content x " << content.Min.x << " .. "
+                            << content.Max.x << ", y " << content.Min.y << " .. " << content.Max.y << " of window x "
+                            << window.Min.x << " .. " << window.Max.x << ", y " << window.Min.y << " .. "
+                            << window.Max.y);
+        CHECK(std::abs(main->WorkRect.Min.x - content.Min.x) <= 0.5f);
+        CHECK(std::abs(main->WorkRect.Max.x - content.Max.x) <= 0.5f);
+        CHECK(std::abs(main->WorkRect.Min.y - content.Min.y) <= 0.5f);
+        CHECK(std::abs(main->WorkRect.Max.y - content.Max.y) <= 0.5f);
+
+        /* Nothing the tab draws lies outside the content rect: START is its last item, and what
+           lies above it ends with it. (An anti-aliased edge lies half a pixel outside its
+           rectangle, and a glyph may overhang its box by a pixel.) */
+        INFO("the tab's ink x " << tab_ink.Min.x << " .. " << tab_ink.Max.x << ", y " << tab_ink.Min.y << " .. "
+                                << tab_ink.Max.y);
+        CHECK(tab_ink.Min.x >= content.Min.x - 1.0f);
+        CHECK(tab_ink.Max.x <= content.Max.x + 1.0f);
+        CHECK(tab_ink.Min.y >= content.Min.y);
+        CHECK(tab_ink.Max.y <= content.Max.y + 1.0f);
+
+        /* START whole, inside the content rect: the whole pill, a frame height tall and its
+           anti-aliased edge half a pixel outside on either side, not a piece of one cut off at
+           the edge of the window. (Beyond the edge entirely, a headless frame does not draw
+           it at all.) */
+        CHECK(start.has_value());
+        if (start.has_value()) {
+            INFO("START x " << start->Min.x << " .. " << start->Max.x << ", y " << start->Min.y << " .. "
+                            << start->Max.y << ", a frame " << frame_height << " px tall");
+            CHECK(start->Min.x >= content.Min.x - 1.0f);
+            CHECK(start->Max.x <= content.Max.x + 1.0f);
+            CHECK(start->Min.y >= content.Min.y);
+            CHECK(start->Max.y <= content.Max.y + 1.0f);
+            CHECK(std::abs((start->Max.y - start->Min.y) - (frame_height + 1.0f)) <= 0.5f);
+        }
+
+        /* The state is the one asked for: a slider is on show with its switch, and only then. */
+        const std::vector<unsigned int> block_title = code_points(aw::spoofiq::core::tr("batch.section.variation"));
+        const std::vector<unsigned int> next_title = code_points(aw::spoofiq::core::tr("batch.section.execution"));
+        const std::optional<Ink> block = ink_of(*main, shapes, block_title, next_title);
+        REQUIRE(block.has_value());
+        CHECK(a_line_contains(block->lines, code_points(aw::spoofiq::core::tr("batch.gps.radius"))) == vary_gps);
+        CHECK(a_line_contains(block->lines, code_points(aw::spoofiq::core::tr("batch.time.shift_seconds"))) ==
+              shift_timestamp);
+    }
+    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    aw::spoofiq::core::I18n::instance().set_language("en");
+}
+
+} // namespace
+
+TEST_CASE("The Batch Spoofer tab fits the 1280x720 window at a first start: START whole in view, no scrollbar",
+          "[ui][layout][batch-panel]") {
+    check_the_tab_fits_720p(false, false);
+}
+
+TEST_CASE("The Batch Spoofer tab fits the 1280x720 window with both variation switches on",
+          "[ui][layout][batch-panel]") {
+    check_the_tab_fits_720p(true, true);
+}
