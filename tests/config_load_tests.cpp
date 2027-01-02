@@ -367,3 +367,190 @@ TEST_CASE("The application starts with usable settings even when the config is m
     CHECK(context.settings().presets.front().id == "only");
     CHECK(context.settings().presets.front().iso == 0);
 }
+
+/* ---------- the metadata variation of the batch panel (F-1, F-2) ---------- */
+
+using Variation = aw::spoofiq::proc::MetadataVariation;
+
+TEST_CASE("The metadata variation round-trips through config.json", "[config][load][variation]") {
+    ConfigFile config;
+    config.write(R"({
+        "metadata_variation": {
+            "randomize_gps": true,
+            "gps_radius_meters": 250,
+            "base_datetime": "2024-09-30T14:23:45",
+            "shift_timestamp": true,
+            "shift_seconds": -45,
+            "jitter_seconds": 20,
+            "seed": 99
+        }
+    })");
+
+    auto result = config.load();
+    CHECK(result.problems.empty());
+    CHECK(result.note.empty());
+    const Variation& variation = result.settings.metadata_variation;
+    CHECK(variation.randomize_gps);
+    CHECK(variation.gps_radius_meters == 250);
+    CHECK(variation.base_datetime == "2024-09-30T14:23:45");
+    CHECK(variation.shift_timestamp);
+    CHECK(variation.shift_seconds == -45);
+    CHECK(variation.jitter_seconds == 20);
+    CHECK(variation.seed == 99);
+    CHECK(variation.is_active());
+
+    /* Saved as the same object, and read back the same way. */
+    REQUIRE(ConfigManager::save(result.settings));
+    const auto json = aw::spoofiq::tests::support::read_json(config.path());
+    REQUIRE(json["metadata_variation"].is_object());
+    CHECK(json["metadata_variation"]["randomize_gps"] == true);
+    CHECK(json["metadata_variation"]["gps_radius_meters"] == 250);
+    CHECK(json["metadata_variation"]["base_datetime"] == "2024-09-30T14:23:45");
+    CHECK(json["metadata_variation"]["shift_timestamp"] == true);
+    CHECK(json["metadata_variation"]["shift_seconds"] == -45);
+    CHECK(json["metadata_variation"]["jitter_seconds"] == 20);
+    CHECK(json["metadata_variation"]["seed"] == 99);
+    CHECK(json["metadata_variation"].size() == 7); // nothing of the batch (seed and base it resolved) is saved
+
+    const auto again = config.load();
+    CHECK(again.problems.empty());
+    CHECK(again.settings.metadata_variation.seed == 99);
+    CHECK(again.settings.metadata_variation.shift_seconds == -45);
+}
+
+TEST_CASE("A config without the metadata variation loads unchanged, with everything off", "[config][load][variation]") {
+    ConfigFile config;
+    /* What v1.1.0 wrote: no `metadata_variation` key at all. */
+    config.write(R"({ "theme": "Light", "manual_start_index": 7, "skip_existing_files": true })");
+
+    const auto result = config.load();
+    CHECK(result.problems.empty());
+    CHECK(result.settings.theme == "Light");
+    CHECK(result.settings.manual_start_index == 7);
+    CHECK(result.settings.skip_existing_files);
+    const Variation& variation = result.settings.metadata_variation;
+    CHECK_FALSE(variation.is_active());
+    CHECK_FALSE(variation.randomize_gps);
+    CHECK_FALSE(variation.shift_timestamp);
+    CHECK(variation.base_datetime.empty());
+    CHECK(variation.jitter_seconds == 0);
+    CHECK(variation.seed == 0);
+    /* The sizes the controls start at are positive, so that a switched-on feature does something. */
+    CHECK(variation.gps_radius_meters > 0);
+    CHECK(variation.shift_seconds != 0);
+    /* The batch would accept it as it is. */
+    CHECK(variation.validation_error().empty());
+
+    /* A save writes the block with everything off; a load of that is the same. */
+    REQUIRE(ConfigManager::save(result.settings));
+    const auto json = aw::spoofiq::tests::support::read_json(config.path());
+    CHECK(json["metadata_variation"]["randomize_gps"] == false);
+    CHECK(json["metadata_variation"]["shift_timestamp"] == false);
+    CHECK(json["metadata_variation"]["jitter_seconds"] == 0);
+    CHECK(json["metadata_variation"]["seed"] == 0);
+    const auto again = config.load();
+    CHECK(again.problems.empty());
+    CHECK_FALSE(again.settings.metadata_variation.is_active());
+
+    /* The first run creates it too. */
+    TempDir fresh("config_variation_first");
+    const auto env = ScopedEnv::config_home(fresh.path());
+    const auto first = ConfigManager::load();
+    CHECK(first.problems.empty());
+    CHECK(aw::spoofiq::tests::support::read_json(ConfigManager::get_config_path()).contains("metadata_variation"));
+}
+
+TEST_CASE("A field of the metadata variation with the wrong type keeps its default and is reported in place",
+          "[config][load][variation]") {
+    ConfigFile config;
+    config.write(R"({
+        "metadata_variation": {
+            "randomize_gps": "yes",
+            "gps_radius_meters": "250",
+            "base_datetime": 20240930,
+            "shift_timestamp": 1,
+            "shift_seconds": -45,
+            "jitter_seconds": [20],
+            "seed": 1.5
+        }
+    })");
+
+    const auto result = config.load();
+    const Variation& variation = result.settings.metadata_variation;
+    /* What was well-formed is read. */
+    CHECK(variation.shift_seconds == -45);
+    /* The rest keeps its default. */
+    CHECK_FALSE(variation.randomize_gps);
+    CHECK(variation.gps_radius_meters == Variation{}.gps_radius_meters);
+    CHECK(variation.base_datetime.empty());
+    CHECK_FALSE(variation.shift_timestamp);
+    CHECK(variation.jitter_seconds == 0);
+    CHECK(variation.seed == 0);
+
+    REQUIRE(result.problems.size() == 6);
+    CHECK(mentions(result.problems, "metadata_variation.randomize_gps: expected a boolean, found a string"));
+    CHECK(mentions(result.problems, "metadata_variation.gps_radius_meters: expected an integer, found a string"));
+    CHECK(mentions(result.problems, "metadata_variation.base_datetime: expected a string, found an integer"));
+    CHECK(mentions(result.problems, "metadata_variation.shift_timestamp: expected a boolean, found an integer"));
+    CHECK(mentions(result.problems, "metadata_variation.jitter_seconds: expected an integer, found an array"));
+    CHECK(mentions(result.problems, "metadata_variation.seed: expected an integer, found a non-integer number"));
+}
+
+TEST_CASE("A number of the metadata variation outside its range is brought back into it", "[config][load][variation]") {
+    ConfigFile config;
+    config.write(R"({
+        "metadata_variation": {
+            "randomize_gps": true,
+            "gps_radius_meters": 99999,
+            "shift_timestamp": true,
+            "shift_seconds": -999999,
+            "jitter_seconds": -5,
+            "seed": 3000000000
+        }
+    })");
+    auto result = config.load();
+    CHECK(result.problems.empty()); // not a broken file: the range of the model applies
+    CHECK(result.settings.metadata_variation.randomize_gps);
+    CHECK(result.settings.metadata_variation.gps_radius_meters == Variation::max_gps_radius_meters);
+    CHECK(result.settings.metadata_variation.shift_timestamp);
+    CHECK(result.settings.metadata_variation.shift_seconds == -Variation::max_shift_seconds);
+    CHECK(result.settings.metadata_variation.jitter_seconds == 0);
+    /* Three billion does not fit an int: it comes back negative and then to 0, none. */
+    CHECK(result.settings.metadata_variation.seed == 0);
+    CHECK(result.settings.metadata_variation.validation_error().empty());
+
+    config.write(
+        R"({ "metadata_variation": { "gps_radius_meters": -50, "shift_seconds": 100000, "jitter_seconds": 7200, "seed": -1 } })");
+    result = config.load();
+    CHECK(result.problems.empty());
+    CHECK(result.settings.metadata_variation.gps_radius_meters == 0);
+    CHECK(result.settings.metadata_variation.shift_seconds == Variation::max_shift_seconds);
+    CHECK(result.settings.metadata_variation.jitter_seconds == Variation::max_jitter_seconds);
+    CHECK(result.settings.metadata_variation.seed == 0);
+
+    /* Inside the range nothing is touched. */
+    config.write(
+        R"({ "metadata_variation": { "gps_radius_meters": 1, "shift_seconds": 86400, "jitter_seconds": 1, "seed": 2147483647 } })");
+    result = config.load();
+    CHECK(result.problems.empty());
+    CHECK(result.settings.metadata_variation.gps_radius_meters == 1);
+    CHECK(result.settings.metadata_variation.shift_seconds == 86400);
+    CHECK(result.settings.metadata_variation.jitter_seconds == 1);
+    CHECK(result.settings.metadata_variation.seed == 2147483647);
+}
+
+TEST_CASE("A metadata_variation that is not an object is reported and gives the defaults",
+          "[config][load][variation]") {
+    ConfigFile config;
+    for (const char* const value : {"5", "\"gps\"", "[1, 2]", "null"}) {
+        INFO("metadata_variation: " << value);
+        config.write(std::format("{{ \"metadata_variation\": {}, \"theme\": \"Light\" }}", value));
+        const auto result = config.load();
+        CHECK(result.settings.theme == "Light");
+        CHECK_FALSE(result.settings.metadata_variation.is_active());
+        CHECK(result.settings.metadata_variation.seed == 0);
+        REQUIRE(result.problems.size() == 1);
+        CHECK(mentions(result.problems, "metadata_variation: expected an object, found "));
+        CHECK(mentions(result.problems, "; using the defaults"));
+    }
+}

@@ -1,6 +1,7 @@
 #include <aw/spoofiq/config/config_manager.hpp>
 #include <aw/spoofiq/core/i18n.hpp>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -145,6 +146,38 @@ void read_preset(const nlohmann::json& object, DevicePreset& preset, std::vector
     read_field(object, "base_longitude", preset.base_longitude, problems, where);
 }
 
+/* The metadata variation of the Batch Spoofer tab, the object `metadata_variation`. A number
+   outside the range of its model is brought back into it (a typo must not make a batch run
+   for years); the switches and the time are read as they are, the batch panel says so when
+   they cannot be used. */
+void read_variation(const nlohmann::json& object, proc::MetadataVariation& variation,
+                    std::vector<std::string>& problems) {
+    using proc::MetadataVariation;
+    const std::string where = "metadata_variation.";
+    read_field(object, "randomize_gps", variation.randomize_gps, problems, where);
+    read_field(object, "gps_radius_meters", variation.gps_radius_meters, problems, where);
+    read_field(object, "base_datetime", variation.base_datetime, problems, where);
+    read_field(object, "shift_timestamp", variation.shift_timestamp, problems, where);
+    read_field(object, "shift_seconds", variation.shift_seconds, problems, where);
+    read_field(object, "jitter_seconds", variation.jitter_seconds, problems, where);
+    read_field(object, "seed", variation.seed, problems, where);
+    variation.gps_radius_meters = std::clamp(variation.gps_radius_meters, 0, MetadataVariation::max_gps_radius_meters);
+    variation.shift_seconds = std::clamp(variation.shift_seconds, -MetadataVariation::max_shift_seconds,
+                                         MetadataVariation::max_shift_seconds);
+    variation.jitter_seconds = std::clamp(variation.jitter_seconds, 0, MetadataVariation::max_jitter_seconds);
+    variation.seed = std::clamp(variation.seed, 0, MetadataVariation::max_seed);
+}
+
+nlohmann::json variation_to_json(const proc::MetadataVariation& variation) {
+    return nlohmann::json{{"randomize_gps", variation.randomize_gps},
+                          {"gps_radius_meters", variation.gps_radius_meters},
+                          {"base_datetime", variation.base_datetime},
+                          {"shift_timestamp", variation.shift_timestamp},
+                          {"shift_seconds", variation.shift_seconds},
+                          {"jitter_seconds", variation.jitter_seconds},
+                          {"seed", variation.seed}};
+}
+
 /* Everything the file provides is read over the defaults; every key the file
    does not have, or has with the wrong type, is left at its default. */
 void read_settings(const nlohmann::json& j, AppSettings& settings, std::vector<std::string>& problems) {
@@ -179,6 +212,17 @@ void read_settings(const nlohmann::json& j, AppSettings& settings, std::vector<s
             }
         } else {
             problems.push_back("accent_color: expected an array of three numbers; using the default color");
+        }
+    }
+
+    /* Not in the file: a config of v1.1.0, and the variation stays off. */
+    const auto variation = j.find("metadata_variation");
+    if (variation != j.end()) {
+        if (variation->is_object()) {
+            read_variation(*variation, settings.metadata_variation, problems);
+        } else {
+            problems.push_back(std::format("metadata_variation: expected an object, found {}; using the defaults",
+                                           describe(*variation)));
         }
     }
 
@@ -243,6 +287,7 @@ void to_json(nlohmann::json& j, const AppSettings& s) {
         {"accent_color", nlohmann::json::array({s.accent_color[0], s.accent_color[1], s.accent_color[2]})},
         {"ui_scale", s.ui_scale},
         {"language", normalized_language(s.language)},
+        {"metadata_variation", variation_to_json(s.metadata_variation)},
         {"presets", s.presets}};
 }
 
