@@ -275,7 +275,7 @@ void BatchSpooferPanel::render() {
     if (ImGui::Button(stable_label(browse_text, "batch_browse").c_str())) {
         choose_folder_with_dialog();
     }
-    ImGui::TextDisabled("%s", tr("batch.folder_hint").c_str());
+    input_hint(tr("batch.folder_hint"));
 
     if (uses_dropped_files()) {
         /* Exactly these files are the next batch, written next to them (in the folder of the
@@ -406,7 +406,7 @@ void BatchSpooferPanel::draw_metadata_variation() {
     ImGui::NewLine();
     ImGui::TextWrapped("%s", tr("batch.section.variation").c_str());
     ImGui::Separator();
-    ImGui::TextWrapped("%s", tr("batch.variation.hint").c_str());
+    wrapped_label(tr("batch.variation.hint"));
 
     if (labeled_checkbox(tr("batch.gps.vary"), "batch_gps_vary", &variation.randomize_gps)) {
         mark_settings_changed();
@@ -424,7 +424,7 @@ void BatchSpooferPanel::draw_metadata_variation() {
         variation.base_datetime = base_buffer;
     }
     released();
-    ImGui::TextDisabled("%s", tr("batch.time.base_hint").c_str());
+    input_hint(tr("batch.time.base_hint"));
 
     if (labeled_checkbox(tr("batch.time.shift"), "batch_time_shift", &variation.shift_timestamp)) {
         mark_settings_changed();

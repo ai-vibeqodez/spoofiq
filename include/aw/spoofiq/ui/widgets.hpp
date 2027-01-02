@@ -34,13 +34,38 @@ inline std::string hidden_label(std::string_view id) {
     return result;
 }
 
+/* What text keeps from the right edge of the content when a helper places it there: the label
+   of an inline widget, the end of a wrapped line. The main window has no padding of its own
+   (UiRoot pushes it after Begin(), which has locked the padding of the window already), so its
+   content ends on the window border. The frames of the tab may end there, as they always have;
+   a label that ended on the edge of the content ended on the border and was cut off. The inset
+   is the one the text inside a frame keeps from the edge of its frame. */
+inline float text_edge_margin() {
+    return ImGui::GetStyle().FramePadding.x;
+}
+
 inline void wrapped_label(std::string_view label) {
     if (label.empty()) {
         return;
     }
-    ImGui::PushTextWrapPos(0.0f);
+    /* PushTextWrapPos() takes the position in the coordinates of the window. */
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - text_edge_margin());
     ImGui::TextUnformatted(label.data(), label.data() + label.size());
     ImGui::PopTextWrapPos();
+}
+
+/* A grey line under the input before it that says what goes into the input. Wrapped like a
+   label, and a row spacing away from what is above and below it: a line that follows a field
+   at the plain row spacing sits closer to the frame than the frame's own text does, and reads
+   as the bottom of the frame. */
+inline void input_hint(std::string_view hint) {
+    if (hint.empty()) {
+        return;
+    }
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    wrapped_label(hint);
+    ImGui::PopStyleColor();
 }
 
 inline float checkbox_width(std::string_view label) {
@@ -62,14 +87,19 @@ inline void same_line_if_fits(float next_item_width) {
     }
 }
 
+/* The room an inline widget has next to its label: the content, less the label, the spacing
+   between the two and the margin the label keeps from the edge. */
+inline float inline_width(std::string_view label) {
+    return ImGui::GetContentRegionAvail().x - text_width(label) - ImGui::GetStyle().ItemInnerSpacing.x -
+           text_edge_margin();
+}
+
 inline bool can_inline_label(std::string_view label, float min_widget_width) {
-    const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-    return ImGui::GetContentRegionAvail().x - text_width(label) - spacing >= min_widget_width;
+    return inline_width(label) >= min_widget_width;
 }
 
 inline float inline_widget_width(std::string_view label, float min_widget_width) {
-    const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-    return std::max(min_widget_width, ImGui::GetContentRegionAvail().x - text_width(label) - spacing);
+    return std::max(min_widget_width, inline_width(label));
 }
 
 inline bool labeled_checkbox(std::string_view label, std::string_view id, bool* value) {
