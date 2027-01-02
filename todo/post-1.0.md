@@ -14,7 +14,7 @@ Nothing here blocks v1.1.0, which was released on 2026-12-31.
 
 ### Also in v1.2.0
 
-- [ ] **F-4** File browser with native OS dialogs (replaces the "(v1.1: file browser)" label) and drag-and-drop input.
+- [x] **F-4** File browser with native OS dialogs (replaces the "(v1.1: file browser)" label) and drag-and-drop input: PR #22 (the dialog itself and a real drop have not been used by hand, QA-1).
 
 ## v1.3.0
 

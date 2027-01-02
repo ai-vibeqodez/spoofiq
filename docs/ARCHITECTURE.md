@@ -9,9 +9,11 @@ spoofiq_app (executable)                          src/main.cpp
     │       GLFW/OpenGL host of the GUI, entry point of --help / --version / --cli
     │
     ├── spoofiq_ui (static library, aw::spoofiq::ui)
-    │       src/ui/ui.cpp, src/ui/error_dialog.cpp, src/ui/font_manager.cpp
+    │       src/ui/ui.cpp, src/ui/error_dialog.cpp, src/ui/font_manager.cpp,
+    │       src/ui/dropped_input.cpp, src/ui/folder_picker.cpp
     │       src/ui/panels/{batch_spoofer,presets,console,appearance}_panel.cpp
-    │       include/aw/spoofiq/ui/app_context.hpp, labels.hpp, widgets.hpp (header-only)
+    │       include/aw/spoofiq/ui/app_context.hpp, labels.hpp, widgets.hpp (header-only),
+    │       include/aw/spoofiq/ui/dropped_input.hpp, folder_picker.hpp
     │
     └── spoofiq_core (static library, aw::spoofiq::core — an aggregate with no sources of its own)
             built from these OBJECT libraries (CMakeLists.txt lists them with their links):
@@ -47,7 +49,7 @@ Public headers live under `include/aw/spoofiq/<module>/`. `spoofiq_overlay` and 
 spoofiq_app ─────────────► glfw, OpenGL::GL
     │
     ▼
-spoofiq_ui ──────────────► imgui
+spoofiq_ui ──────────────► imgui, tinyfiledialogs
     │
     ▼
 spoofiq_core ────────────► aw::tpl, aw::tobus, Threads, stb
@@ -66,7 +68,8 @@ spoofiq_core ────────────► aw::tpl, aw::tobus, Threads
 
 Third-party (all FetchContent, pinned in CMakeLists.txt): aw_tpl v4.2.8, aw_tobus v0.5.8,
 imgui v1.91.8-docking, GLFW 3.4 (X11 only on Linux), nlohmann/json v3.11.3, spdlog v1.17.0,
-stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
+stb @ 2186693, tinyfiledialogs v3.22.2 @ 5a93c09 (the git repository on SourceForge, which
+has no tags), Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 ```
 
 ## Module Responsibilities
@@ -130,9 +133,10 @@ stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 - `OverlayCanvas`: drawing command storage. Only tests use it today (**planned**: the overlay)
 
 ### UI (`spoofiq_ui`)
-- `UiRoot`: the fullscreen window with the tab bar (Batch Spoofer, Presets & Devices, Appearance, Console); pumps the console panel every frame and renders the error dialog
+- `UiRoot`: the fullscreen window with the tab bar (Batch Spoofer, Presets & Devices, Appearance, Console); pumps the console panel every frame, gives what was dropped onto the window to the batch panel at the start of the frame and renders the error dialog
 - `AppContext`: the one `AppSettings` object every panel shares
 - Panels: `BatchSpooferPanel` (starts batches, drains its inbox, progress, cancel), `PresetsPanel`, `ConsolePanel`, `AppearancePanel` (theme, accent color, UI scale and the language selector)
+- The input of the batch panel: the folder field (typed, chosen with the **Browse...** button or dropped as a folder) or dropped image files, which are exactly the next batch until they are cleared or a folder is chosen. `dropped_input.hpp` sorts the paths of a drop without a window (`classify_dropped_paths()`); `folder_picker.hpp` is the folder dialog behind the button as an interface (`FolderPicker`), so that a test scripts one; the one of the application is tinyfiledialogs, which on Linux runs a dialog program of the desktop (zenity, kdialog, ...) and is asked first whether there is one
 - Every string the panels show is a key looked up with `core::tr()`; the text lives in `locales/*.json`. `labels.hpp` (`stable_label()`) and `widgets.hpp` (`labeled_*`) keep the ImGui ID of a widget apart from its translated label
 - `FontManager` (in `font_manager.cpp`): the font atlas for the active language, built from the font subsets the executable carries (`assets/fonts/`, embedded by `cmake/embed_fonts.cmake`; `SPOOFIQ_FONT_PATH` and `SPOOFIQ_CJK_FONT_PATH` replace a part with a file) and, for English and German, from a font of the system; a language chosen in a panel is requested, not applied, and the main loop applies it between two frames together with the translations
 
@@ -141,6 +145,7 @@ stb @ 2186693, Catch2 v3.6.0; CMake helpers aw_cmake_modules v0.6.10.
 - Answers `--help`/`--version` (exit 0), hands `--cli` to `cli::run_cli_main()`
 - Otherwise: GLFW 3.3 core window, ImGui (GLFW + OpenGL3 backends), `EventBusManager::init()`, `TaskExecutor::init()`, one `AppContext`, the font atlas of the saved language (`FontManager::initialize()`), the panel registry, `UiRoot`, the saved appearance, and the main loop
 - Each frame starts with `FontManager::apply_pending()`: a requested language rebuilds the atlas and switches the translations, and `main.cpp` publishes `LanguageChangeEvent` when it did
+- `glfwSetDropCallback`: the window takes what is dropped onto it. The callback runs on the UI thread, inside `glfwPollEvents()`, and only copies the paths into `UiRoot`, which hands them to the batch panel at the start of the next frame
 - On exit, `TaskExecutor::shutdown(5 s)` before ImGui and GLFW are torn down
 
 ### Overlay (`spoofiq_overlay`)
@@ -161,6 +166,7 @@ UI thread (main)                                    aw::tpl global thread pool
 ```
 
 - **ImGui is only touched on the UI thread.** The event bus runs every handler on a pool task, concurrently and unordered; the handlers do nothing but push into a `BatchEventInbox`, and the consumer drains it once per frame. Events carry `batch_id` and `sequence` so that a consumer can order them and ignore those of another batch.
+- **A drop and the folder dialog stay on the UI thread.** GLFW's drop callback runs inside `glfwPollEvents()` but not always between two frames (on Windows the folder dialog keeps a nested message loop running in the middle of a frame), so it touches no panel: `UiRoot::render()` applies the drop first thing in the next frame. The dialog of the Browse button blocks the main loop until it closes; the window draws no frame meanwhile and a running batch is not affected
 - **Cancellation** has two signals with the same effect, both honoured between files: the panel's cancel flag (CANCEL button) and `TaskExecutor::stop_token()` (raised by `shutdown()`, so closing the window ends a running batch after its current file).
 - **Shutdown:** `shutdown(timeout)` returns `true` once all spawned tasks have finished, `false` on a timeout (the tasks keep running; `main()` prints a warning).
 - **The CLI is synchronous:** it calls `BatchOrchestrator::process_batch()` on the main thread and uses neither the pool nor the event bus.
