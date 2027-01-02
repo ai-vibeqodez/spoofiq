@@ -458,6 +458,18 @@ TEST_CASE("The Metadata variation block of the Batch Spoofer tab stays inside th
             INFO("the field above the hint ends at y " << field->Max.y << ", the hint starts at y " << first_line.Min.y
                                                        << ", row spacing " << style.ItemSpacing.y);
             CHECK(gap > style.ItemSpacing.y);
+            /* And from what follows it: otherwise the hint, with its room above, reads as the
+               caption of the control below. The checkbox "Shift timestamp per file" is that one. */
+            const ImRect& last_line = base_lines.back().box;
+            const ImRect* below = nullptr;
+            for (const ImRect& frame : ink.frames) {
+                if (frame.Min.y >= last_line.Max.y && (below == nullptr || frame.Min.y < below->Min.y)) {
+                    below = &frame;
+                }
+            }
+            REQUIRE(below != nullptr);
+            INFO("the hint ends at y " << last_line.Max.y << ", the control below it starts at y " << below->Min.y);
+            CHECK(below->Min.y - last_line.Max.y > style.ItemSpacing.y);
         }
     }
     CHECK(checked == 18);
