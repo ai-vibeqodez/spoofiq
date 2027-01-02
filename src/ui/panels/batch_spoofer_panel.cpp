@@ -251,7 +251,9 @@ void BatchSpooferPanel::render() {
     const std::string browse_text = tr("batch.browse");
     const float browse_width = button_width(browse_text);
     constexpr float kMinFolderFieldWidth = 160.0f;
-    const float room = ImGui::GetContentRegionAvail().x - browse_width - ImGui::GetStyle().ItemInnerSpacing.x;
+    /* SameLine() leaves ItemSpacing.x between the two: with the same arithmetic here the
+       button fits on the row exactly when the field was narrowed for it. */
+    const float room = ImGui::GetContentRegionAvail().x - browse_width - ImGui::GetStyle().ItemSpacing.x;
     const bool field_disabled = uses_dropped_files();
     if (field_disabled) {
         ImGui::BeginDisabled();

@@ -18,12 +18,16 @@
 #include <aw/spoofiq/ui/folder_picker.hpp>
 #include <aw/spoofiq/ui/panels/batch_spoofer_panel.hpp>
 #include <aw/spoofiq/ui/ui.hpp>
+#include <aw/spoofiq/ui/widgets.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <cfloat>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -154,29 +158,40 @@ Loose make_loose(const fs::path& folder) {
    whole panel: ImGui does not press a button that is scrolled out of view. */
 class PanelHarness {
 public:
-    PanelHarness(AppContext& context, std::shared_ptr<const FolderPicker> picker)
-        : panel(std::make_shared<BatchSpooferPanel>(context, std::move(picker))) {}
+    PanelHarness(AppContext& context, std::shared_ptr<const FolderPicker> picker, float window_width = 1280.0f)
+        : panel(std::make_shared<BatchSpooferPanel>(context, std::move(picker))),
+          width(window_width) {}
 
     std::shared_ptr<BatchSpooferPanel> panel;
     ImGuiID start_id = 0;
     ImGuiID clear_id = 0;
     ImGuiID browse_id = 0;
+    ImGuiID field_id = 0;
+    float content_left = 0.0f; // where the panel begins, as drawn by the last frame
+    float content_top = 0.0f;
+    float content_right = 0.0f;
+    float browse_width = 0.0f; // what button_width() says for the Browse button
 
     void render_frame() {
         ImGui::NewFrame();
         ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-        ImGui::SetNextWindowSize(ImVec2(1280.0f, 1024.0f));
+        ImGui::SetNextWindowSize(ImVec2(width, 1024.0f));
         ImGui::Begin("batch", nullptr,
                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_NoCollapse);
         /* The frame padding the application gives its main window (src/ui/ui.cpp). */
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 8.0f));
+        content_left = ImGui::GetCursorScreenPos().x;
+        content_top = ImGui::GetCursorScreenPos().y;
+        content_right = content_left + ImGui::GetContentRegionAvail().x;
+        browse_width = aw::spoofiq::ui::button_width(tr("batch.browse"));
         panel->render();
         ImGui::PopStyleVar();
-        /* The same ID stack the buttons were drawn in: what each of them was hashed with. */
+        /* The same ID stack the widgets were drawn in: what each of them was hashed with. */
         start_id = ImGui::GetID("###batch_start_button");
         clear_id = ImGui::GetID("###batch_dropped_clear");
         browse_id = ImGui::GetID("###batch_browse");
+        field_id = ImGui::GetID("##input_folder");
         ImGui::End();
         ImGui::EndFrame();
     }
@@ -185,6 +200,33 @@ public:
     void click(ImGuiID id) {
         ImGui::ActivateItemByID(id);
         render_frame();
+    }
+
+    /* Where the vertical line x crosses the item `id`, as the middle of the stretch over
+       which the mouse pointer there hovers it; nullopt when the line misses the item. */
+    std::optional<float> row_center(float x, ImGuiID id) {
+        ImGuiIO& io = ImGui::GetIO();
+        float first = -1.0f;
+        float last = -1.0f;
+        for (float y = content_top; y < content_top + 400.0f; y += 2.0f) {
+            io.AddMousePosEvent(x, y);
+            render_frame(); // the pointer arrives in one frame, the hover is known in the next
+            render_frame();
+            if (GImGui->HoveredId == id) {
+                if (first < 0.0f) {
+                    first = y;
+                }
+                last = y;
+            } else if (first >= 0.0f) {
+                break;
+            }
+        }
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); // the pointer leaves the window again
+        render_frame();
+        if (first < 0.0f) {
+            return std::nullopt;
+        }
+        return (first + last) * 0.5f;
     }
 
     /* Frames until the panel is no longer processing, or the timeout. */
@@ -198,6 +240,9 @@ public:
             std::this_thread::sleep_for(1ms);
         }
     }
+
+private:
+    float width;
 };
 
 } // namespace
@@ -420,6 +465,34 @@ TEST_CASE("UiRoot hands what was dropped onto the window to the batch panel betw
     root.queue_dropped_paths(nullptr, 0);
     frame();
     CHECK(panel->input_folder() == b_text);
+}
+
+TEST_CASE("The Browse button sits on the row of the folder field in a wide window and below it in a narrow one",
+          "[ui][batch-panel][layout]") {
+    TempDir dir("panel_layout");
+    const auto env = ScopedEnv::config_home(dir.path());
+    aw::spoofiq::Logger::init();
+    ImGuiScope imgui;
+    AppContext context;
+
+    /* Wide: the field gives up the width of the button, and the button takes the end of the row. */
+    PanelHarness wide(context, std::make_shared<ScriptedPicker>(), 1280.0f);
+    wide.render_frame();
+    const std::optional<float> field = wide.row_center(wide.content_left + 100.0f, wide.field_id);
+    const std::optional<float> button = wide.row_center(wide.content_right - wide.browse_width * 0.5f, wide.browse_id);
+    REQUIRE(field.has_value());
+    REQUIRE(button.has_value());
+    CHECK(std::abs(*button - *field) < 1.0f);
+
+    /* Narrow: no usable width is left next to the button, so it goes below the field. */
+    PanelHarness narrow(context, std::make_shared<ScriptedPicker>(), 240.0f);
+    narrow.render_frame();
+    const std::optional<float> narrow_field = narrow.row_center(narrow.content_left + 40.0f, narrow.field_id);
+    const std::optional<float> narrow_button =
+        narrow.row_center(narrow.content_left + narrow.browse_width * 0.5f, narrow.browse_id);
+    REQUIRE(narrow_field.has_value());
+    REQUIRE(narrow_button.has_value());
+    CHECK(*narrow_button - *narrow_field > 20.0f);
 }
 
 TEST_CASE("The dialog gets a title and a start folder it can take literally", "[ui][dialog]") {
