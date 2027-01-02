@@ -38,7 +38,7 @@ Spoofiq is a C++23 native desktop application for batch-processing images and em
 - **Metadata variation** (v1.2.0 work): each file of a batch can get a random position inside a radius around the preset's and a time of its own (a base time, a shift per file, a random jitter), reproducible from a seed; off by default
 - **Folder picker and drag-and-drop**: pick the input folder in the dialog of the operating system (**Browse...**), or drop a folder or image files onto the window
 - **C++23 strict**: std::expected, std::format, std::filesystem (no exceptions)
-- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (229 KB of Noto Sans CJK subsets), so no font has to be installed
+- **Six languages**: the interface in English, Russian, German, Simplified Chinese, Japanese and Korean, with the font atlas rebuilt per language from fonts the executable carries (236 KB of Noto Sans CJK subsets), so no font has to be installed
 - 148 passing test cases (Catch2 v3.6.0; the check with font files of your own is skipped unless the font variables are set)
 
 ⏱️ **Planned (see [Roadmap](#roadmap)):**
@@ -336,7 +336,7 @@ spoofiq_app --cli \
 - The interface is translated into six languages — `locales/en.json`, `de.json`, `ja.json`, `ko.json`, `ru.json` and `zh-CN.json` — which `cmake/embed_locales.cmake` embeds into the executable at build time as ASCII-escaped string literals (one `\xNN` per byte: every compiler produces the same bytes, and MSVC needs no BOM for them). `en.json` is the reference: every other locale defines every English key with the same `{}` placeholders, and tests fail otherwise
 - Every string the GUI shows goes through `core::tr("key")` or `core::tr_format("key", args...)` (`include/aw/spoofiq/core/i18n.hpp`); a key missing from a language falls back to English, and a key missing everywhere is shown as the key. A string literal in a UI source that is not printable ASCII fails `tests/ui_ascii_tests.cpp`, so the translated text lives in the JSON files only. The CLI output and the log file stay English
 - Widgets with translated labels take the visible text and a stable ImGui ID apart (`ui::stable_label()`, the `labeled_*` helpers of `include/aw/spoofiq/ui/widgets.hpp`), so the selected tab, the focus and the widget state survive a language switch. Buttons take the width of their text, and labeled controls wrap or stack in a narrow window
-- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 234 288 bytes in all: Latin and Cyrillic 28 120, Japanese 78 684, Korean 50 444, Simplified Chinese 77 040), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
+- Fonts: `include/aw/spoofiq/ui/font_manager.hpp` builds the font atlas for the active language alone, and the atlas and the translations switch together between two frames. The executable carries its fonts: four subsets of Noto Sans CJK (SIL Open Font License 1.1; `assets/fonts/`, with the license, a NOTICE and a README; 241 664 bytes in all: Latin and Cyrillic 28 120, Japanese 80 000, Korean 52 148, Simplified Chinese 81 396), embedded by `cmake/embed_fonts.cmake` the way the locales are, so the archives carry no font file and a machine needs none:
 
   | Languages | Font of the atlas |
   |------------|-------------------|
@@ -463,7 +463,7 @@ The EXIF block is written by spoofiq itself and checked by the project's tests (
 
 The plan is a prioritized backlog in [`todo/`](todo/README.md). v1.1.0 ships the P0 fixes, CI, the release pipeline and the localization; after that ([todo/post-1.0.md](todo/post-1.0.md)):
 
-- **v1.2.0**: file browser with native OS dialogs and drag-and-drop input (F-4), real-time progress events pushed to the UI (F-3); GPS randomization and timestamp shifting are done (#23)
+- **v1.2.0**: real-time progress events pushed to the UI (F-3); GPS randomization and timestamp shifting are done (#23), and so are the file browser with native OS dialogs and drag-and-drop input (#22)
 - **v1.3.0**: Video processing (QuickTime atoms)
 - **v1.4.0+**: Bulk preset import/export, multi-threaded batch processing, overlay/WebRTC streaming mode
 - **Maybe**: more input and output formats (TIFF, HEIC), macOS support
