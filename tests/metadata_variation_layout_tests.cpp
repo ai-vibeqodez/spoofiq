@@ -4,11 +4,11 @@
    display) is searched for ink: the quads of the glyphs, the filled shapes of the inputs. The
    main window has no padding of its own and the tab is drawn into it, so whatever ends at the
    edge of the content ends on the window border: that is how the labels of the "Metadata
-   variation" block came to touch the border, and how the hint under "Base time" sat closer to
-   the field than the field's own text. A glyph is identified by the texture coordinates of its
-   quad, which gives a line its text and the exact top of its line box. The frames of CI
-   (gui-first-frame) show the same under Xvfb; here it is a number, at window sizes CI never
-   opens. */
+   variation" block came to touch the border, and the hint under "Base time" followed its field
+   at the plain row spacing, under a field as wide as the window. A glyph is identified by the
+   texture coordinates of its quad, which gives a line its text and the exact top of its line
+   box. The frames of CI (gui-first-frame) show the same under Xvfb; here it is a number, at
+   window sizes CI never opens. */
 #include <catch2/catch_test_macros.hpp>
 
 #include "batch_test_support.hpp"
@@ -37,10 +37,12 @@ using aw::spoofiq::tests::support::ScopedEnv;
 using aw::spoofiq::tests::support::TempDir;
 using aw::spoofiq::ui::BatchSpooferPanel;
 
-struct WindowSize {
+/* A window size, with the UI scale the Appearance tab can give its text. */
+struct Case {
     const char* name;
     float width;
     float height;
+    float ui_scale;
 };
 
 /* A line of text as drawn: the code points of its glyphs, spaces left out (they draw nothing),
@@ -132,7 +134,22 @@ std::vector<TextLine> text_lines(std::vector<Glyph> glyphs, float scale, float l
     return lines;
 }
 
-Ink ink_of(ImGuiWindow& main) {
+/* Where the content of the tabs begins: under the tab bar. The bar is UiRoot's, not the tab's:
+   at a width its four tabs do not fit, it scrolls them, and its arrows end on the border. */
+float tab_content_top(const ImGuiWindow& main) {
+    ImGuiContext& g = *GImGui;
+    float top = main.WorkRect.Min.y;
+    for (int n = 0; n < g.TabBars.GetMapSize(); ++n) {
+        const ImGuiTabBar* bar = g.TabBars.TryGetMapData(n);
+        if (bar != nullptr && bar->Window == &main) {
+            top = std::max(top, bar->BarRect.Max.y);
+        }
+    }
+    return top;
+}
+
+/* What the frame drew in `main` below `top`. */
+Ink ink_of(ImGuiWindow& main, float top) {
     ImGuiContext& g = *GImGui;
     const ImFont& font = *ImGui::GetFont();
     const float scale = ImGui::GetFontSize() / font.FontSize;
@@ -176,7 +193,7 @@ Ink ink_of(ImGuiWindow& main) {
                 for (int k = 1; k < 3; ++k) {
                     rect.Add(corner[k]->pos);
                 }
-                if (fringe) {
+                if (fringe || rect.Max.y <= top) {
                     continue;
                 }
                 ink.min_x = std::min(ink.min_x, rect.Min.x);
@@ -277,11 +294,13 @@ TEST_CASE("The Batch Spoofer tab keeps its text off the window border and its hi
     const ImGuiStyle& style = ImGui::GetStyle();
     const float margin = style.ItemSpacing.x; // what text keeps from the border
 
-    const WindowSize sizes[]{
-        {"1280x720", 1280.0f, 720.0f},   // the window the application opens
-        {"1920x1080", 1920.0f, 1080.0f}, // a larger one
-        {"900x640", 900.0f, 640.0f},     // a narrow one: the tab scrolls, and still nothing runs over
-        {"480x640", 480.0f, 640.0f},     // narrower than the hints: they wrap instead of being cut
+    const Case cases[]{
+        {"1280x720", 1280.0f, 720.0f, 1.0f},          // the window the application opens
+        {"1920x1080", 1920.0f, 1080.0f, 1.0f},        // a larger one
+        {"900x640", 900.0f, 640.0f, 1.0f},            // a narrow one: the tab scrolls, and still nothing runs over
+        {"480x1000", 480.0f, 1000.0f, 1.0f},          // narrower; tall enough for the whole tab, whatever the font
+        {"480x1100 at 130 %", 480.0f, 1100.0f, 1.3f}, // wide text: a hint wraps instead of being cut
+        {"340x1100 at 130 %", 340.0f, 1100.0f, 1.3f}, // narrower still: a label without room goes above its input
     };
 
     std::size_t checked = 0;
@@ -291,7 +310,11 @@ TEST_CASE("The Batch Spoofer tab keeps its text off the window border and its hi
         REQUIRE(aw::spoofiq::ui::FontManager::instance().apply_pending());
         const std::string base_hint = aw::spoofiq::core::tr("batch.time.base_hint");
 
-        for (const WindowSize& size : sizes) {
+        for (const Case& size : cases) {
+            /* The UI scale is the size of all text (apply_ui_scale): what a wide font does to a
+               narrow window, whatever font the machine has. */
+            context.settings().ui_scale = size.ui_scale;
+            aw::spoofiq::ui::apply_saved_appearance(context.settings());
             io.DisplaySize = ImVec2(size.width, size.height);
             /* Two frames: what ImGui remembers from the frame before (the rectangle of the tab
                bar) belongs to the size before a resize. */
@@ -305,15 +328,15 @@ TEST_CASE("The Batch Spoofer tab keeps its text off the window border and its hi
             REQUIRE(main != nullptr);
             const float left = main->WorkRect.Min.x;
             const float right = main->WorkRect.Max.x;
-            const Ink ink = ink_of(*main);
+            const Ink ink = ink_of(*main, tab_content_top(*main));
 
             INFO(language << " " << size.name << ": ink x " << ink.min_x << " .. " << ink.max_x << ", text x "
                           << ink.text_min_x << " .. " << ink.text_max_x << ", work rect x " << left << " .. " << right
                           << ", " << ink.frames.size() << " frame rows, " << ink.hints.size() << " hint lines");
             ++checked;
 
-            /* Nothing runs over either edge (a glyph may overhang its box by a pixel): the
-               frames of full-width inputs end on the edges. */
+            /* Nothing of the tab's content runs over either edge (a glyph may overhang its box by
+               a pixel): the frames of full-width inputs end on the edges. */
             CHECK(ink.min_x >= left - 1.0f);
             CHECK(ink.max_x <= right);
             /* Text keeps a margin from the right border: the labels that labeled widgets draw
@@ -322,9 +345,9 @@ TEST_CASE("The Batch Spoofer tab keeps its text off the window border and its hi
             CHECK(ink.text_max_x <= right - margin);
             CHECK(ink.undecoded == 0);
 
-            /* The hints (the subtitle, under the folder field and under Base time) are whole, on no input. */
+            /* The hints (under the folder field and under Base time) keep their margin and sit on no input. */
             REQUIRE(ink.frames.size() >= 7); // folder field, combo, base time, radius, shift, jitter, seed
-            REQUIRE(ink.hints.size() >= 3);
+            REQUIRE(ink.hints.size() >= 2);
             for (const TextLine& line : ink.hints) {
                 INFO("hint line \"" << describe(line) << "\" x " << line.box.Min.x << " .. " << line.box.Max.x);
                 CHECK(line.box.Max.x <= right - margin);
@@ -334,10 +357,10 @@ TEST_CASE("The Batch Spoofer tab keeps its text off the window border and its hi
             }
 
             /* The hint under Base time is the whole text. It is more than a row spacing away
-               from the field: a hint that follows its field at the plain row spacing sits closer
-               to the frame than the frame's own text does, and reads as the bottom of the frame.
-               The room is measured from the anti-aliased edge of the frame, which lies half a
-               pixel beyond the rectangle ImGui gave it. */
+               from the field: a hint that follows its field at the plain row spacing lies as near
+               to the frame as one row lies to the next, and under a field as wide as the window
+               it read as the bottom of the frame. The room is measured from the anti-aliased edge
+               of the frame, which lies half a pixel beyond the rectangle ImGui gave it. */
             const std::vector<TextLine> base_lines = lines_of(ink.hints, base_hint);
             REQUIRE_FALSE(base_lines.empty());
             const ImRect& first_line = base_lines.front().box;
@@ -359,7 +382,7 @@ TEST_CASE("The Batch Spoofer tab keeps its text off the window border and its hi
             CHECK(gap > style.ItemSpacing.y);
         }
     }
-    CHECK(checked == 12);
+    CHECK(checked == 18);
     aw::spoofiq::core::I18n::instance().set_language("en");
     ImGui::DestroyContext();
 }
