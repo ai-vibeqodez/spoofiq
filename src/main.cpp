@@ -4,6 +4,7 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -125,6 +126,25 @@ void update_titlebar_theme(GLFWwindow* window, const std::string& theme_name) {
     (void)window;
     (void)theme_name;
 #endif
+}
+
+/* Drag-and-drop onto the window. GLFW runs drop_callback on the main thread, inside
+   glfwPollEvents(), so the paths never cross a thread and need no lock; but not always
+   between two frames: the folder dialog of the Browse button keeps a nested message loop
+   running in the middle of render() on Windows, and a drop that arrives there must not touch
+   a panel while it is being drawn. So the callback only copies the paths into UiRoot, which
+   hands them to the Batch Spoofer panel at the start of its next frame.
+   The GLFW backend of ImGui 1.91.8 sets no drop callback; whatever was set before is chained. */
+GLFWdropfun previous_drop_callback = nullptr;
+
+void drop_callback(GLFWwindow* window, int count, const char** paths) {
+    if (previous_drop_callback != nullptr) {
+        previous_drop_callback(window, count, paths);
+    }
+    auto* root = static_cast<aw::spoofiq::UiRoot*>(glfwGetWindowUserPointer(window));
+    if (root != nullptr && count > 0) {
+        root->queue_dropped_paths(paths, static_cast<std::size_t>(count));
+    }
 }
 
 void setup_imgui_style(bool dark_mode) {
@@ -263,6 +283,10 @@ int main(int argc, char* argv[]) {
 
     /* UI root */
     aw::spoofiq ::UiRoot ui_root(registry);
+
+    /* The window gives what is dropped onto it to the root of the interface (drop_callback above) */
+    glfwSetWindowUserPointer(window, &ui_root);
+    previous_drop_callback = glfwSetDropCallback(window, drop_callback);
 
     /* Setup initial style with the saved theme, accent color and UI scale (CODE-24) */
     setup_imgui_style(dark_mode);

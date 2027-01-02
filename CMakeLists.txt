@@ -392,6 +392,8 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         src/ui/ui.cpp
         src/ui/appearance.cpp
         src/ui/error_dialog.cpp
+        src/ui/folder_picker.cpp
+        src/ui/dropped_input.cpp
         src/ui/font_manager.cpp
         src/ui/panels/batch_spoofer_panel.cpp
         src/ui/panels/presets_panel.cpp
@@ -403,9 +405,15 @@ aw_add_library(TARGET spoofiq_ui TYPE STATIC ALIAS aw::spoofiq::ui
         include/aw/spoofiq/ui/font_manager.hpp
         include/aw/spoofiq/ui/labels.hpp
         include/aw/spoofiq/ui/widgets.hpp
+        include/aw/spoofiq/ui/folder_picker.hpp
+        include/aw/spoofiq/ui/dropped_input.hpp
         include/aw/spoofiq/ui/detail/embedded_fonts.hpp
     PUBLIC_INCLUDE_DIRS include
     PUBLIC_LINKS aw::spoofiq::core imgui spoofiq_ui_fonts)
+
+# The folder dialog of the Browse button. Only src/ui/folder_picker.cpp includes it: the panel
+# knows the FolderPicker interface and nothing of the library.
+target_link_libraries(spoofiq_ui PRIVATE tinyfiledialogs)
 
 # Pass version from VERSION file as compile definition
 target_compile_definitions(spoofiq_ui PRIVATE
